@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "callwarden"
+version = "0.0.1"
+description = "Security gate between LLM intent and tool execution — 提示注入检测 · 工具最小权限 · 输出过滤 · 审计链"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "The CallWarden Authors" }]
+
+[tool.setuptools.packages.find]
+include = ["callwarden*"]

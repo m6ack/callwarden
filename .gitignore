@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# 环境与密钥（永不进仓）
+.env
+*.key
+secrets/
+
+# IDE 与系统
+.idea/
+.vscode/
+.DS_Store
+~$*
