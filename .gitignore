@@ -1,11 +1,5 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-dist/
-build/
-.venv/
-venv/
+# Rust
+/target/
 
 # 环境与密钥（永不进仓）
 .env

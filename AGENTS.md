@@ -1,27 +1,55 @@
-# AGENTS.md — 本仓库的开发约定
+# AGENTS.md — Engineering Conventions for Coding Agents & Contributors
 
-> 在本仓库打开的 agent 会话自动读到本文件。这是**公开仓库**——写下的每个字都可能被面试官、同行、雇主看到。
+> This is a **public repository** — every line may be read by anyone. Zero secrets, zero real-user data, zero employer or internal-system references. Examples use synthetic scenarios only (`example.com`, `demo-user`).
+> Requirements of record: [`docs/REQUIREMENTS-zh.md`](docs/REQUIREMENTS-zh.md) (**frozen v1.2.1**, Chinese; English edition pending). Requirements changes go through the revision process recorded in that document — never edit requirement text ad hoc.
 
-## 本仓库是什么
+## What this repo is
 
-CallWarden：LLM agent 工具调用的安全闸门（提示注入检测 / 工具最小权限 / 输出过滤 / 哈希链审计）。设计文档见 `docs/DESIGN-zh.md`。
+**CallWarden** — an embeddable, deterministic on-device security kernel for agents whose brain is a local small model. The model may only *propose*; every tool call passes deterministic gates before execution. v1.0 scope: Rust policy kernel (C ABI) + Python/Node bindings + MCP gateway (primary entry) + OpenClaw probe + local-mode CLI + public small-model benchmark. Managed mode, console, full TUF and mobile-native adaptation belong to the **v2.0 roadmap**.
 
-## 公开仓库红线（违反任何一条即事故）
+Design is two-layer: `docs/ARCHITECTURE.md` + `specs/` contracts are frozen before M1 coding; milestone-local design is written just before its milestone. Architecture docs currently live on the `design/architecture-v1` branch pending adversarial review.
 
-1. **零密钥零真实数据**：不提交 API key、token、密码、`.env`；示例一律用合成数据（`example.com`、`demo-user`、假 flag）。
-2. **零雇主信息**：不写真实公司名、内部系统名、车型代号、业务场景细节。示例用通用场景（天气查询、文件检索）。
-3. **零内部文档引用**：README 与 docs 自包含，不引用任何私有路径。
+## Crate dependency rules (hard)
 
-## 开发约定
+Crates: `crates/callwarden-{schema,core,audit,scan,ffi,gateway,cli}`.
 
-- Python ≥ 3.10；标准库优先，第三方依赖加进 `pyproject.toml` 前先问用户。
-- 测试用 `unittest`（stdlib），提交前 `python3 -m unittest discover -s tests` 必须全绿。
-- 每个 commit 信息一句话说清「改了什么、为什么」。
-- 文档中文为主，README 双语（中文 + English abstract）。
-- 设计改动先改 `docs/DESIGN-zh.md` 再动代码。
+- `schema`, `core`, `audit`, `scan` **must not** do I/O: no filesystem, no network, no system clock, no randomness. Host interaction only via injected traits (`Clock`, `Rng`, `AuditSink`) defined in `callwarden-schema` (NR-PORT-04).
+- No `unsafe` outside `callwarden-ffi`. No `unwrap()`/`expect()` in shipped crates (tests may).
+- Dependencies are allowlist-only (ADR-0001): anything new needs an ADR and green `cargo-deny`. **Hand-rolled cryptography is forbidden** (NR-SEC-04).
+- Regex: the `regex` crate only — linear time, RE2-style subset; no backtracking, no lookaround, no backreferences (FR-SCAN-06, NR-SEC-01).
+- JSON at any entry boundary is strict: duplicate keys, non-finite numbers, invalid UTF-8 are illegal (ADR-0002).
 
-## 代码风格
+## Non-negotiable invariants (bottom lines, REQUIREMENTS §4.13)
 
-- 模块职责单一：`gate.py` 只做策略决策，`audit.py` 只做审计链，`scan.py` 只做注入模式扫描。
-- 拒绝决策必须给 `reason`（人可读）。
-- 审计链每条含 `prev_hash`，`verify()` 必须能检测篡改。
+1. Every decision is appended to the audit chain.
+2. Every denial/confirmation carries a reason code.
+3. Tools without a capability manifest are denied — there is no "default allow".
+4. Engine failure/timeout → high-risk tools fail closed; L1 read-only may pass flagged.
+5. External signals (scan hits, classifiers) may only **tighten** decisions, never allow.
+6. Secret material never enters audit logs or traces in plaintext.
+
+(Managed mode adds items 7–8; v2.0.)
+
+## Coding workflow (per task)
+
+1. **Plan first** — write the approach, files touched, and tests before any code; get it approved.
+2. **Implement against conformance vectors** — `specs/conformance/*.json` are the acceptance exam; a vector that is red when it should be green blocks hand-off.
+3. **Red-team the diff** — a zero-context reviewer session receives only the diff + requirement slice + the invariant list above, and tries to break it.
+4. **Fix, commit, close the session.** Every test cites what it verifies: `// verifies: FR-GATE-12`.
+
+## Verification (all must pass before any hand-off)
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+```
+
+CI enforces the same set on every push.
+
+## Language & docs
+
+- Code and comments: **English only** (NR-DOC-02).
+- Docs: Chinese/English paired; core pages enforced by CI, full coverage from M4 (NR-DOC-01).
+- `dev-docs/` (one level above this repo) is the maintainer's private process archive — never reference it here.
