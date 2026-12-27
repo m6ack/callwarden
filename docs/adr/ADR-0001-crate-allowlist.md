@@ -1,29 +1,40 @@
 # ADR-0001: Third-party crate allowlist
 
-**Status:** Accepted (design phase) · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-06
+**Status:** Accepted (design phase; T002 additions) · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-05/06, FR-POL-06
 
 ## Context
 
-v1.0 must be a zero-runtime-external-dependency single artifact, but Rust's stdlib has no cryptography, no linear-time regex, and no JSON serialization. Hand-rolling any of these is itself a security defect.
+v1.0 must be a zero-runtime-external-dependency single artifact, but Rust's stdlib has no cryptography, no linear-time regex, no JSON serialization, no Unicode normalization forms, and no base64 codec. Hand-rolling any of these is itself a security defect.
 
 ## Decision
 
-Maintain a closed allowlist of compile-time crates, enforced by `cargo-deny` (deny everything not listed) plus `cargo-audit` in CI. Initial allowlist:
+Maintain a **two-tier closed allowlist**, enforced by `cargo-deny` (deny everything not listed) plus `cargo-audit` in CI.
+
+**Tier 1 — core crates (`callwarden-{schema,core,audit,scan}`), strict minimal:**
 
 | Purpose | Crate | Notes |
 |---|---|---|
 | Serialization | `serde`, `serde_json` | strict entry parsing per ADR-0002 |
 | Linear regex | `regex` crate (RE2-style; no backtracking) | FR-SCAN-06 |
 | Hashing | `sha2` | audit chain, digests |
-| MAC | `hmac` | confirmation tokens |
+| MAC | `hmac` | confirmation tokens (constant-time `verify_truncated_left`) |
+| Unicode | `unicode-normalization` | NFKC normalization (FR-SCAN-05) |
+| Encoding | `base64` | bounded decode of encoded payloads (FR-SCAN-02) |
+| Signature verify | `ed25519-dalek` | policy single-public-key verification (FR-POL-06) |
 | Errors | `thiserror` | `WardenError` |
-| Digests encoding | `hex` | audit fields |
+| Digest encoding | `hex` | audit fields |
 | FFI | `libc` (ffi only) | C ABI surface |
+
+**Tier 2 — I/O shell binaries (`gateway`, `cli`, `proxy`):** these need an HTTP stack / async runtime and a CLI parser (e.g. `tokio`, `hyper`, `clap`). Shell dependencies are reviewed independently per addition (same ADR + supply-chain note process) but are **forbidden in Tier-1 crates** — the zero-I/O iron rule keeps the security core clean even if shells grow.
+
+**Time representation:** core-internal timestamps are `u64` epoch **milliseconds** (`EvalContext.now_ms`, audit `ts_ms`) — no date/time library is allowlisted; RFC 3339 conversion happens only in display layers.
 
 Additions require an ADR, a supply-chain note (maintainer, release cadence), and CI green. `cargo-fuzz`/`criterion` are dev-only (not shipped, not part of the runtime allowlist).
 
 ## Consequences
 
 - Single static artifact preserved; dependency SBOM is tiny and reviewable.
-- `regex` crate pulls a small transitive tree (accepted, audited).
+- `regex`, `unicode-normalization` and `ed25519-dalek` pull small transitive trees (accepted, audited).
 - Upgrading allowlisted crates = logged dependency audit (NR-SEC-03 cadence).
+- Shell binaries may grow richer dependency trees than the core without touching the Tier-1 guarantee.
+

@@ -1,6 +1,6 @@
 # CallWarden Architecture (v1.0 skeleton)
 
-> **Status:** Draft for adversarial review (design phase, pre-M1). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) v1.2. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
+> **Status:** Draft, freeze candidate (design phase, pre-M1; T002 rectification applied). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.2**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
 >
 > **Scope rule (two-layer design):** this document freezes only the global skeleton and cross-milestone contracts (crate graph, kernel state model, error/reason contract, FFI boundary, schema family, confirmation loop interface). Detailed design for M2 deliverables (gateway internals, confirmer UI, bindings, OpenClaw probe) is deliberately deferred and must only consume the contracts frozen here.
 
@@ -8,7 +8,7 @@
 
 Per the scope partition (REQUIREMENTS §8, "运行形态归属"):
 
-1. **In-process library** — the Rust core embedded via language bindings (Python/Node) or native probes. Host owns I/O, clock, persistence; the core never performs them itself.
+1. **In-process library** — the Rust core embedded via language bindings (Python/Node) or native probes. Host owns I/O, clock and persistence; the core never performs them itself.
 2. **Standalone gateway executable** — the MCP gateway and the model-endpoint proxy are separate binaries that embed the same core and ship a built-in **loopback-only confirmation service** (binds `127.0.0.1`, never exposes a remote port — FR-CONSOLE-04, FR-PROBE-11).
 3. **No resident daemon in v1.0.** A cross-agent shared daemon (separate process + local IPC, FR-CONSOLE-08) is v2.0.
 
@@ -24,7 +24,7 @@ All crates are prefixed `callwarden-` (bare `warden*` names are taken on crates.
 | `callwarden-core` | Evaluation pipeline: strict parse → normalize → registry → params → taint watermark → sequence rules → policy evaluation → verdict; confirmation challenge/token verification; budget accounting | none | schema |
 | `callwarden-audit` | Hash chain, segmented rolling + truncation anchor, state fingerprints, tiered replay (FR-AUDIT-*) | hashing only; persistence via injected `AuditSink` trait | schema |
 | `callwarden-scan` | Input noise-reduction layer (FR-SCAN-*): normalization, bounded decode, RE2-subset rule matching, optional language packs; streaming output tail buffer; canary/n-gram fingerprints | none | schema |
-| `callwarden-ffi` | Stable C ABI surface (ADR-0003) | error-code mapping only | core, audit, scan, schema |
+| `callwarden-ffi` | Stable C ABI surface (ADR-0003), incl. the `WardenRuntime` facade (§5) | error-code mapping only | core, audit, scan, schema |
 | `callwarden-gateway` | MCP gateway binary; sync-hold confirmation; loopback confirmer; downstream forwarding with canonical re-serialization (FR-GATE-12) | full | core, audit, scan, schema |
 | `callwarden-proxy` (M3) | OpenAI-compatible model-endpoint proxy (FR-PROBE-06) | full | core, scan, schema |
 | `callwarden-cli` | `warden status / discover / policy test / replay / confirm / enroll` (FR-MODE-09, NR-UX-05/06) | full | core, audit, schema |
@@ -32,10 +32,9 @@ All crates are prefixed `callwarden-` (bare `warden*` names are taken on crates.
 
 **Dependency rules (hard):**
 
-- `schema`, `core`, `audit`, `scan` must contain **no I/O, no filesystem, no network, no system clock, no randomness** (A-02, NR-PORT-04, NR-SEC-03). All host interactions are injected traits defined in `schema`:
-  - `trait Clock { fn now(&self) -> u64 }` — used only for challenge expiry.
-  - `trait Rng` — used only for challenge nonces.
-  - `trait AuditSink { fn append(&self, entry: &AuditEntry) }` / `trait AuditReader`.
+- `schema`, `core`, `audit`, `scan` must contain **no I/O, no filesystem, no network, no system clock, no randomness** (A-02, NR-PORT-04, NR-SEC-03).
+  - Time and randomness enter the kernel **as pure data** — `EvalContext { now_ms: u64, nonce: [u8; 16], session_key }` (§3) — never as injected clock/RNG traits. Internal timestamps are `u64` epoch **milliseconds** throughout (ADR-0001); only host shells convert to RFC 3339 for display.
+  - Persistence remains the one injected seam: `trait AuditSink { fn append(&self, entry: &AuditEntry) }` / `trait AuditReader` (defined in `schema`, implemented by hosts).
 - No `unsafe` outside `callwarden-ffi`; `ffi` unwinding is fenced with `catch_unwind` (ADR-0003).
 - New dependencies require an entry in the allowlist and must pass `cargo-deny` / `cargo-audit` (NR-SEC-03, ADR-0001). Forbidden: hand-rolled cryptography (NR-SEC-04).
 
@@ -63,9 +62,22 @@ The single entry point of the core (NR-PORT-04):
 ```rust
 pub fn evaluate(
     state: &StateSnapshot,
-    policy: &Policy,
+    bundle: &CompiledBundle,   // policy + capability registry, precompiled at load
+    ctx: &EvalContext,         // pure data: now_ms, nonce, session_key
     event: &Event,
 ) -> Result<EvalOutcome, WardenError>;
+
+pub struct CompiledBundle {  // built once per policy load by callwarden-schema
+    pub policy: Policy,                  // validated, bottom-line-checked (§4.13)
+    pub registry: CapabilityRegistry,    // FR-GATE-01/08
+}
+
+pub struct EvalContext {     // pure values supplied by the host shell per call
+    pub now_ms: u64,                     // epoch milliseconds (rate budgets,
+                                         //  challenge expiry, timestamps)
+    pub nonce: [u8; 16],                 // host RNG output, challenge issuance only
+    pub session_key: SessionKey,         // HMAC key for confirmation tokens
+}
 
 pub struct EvalOutcome {
     pub decision: Decision,
@@ -74,34 +86,55 @@ pub struct EvalOutcome {
 }
 ```
 
-**Determinism:** identical `(state, policy, event)` yields an identical outcome (NR-REL-01). `Clock`/`Rng` are consulted only inside challenge issuance/expiry paths, and their effects are carried in `StateDelta` (challenge table), so replays with the recorded snapshot + delta chain reproduce the decision (FR-AUDIT-09).
+**Determinism:** identical `(state, bundle, ctx, event)` yields an identical outcome (NR-REL-01). Because time and randomness are plain inputs, there is no hidden environmental dependency; replays re-run the same input tuple. This also removes the kernel's implicit `Clock`/`Rng` dependencies — rate budgets consume `now_ms`, challenge expiry compares `now_ms`, nonce feeds new challenge ids, and the session key MACs tokens.
 
 ### 3.1 Event (the probe-facing input contract)
 
-`Event` is what every probe, binding, and gateway translates into (FR-PROBE-02). It is deliberately small:
+`Event` is what every probe, binding, and gateway translates into — one variant per probe mount point (FR-PROBE-02):
 
 ```rust
 pub enum Event {
     ToolCall   { session: SessionId, principal: PrincipalId,
                  tool: String, args: serde_json::Value,
-                 source: SourceTier, channel: Channel },
-    ToolResult { session: SessionId, tool: String, ok: bool,
-                 data_class: DataLevel },
+                 source: SourceTier, channel: Channel,
+                 confirm_token: Option<ConfirmToken>,   // FR-CONF-02/10
+                 resolved_paths: Vec<ResolvedPath>,     // host-resolved facts, FR-GATE-13
+                 scan_findings: Vec<ScanFinding> },     // pre-scan evidence, bottom line 5
+    ToolResult { session: SessionId, source: SourceTier, channel: Channel,
+                 tool: String, ok: bool, data_class: DataLevel,
+                 content_digest: [u8; 32],
+                 extractables: Vec<Extractable>,        // URLs/paths/canaries found in result
+                 scan_findings: Vec<ScanFinding> },     // lifts taint on untrusted returns
     ContextInjected { session: SessionId, source: SourceTier,
                       channel: Channel, content_digest: [u8; 32],
-                      extractables: Vec<Extractable> },   // URLs/paths/canaries
+                      extractables: Vec<Extractable>,
+                      scan_findings: Vec<ScanFinding> },   // prompt-assembly mount
     InboundMessage { session: SessionId, source: SourceTier,
-                     channel: Channel, content_digest: [u8; 32] },
-    OutputChunk   { session: SessionId, bytes: &[u8], final_chunk: bool },
-    SessionBegin  { session: SessionId, principal: PrincipalId },
-    SessionEnd    { session: SessionId },
+                     channel: Channel, content_digest: [u8; 32],
+                     scan_findings: Vec<ScanFinding> },
+    ModelRequest    { session: SessionId, prompt_digest: [u8; 32],
+                      tools_offered: Vec<String> },        // pre-model-call mount
+    OutputChecked   { session: SessionId, content_digest: [u8; 32],
+                      findings: Vec<ScanFinding>, final_chunk: bool }, // post-scan, zero payload
+    AssetChange     { session: SessionId, principal: PrincipalId,
+                      asset_kind: AssetKind,               // Skill | Memory | Config
+                      content_digest: [u8; 32],
+                      scan_findings: Vec<ScanFinding> },   // FR-TRACE-02 mount
+    ScheduleTrigger { session: SessionId, job_id: String,
+                      authorized_at_ms: u64 },             // FR-TRACE-03 mount (TOCTOU re-check)
+    ResetTaint      { session: SessionId, principal: PrincipalId,
+                      confirm_token: ConfirmToken },       // FR-TAINT-06 explicit reset (confirmed op)
+    SessionBegin    { session: SessionId, principal: PrincipalId },
+    SessionEnd      { session: SessionId },
 }
 
 pub enum SourceTier { Trusted, SemiTrusted, Untrusted }   // FR-TAINT-06
 pub enum Channel  { LocalUser, PeerMessage, Web, File, ToolReturn, Scheduler }
 ```
 
-`content_digest` only (never raw content) enters the core — raw text scanning happens in `callwarden-scan` before ingestion; this keeps the core free of unbounded payloads and supports the audit-by-digest default (FR-AUDIT-10).
+**Normalization split (stage 2):** the kernel performs only *pure lexical and encoding normalization* — NUL stripping, Unicode NFC, path-traversal folding (`..` segments). Filesystem `realpath` resolution is performed by the **host** and enters `Event::ToolCall` as the immutable `resolved_paths` fact field — keeping the core free of I/O (FR-GATE-13) while still anchoring decisions to real filesystem facts. TOCTOU between resolution and execution remains documented residual risk (FR-GATE-13).
+
+`content_digest` only (never raw content) enters the core — raw text scanning happens in `callwarden-scan` before ingestion (`OutputChecked` carries the scan verdict, not the bytes); this keeps the core free of unbounded payloads and supports the audit-by-digest default (FR-AUDIT-10).
 
 ### 3.2 Verdicts
 
@@ -118,14 +151,15 @@ pub enum Verdict {
 ### 3.3 Evaluation pipeline order (each stage can only tighten, never relax — bottom line 5)
 
 ```text
-strict parse → normalize(path/url/command, realpath where applicable)
+strict parse → lexical/encoding normalize (kernel-pure; host realpath arrives
+               pre-resolved as Event facts)                          [stage 2, FR-GATE-13]
   → registry check (unregistered → deny + nearest-name hint, FR-GATE-01/10)
   → params validation (unknown fields rejected by default, FR-GATE-02)
   → dangerous-command / whitelist posture (FR-GATE-09/14)
   → taint watermark gate (FR-TAINT-06)
   → sequence rules (FR-TRACE-06): exfil-after-read / loop / escalation / fanout
   → honeypot tripwire (FR-TAINT-04) → session quarantine on hit (FR-TRACE-05)
-  → policy 4-dim evaluation (FR-GATE-04) + budgets (FR-GATE-05)
+  → policy 4-dim evaluation (FR-GATE-04) + budgets (FR-GATE-05, incl. fanout)
   → verdict + reason code + (if NeedConfirm) challenge issuance
 ```
 
@@ -133,22 +167,29 @@ strict parse → normalize(path/url/command, realpath where applicable)
 
 ```rust
 pub struct StateSnapshot {
+    pub version: u64,                   // monotonically increasing per session
     pub session: SessionId,
-    pub budget: BudgetState,            // steps/rate/concurrency counters
+    pub budget: BudgetState,            // steps/rate/concurrency/fanout counters
     pub taint: TaintWatermark,          // per FR-TAINT-06; explicit reset only
     pub sequence: SequenceWindow,       // bounded ring of normalized CallRecords
     pub challenges: ChallengeTable,     // open + consumed challenges (single-use)
     pub quarantined: bool,              // FR-TRACE-05
 }
 
-pub struct StateDelta { /* serializable diff of the above */ }
+pub struct StateDelta {
+    pub base_version: u64,   // must equal the snapshot the call was made against
+    pub next_version: u64,   // base_version + 1
+    pub changes: Changes,    // serializable diff of the above fields
+}
 ```
 
-Host shells (gateway, CLI, bindings) own persistence: they apply `StateDelta` to their stored snapshot between calls. The core holds no global mutable state.
+**Host persistence contract:** hosts apply `StateDelta` under serialization + compare-and-swap — a delta whose `base_version` ≠ the stored snapshot's `version` is rejected and the call must be retried against the fresh snapshot. This prevents concurrent tool calls from overwriting each other's budget/sequence/taint updates (no lost updates, no audit-chain forks). The core holds no global mutable state.
 
-### 3.5 Error contract
+### 3.5 Error & reason contract (language-neutral core)
 
-`WardenError` is a closed enum with a stable integer mapping (`thiserror`-derived, no `unwrap` in shipped crates). Every denial path carries a `ReasonCode` from the registry (`specs/reason-codes-v1.json`); human-readable bilingual strings are resolved **host-side** by code, never embedded in the core (NR-I18N-01). Internal errors map to `GW-015 engine_internal_error`; engine-unavailable maps to `GW-016` and is host-routed to fail-closed handling. Panics are fenced at the FFI/gateway boundary via `catch_unwind` and converted to `GW-015` (ADR-0003).
+`WardenError` is a closed enum with a stable integer mapping (`thiserror`-derived, no `unwrap` in shipped crates). Every denial path carries a `ReasonCode` from the registry (`specs/reason-codes-v1.json`).
+
+**The core is 100 % language-neutral.** It never renders human text: denials carry `reason { code, params }` plus structured `summary_facts { tool, canonical_target, risk_level, irreversible }`. `human_summary` strings are produced **at the edge** (host shell, gateway, FFI consumer) by a shared pure render function over `reason-codes-v1.json`, with strict escaping and BiDi/control-character stripping — never raw JSON, never embedded in the core (B4, FR-CONF-08, NR-I18N-01). Internal errors map to `GW-015 engine_internal_error`; engine-unavailable maps to `GW-016` and is host-routed to fail-closed handling. Panics are fenced at the FFI/gateway boundary via `catch_unwind` and converted to `GW-015` (ADR-0003).
 
 ## 4. Confirmation model (summary)
 
@@ -157,27 +198,35 @@ Full design: [`DESIGN-CONFIRM-MCP.md`](./DESIGN-CONFIRM-MCP.md). Kernel-side obj
 ```rust
 pub struct Challenge { pub id: ChallengeId, pub tool: String,
     pub normalized_call_hash: [u8; 32], pub principal: PrincipalId,
-    pub issued_at: u64, pub expires_at: u64 }   // Clock-injected
+    pub issued_at_ms: u64, pub expires_at_ms: u64 }   // from EvalContext.now_ms
 
 pub struct ConfirmToken { pub challenge_id: ChallengeId,
-    pub mac: [u8; 16] }   // HMAC-SHA256(session_key, id ‖ call_hash), truncated
+    pub mac: [u8; 16] }
+// mac = HMAC-SHA256(session_key,
+//     b"callwarden-confirm-v1" ‖ len_prefixed(challenge_id)
+//     ‖ normalized_call_hash ‖ len_prefixed(principal) ‖ expires_at_be_u64
+// )[0..16]
 ```
 
-Properties: single-use (consumed in `ChallengeTable` via `StateDelta`), bound to the normalized call hash (anti consent-swap, cf. CVE-2026-18733), principal-bound (FR-CONF-09), expiry enforced. Token verification is pure state-machine work and therefore replayable (FR-AUDIT-12 tier 2 with full params, tier 1 otherwise).
+Properties: single-use (consumed in `ChallengeTable` via `StateDelta`), bound to the normalized call hash (anti consent-swap, cf. CVE-2026-18733), principal-bound (FR-CONF-09), expiry enforced. The formula domain-separates and signs the principal and expiry — nothing outside the covered fields can influence acceptance. Verification uses the `hmac` crate's constant-time truncated comparison (`verify_truncated_left`); token verification is pure state-machine work and therefore replayable (FR-AUDIT-12 tier 2 with full params, tier 1 otherwise).
 
 ## 5. Audit chain (summary)
 
-Entry (schema `audit-v1`): `ts(host-injected) · engine_version · policy_hash · rule_version · event_digest · decision · reason_code · state_fingerprint · params_block(structure+summary by default, full only when enabled — FR-AUDIT-10) · prev_hash · hash`. Segmented rolling with truncation anchor keeps the chain verifiable across eviction (FR-AUDIT-11); replay is tiered (FR-AUDIT-12). The chain is append-only through the injected `AuditSink`; capacity policy per FR-AUDIT-11.
+Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · policy_hash · rule_version · event_digest · decision · reason_code · state_fingerprint · params_block(structure+summary by default, full only when enabled — FR-AUDIT-10) · prev_hash · hash`. Segmented rolling with truncation anchor keeps the chain verifiable across eviction (FR-AUDIT-11); replay is tiered (FR-AUDIT-12). The chain is append-only through the injected `AuditSink`; capacity policy per FR-AUDIT-11.
+
+**No-bypass facade (bottom line 1):** hosts never call `evaluate` and `AuditSink` independently. The `WardenRuntime` facade — implemented in host shells and `callwarden-ffi` — atomically chains `evaluate → build_audit_entry → sink.append`; an Allow verdict is not delivered to the caller until its audit entry has been handed to the sink (in-process form) or queued durably (gateway form). If the audit sink is in fault state, the facade switches to fail-closed/flagged behavior per bottom line 4 and NR-REL-02 — it never returns an unaudited Allow.
+
+**Durability two-mode (M4-frozen, stated in bench reports):** ① default — sequential writes with periodic/batched `fsync` (meets the P99 budgets; tolerates process crash, not power loss); ② high-security — per-entry `fsync` (sacrifices latency for zero loss on power failure). SD-card fsync cost (10–100 ms) is why the two modes exist and why gateway P99 budgets exclude confirmation holds.
 
 ## 6. Input scan layer (noise reduction — never authoritative, FR-SCAN-01)
 
-`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip; homoglyph/t2s as optional language packs — FR-SCAN-05) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, ADR-candidate list in ADR-0001). Hits become `Flags` or `SourceTier::Untrusted` evidence — they may only **tighten** decisions (bottom line 5), never to allow. Streaming output uses a 256-byte tail buffer with truncate-and-placeholder on hit (FR-OUT-04); system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase.
+`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip; homoglyph/t2s as optional language packs — FR-SCAN-05) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow.
 
 ## 7. Verification strategy
 
-- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam: written against v1.2 requirement IDs *before* business logic lands, executed by a runner in `callwarden-schema` tests; expected all-red until implemented (Phase 2 gate).
-- **Traceability:** every test carries `// verifies: FR-...` tags; a generated matrix maps requirements → tests (PR-TEST-01, §6 of this repo flow).
-- **Fuzz targets:** strict parser/normalizer (T2) and bounded decode/stream scanner (T7) get `cargo-fuzz` harnesses; gate on no panic/OOM/hangs.
+- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam: written against v1.2.2 requirement IDs *before* business logic lands; expected all-red until implemented (pre-M1 gate). Runner split: `callwarden-schema` tests execute schema/policy-validation vectors only; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished test target) because it needs core + audit + scan together.
+- **Traceability:** every test carries `// verifies: FR-...` tags; a generated matrix maps requirements → tests (PR-TEST-01).
+- **Fuzz targets:** the strict parser/normalizer and the bounded decoder/stream scanner get `cargo-fuzz` harnesses; gate on no panic/OOM/hangs.
 - **Performance:** Criterion benches in `callwarden-ffi` + a cross-compile/bench script for Raspberry Pi 4B; M1 freezes the in-process budget (P99 ≤ 2 ms @ 8 KB input, ≤ 5 MB artifact), M2 freezes the gateway budget (P99 ≤ 10 ms incl. local forwarding, ≤ 32 MB RSS, ≤ 20 MB binary) — NR-PERF-03.
 - **Red-team loop:** per task, a zero-context reviewer session receives only the diff + requirement slice + bottom-line list (workflow, not a code artifact).
 
@@ -187,7 +236,7 @@ Entry (schema `audit-v1`): `ts(host-injected) · engine_version · policy_hash �
 |---|---|
 | [ADR-0001](./adr/ADR-0001-crate-allowlist.md) | Third-party crate allowlist & audit tooling |
 | [ADR-0002](./adr/ADR-0002-strict-json-entry.md) | Strict JSON at entry: duplicate keys & non-finite numbers are illegal |
-| [ADR-0003](./adr/ADR-0003-c-abi-conventions.md) | C ABI: JSON-in/JSON-out v1, allocation ownership, no unwind |
+| [ADR-0003](./adr/ADR-0003-c-abi-conventions.md) | C ABI: JSON-in/JSON-out v1, session handles, allocation ownership, no unwind |
 | [ADR-0004](./adr/ADR-0004-policy-language.md) | Own minimal policy schema (Cedar-aligned), Cedar adapter deferred |
 | [ADR-0005](./adr/ADR-0005-dual-form-runtime.md) | Dual-form runtime for v1.0; no resident daemon |
 

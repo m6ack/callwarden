@@ -15,4 +15,4 @@ v1.0 ships an **own minimal declarative policy schema** (JSON, `policy-v1`, see 
 - We own the merge/eval semantics and their test burden (tighten-only layering, §SCHEMA-v1 merge rules).
 - No policy-engine dependency in v1.0 (ADR-0001 stays minimal).
 - Migration path to Cedar later is schema translation + adapter crate; user policies translate mechanically because of deliberate concept alignment.
-- The tighten-only merge algorithm and the bottom-line validator are the security-critical pieces of this decision and get dedicated red-team review in Phase 3 (T1).
+- The tighten-only merge algorithm and the bottom-line validator are the security-critical pieces of this decision and get dedicated red-team review during M1 (schema/policy-validator task, conformance-vector gated).

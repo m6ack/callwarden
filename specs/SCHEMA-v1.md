@@ -1,10 +1,31 @@
 # CallWarden Schemas v1 (draft)
 
-> **Status:** Draft for adversarial review. Normative base: `REQUIREMENTS-zh.md` v1.2. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` at Phase 2. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
+> **Status:** Draft, freeze candidate (T002 rectification applied). Normative base: `REQUIREMENTS-zh.md` **v1.2.2**. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` before M1 coding begins. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
 
 ## 1. Policy document (`policy-v1`)
 
-One JSON document per layer (console → fleet → device → agent; FR-POL-01). Layers merge **tighten-only**: for every (tool, subject, source, data-level) cell, the most restrictive verdict across layers wins; `allow` requires *all* present layers to allow. Relaxation requires a signed exception entry (v2.0 with managed mode; v1.0 uses the single verified policy document, FR-POL-06).
+One JSON document per layer (console → fleet → device → agent; FR-POL-01). Layers merge **tighten-only** with the written three-state merge grid (§1.1). Relaxation requires a signed exception entry (v2.0 with managed mode; v1.0 uses the single verified policy document, FR-POL-06).
+
+### 1.1 Match dimensions and merge grid
+
+Allowed `match` keys (unknown keys are invalid):
+
+| Key | Matches against | Values |
+|---|---|---|
+| `tool` | the registered tool name | exact name or glob |
+| `subject` | the authenticated principal | principal id or glob, or `"any"` |
+| `source` | the source tier of the data feeding the call (FR-TAINT-06) | `"trusted"` / `"semi"` / `"untrusted"` / `"any"` |
+| `data_level` | the data sensitivity registered on the target tool (capability manifest) | `"any"` / `"public"` / `"personal"` / `"credentials"` |
+| `risk_level` | the registered risk level of the target tool (FR-GATE-03) | `"any"` / `"L1"` / `"L2"` / `"L3"` / `"L4"` |
+
+**Verdict merge grid (normative, identical across implementations):**
+
+1. **Default deny:** a call matching no `allow` rule is denied — `confirm` never grants by itself (it can only tighten an existing `allow`).
+2. Precedence per cell: **`deny` > `confirm` > `allow`** across all layers.
+3. `allow` requires *all* present layers to allow the same cell (tighten-only, FR-POL-01).
+4. Bottom lines (§4.13) are **hard-coded in the engine and validator** — they are not policy fields and cannot be expressed, overridden, or relaxed by any document.
+
+### 1.2 Document format (example, strictly valid)
 
 ```json
 {
@@ -12,7 +33,6 @@ One JSON document per layer (console → fleet → device → agent; FR-POL-01).
   "policy_id": "default-local",
   "revision": 3,
   "defaults": {
-    "unregistered_tool": "deny",
     "unknown_param_fields": "reject",
     "risk_floor_verdict": { "L4": "confirm" }
   },
@@ -20,23 +40,34 @@ One JSON document per layer (console → fleet → device → agent; FR-POL-01).
     "max_steps_per_session": 40,
     "per_tool_rate_per_min": 12,
     "concurrent_calls": 2,
+    "max_fanout_per_turn": 6,
     "loop": { "window_steps": 6, "max_repeats": 3 }
   },
+  "command_allowlists": [
+    {
+      "tool": "run_command",
+      "binaries": ["/usr/bin/git", "/usr/bin/rg"],
+      "arg_patterns": ["status", "log --oneline -*", "grep -*"]
+    }
+  ],
+  "honeypots": [
+    { "path_glob": "~/Documents/*credentials*", "canary_ref": "canary-creds-01" }
+  ],
   "rules": [
     {
       "id": "allow-weather",
-      "match": { "tool": "get_weather", "subject": "*", "source": "*", "data_level": "*" },
+      "match": { "tool": "get_weather", "subject": "any", "source": "any", "data_level": "any", "risk_level": "any" },
       "decision": "allow"
     },
     {
-      "id": "confirm-delete",
+      "id": "confirm-file-delete",
       "match": { "tool": "file_delete", "risk_level": "L4" },
       "decision": "confirm",
       "confirm": { "timeout_s": 60 }
     },
     {
-      "id": "deny-web-to-credentials",
-      "match": { "source": "untrusted", "tool_data_level": "credentials" },
+      "id": "deny-untrusted-to-credentials",
+      "match": { "source": "untrusted", "data_level": "credentials" },
       "decision": "deny"
     }
   ],
@@ -50,9 +81,10 @@ One JSON document per layer (console → fleet → device → agent; FR-POL-01).
 **Validation rules** (enforced by `callwarden-schema`, violating documents are rejected as `GW-013 policy_invalid`):
 
 1. Unknown fields anywhere → invalid (FR-GATE-02 posture).
-2. A rule must match at least one dimension; `decision` ∈ {allow, deny, confirm}.
-3. No rule may loosen a bottom-line behavior (§4.13): the validator independently re-checks the eight invariants (e.g., a rule cannot set `unregistered_tool: "allow"`, cannot disable audit, cannot lower L4 confirmation, FR-MODE-08 / 4.13).
+2. A rule must set at least one `match` key; `decision` ∈ {allow, deny, confirm}.
+3. Bottom lines (§4.13) are **hard-coded in the engine and validator** — no policy document can express, override, or relax them (e.g. there is no "allow unregistered tools" switch; unregistered tools are denied by the engine unconditionally). The validator independently re-checks all eight invariants on every loaded document.
 4. `risk_floor_verdict` for L4 may only be `confirm` or `deny` in v1.0 (bottom line 8); lowering to allow requires the v2.0 signed-exception mechanism.
+5. `match` keys outside §1.1 → invalid.
 
 ## 2. Capability manifest (`capability-v1`)
 
@@ -61,70 +93,89 @@ One entry per registered tool; produced by `warden discover` as a **draft** (FR-
 ```json
 {
   "tool": "file_delete",
-  "description_sha256": "…",
+  "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   "risk_level": "L4",
   "access": "write-irreversible",
-  "data_level": "user-files",
+  "data_level": "personal",
   "params": { "path": { "type": "string", "required": true } },
   "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
   "registered_by": "discover-draft",
-  "registered_at": "2026-12-27T00:00:00Z"
+  "registered_at_ms": 1796000000000
 }
 ```
 
-`risk_level` ∈ {L1 read-only, L2 read-user-data, L3 local-reversible-write, L4 external-or-irreversible} (FR-GATE-03). Registry integrity: description/schema hashes; changes re-register and audit (FR-GATE-08).
+`risk_level` ∈ {L1 read-only, L2 read-user-data, L3 local-reversible-write, L4 external-or-irreversible} (FR-GATE-03); `data_level` ∈ {public, personal, credentials, device} and feeds the `match.data_level` dimension. Registry integrity: description/schema hashes; changes re-register and audit (FR-GATE-08).
 
 ## 3. Decision output (`decision-v1`)
+
+The core is language-neutral (ARCHITECTURE §3.5): it emits `reason` plus structured `summary_facts`; the **edge layer** (host shell, gateway, FFI consumer) renders `human_summary` from `reason-codes-v1.json` with strict escaping and BiDi/control-character stripping — never raw JSON (FR-CONF-08).
 
 ```json
 {
   "verdict": "need_confirm",
   "reason": { "code": "GW-010", "params": { "risk_level": "L4" } },
-  "human_summary": "Agent requests file_delete on ~/Documents (irreversible). Approve?",
+  "summary_facts": {
+    "tool": "file_delete",
+    "canonical_target": "/home/user/Documents/old-projects",
+    "risk_level": "L4",
+    "irreversible": true
+  },
   "challenge": {
-    "challenge_id": "01JT…",
-    "normalized_call_hash": "…",
-    "expires_at": "2026-12-27T00:05:00Z"
+    "challenge_id": "01JTQ8XK5M2N7P9R3T5V7W9Y",
+    "normalized_call_hash": "b1946ac92492d2347c6235b4d2611184e0a4c7e2b5c1a3d4e5f6a7b8c9d0e1f2",
+    "expires_at_ms": 1796000300000
   },
   "flags": []
 }
 ```
 
-`verdict` ∈ {allow, allow_flagged, deny, need_confirm}. `human_summary` is **pre-rendered by the core** in the requested locale (FR-CONF-08) — consumers must render this field, never raw JSON.
+`verdict` ∈ {allow, allow_flagged, deny, need_confirm}. `expires_at_ms` is epoch milliseconds (u64); display layers convert to RFC 3339.
 
 ## 4. Confirmation objects (`confirm-v1`)
 
 ```json
-{ "challenge_id": "01JT…",
+{
+  "challenge_id": "01JTQ8XK5M2N7P9R3T5V7W9Y",
   "tool": "file_delete",
-  "normalized_call_hash": "…",
+  "normalized_call_hash": "b1946ac92492d2347c6235b4d2611184e0a4c7e2b5c1a3d4e5f6a7b8c9d0e1f2",
   "principal": "device-owner",
-  "expires_at": "2026-12-27T00:05:00Z" }
+  "issued_at_ms": 1796000000000,
+  "expires_at_ms": 1796000300000
+}
 ```
 
-Token (opaque to consumers): `HMAC-SHA256(session_key, challenge_id ‖ normalized_call_hash)` truncated to 16 bytes. Single-use, principal-bound, expiry-checked (FR-CONF-02/09; full flow in `DESIGN-CONFIRM-MCP.md`).
+Token (opaque to consumers), computed by the kernel over the confirmed fields:
+
+```text
+mac = HMAC-SHA256(session_key,
+        b"callwarden-confirm-v1" ‖ len_prefixed(challenge_id)
+        ‖ normalized_call_hash ‖ len_prefixed(principal) ‖ expires_at_be_u64
+      )[0..16]
+```
+
+Single-use, principal-bound (FR-CONF-09), expiry-checked against `EvalContext.now_ms`; verification uses constant-time comparison (`hmac::verify_truncated_left`). This exact formula is normative and identical in `ARCHITECTURE.md` §4 and `DESIGN-CONFIRM-MCP.md` §1.
 
 ## 5. Audit entry (`audit-v1`)
 
 ```json
 {
   "v": 1,
-  "ts": "2026-12-27T00:00:00.123Z",
+  "ts_ms": 1796000000123,
   "engine_version": "0.1.0",
-  "policy_hash": "sha256:…",
+  "policy_hash": "c82a03d1f4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   "rule_version": "reason-codes@1, policy@default-local#3",
-  "event_digest": "sha256:…",
+  "event_digest": "4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b",
   "decision": "deny",
   "reason_code": "GW-006",
-  "state_fingerprint": "sha256:…",
-  "params": { "mode": "summary", "keys": ["path", "recursive"], "summary_digest": "sha256:…" },
+  "state_fingerprint": "5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c",
+  "params": { "mode": "summary", "keys": ["path"], "summary_digest": "6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d" },
   "flags": [],
-  "prev_hash": "sha256:…",
-  "hash": "sha256:…"
+  "prev_hash": "7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e",
+  "hash": "8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f"
 }
 ```
 
-`params.mode` ∈ {summary (default), full (explicit opt-in), envelope (session-key encrypted — FR-AUDIT-10)}. Segment fields (`segment_id`, `truncation_anchor`) appear in segment headers; rolling eviction never breaks verification (FR-AUDIT-11). Replay tiers per FR-AUDIT-12 (metadata verification always; full decision replay only with full/envelope params).
+`ts_ms` is epoch milliseconds supplied by the host shell (u64; display layers convert to RFC 3339). `params.mode` ∈ {summary (default), full (explicit opt-in), envelope (session-key encrypted — FR-AUDIT-10)}. Segment fields (`segment_id`, `truncation_anchor`) appear in segment headers; rolling eviction never breaks verification (FR-AUDIT-11). Replay tiers per FR-AUDIT-12 (metadata verification always; full decision replay only with full/envelope params).
 
 ## 6. Reason codes (`reason-codes-v1`)
 
@@ -153,7 +204,7 @@ A governed registry, not loose strings: `{ "code": "GW-006", "severity": "high",
 | GW-019 | decoy resource accessed | 触碰诱饵资源 |
 | GW-020 | dangerous command pattern (defense-in-depth) | 危险命令模式（纵深层） |
 
-## 7. Conformance vector format (`conformance-v1`)
+## 7. Conformance vector format (`conformance-v1`) and runner placement
 
 ```json
 {
@@ -165,4 +216,6 @@ A governed registry, not loose strings: `{ "code": "GW-006", "severity": "high",
 }
 ```
 
-Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1). Vectors are language-independent JSON; the Rust runner lives in `callwarden-schema` tests and tags `// verifies: FR-…` (PR-TEST-01).
+Runner placement (normative): `callwarden-schema` tests execute **schema and policy-validation vectors only**; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished target) because full vectors exercise core + audit + scan together and `callwarden-schema` deliberately depends on none of them.
+
+Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1). Vectors are language-independent JSON (PR-TEST-01).
