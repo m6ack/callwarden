@@ -1,6 +1,6 @@
 # ADR-0001: Third-party crate allowlist
 
-**Status:** Accepted (design phase; T002 additions) · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-05/06, FR-POL-06
+**Status:** Accepted (design phase) · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-05/06, FR-POL-06
 
 ## Context
 

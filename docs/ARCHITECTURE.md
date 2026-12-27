@@ -1,6 +1,6 @@
 # CallWarden Architecture (v1.0 skeleton)
 
-> **Status:** Draft, freeze candidate (design phase, pre-M1; T002 rectification applied). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.2**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
+> **Status:** Freeze candidate (design phase, pre-M1). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.3**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
 >
 > **Scope rule (two-layer design):** this document freezes only the global skeleton and cross-milestone contracts (crate graph, kernel state model, error/reason contract, FFI boundary, schema family, confirmation loop interface). Detailed design for M2 deliverables (gateway internals, confirmer UI, bindings, OpenClaw probe) is deliberately deferred and must only consume the contracts frozen here.
 
@@ -27,7 +27,7 @@ All crates are prefixed `callwarden-` (bare `warden*` names are taken on crates.
 | `callwarden-ffi` | Stable C ABI surface (ADR-0003), incl. the `WardenRuntime` facade (§5) | error-code mapping only | core, audit, scan, schema |
 | `callwarden-gateway` | MCP gateway binary; sync-hold confirmation; loopback confirmer; downstream forwarding with canonical re-serialization (FR-GATE-12) | full | core, audit, scan, schema |
 | `callwarden-proxy` (M3) | OpenAI-compatible model-endpoint proxy (FR-PROBE-06) | full | core, scan, schema |
-| `callwarden-cli` | `warden status / discover / policy test / replay / confirm / enroll` (FR-MODE-09, NR-UX-05/06) | full | core, audit, schema |
+| `callwarden-cli` | `warden status / discover / policy test / replay / confirm / enroll` (FR-MODE-09, NR-UX-05/06); `learn / lock` (M3, FR-POL-07); `redteam` (M3, PR-BENCH-02) | full | core, audit, schema |
 | `bindings/python`, `bindings/node` | Thin cdylib wrappers over `callwarden-ffi` (≤15 LOC integration promise, NR-UX-02) | host-side only | ffi |
 
 **Dependency rules (hard):**
@@ -189,7 +189,7 @@ pub struct StateDelta {
 
 `WardenError` is a closed enum with a stable integer mapping (`thiserror`-derived, no `unwrap` in shipped crates). Every denial path carries a `ReasonCode` from the registry (`specs/reason-codes-v1.json`).
 
-**The core is 100 % language-neutral.** It never renders human text: denials carry `reason { code, params }` plus structured `summary_facts { tool, canonical_target, risk_level, irreversible }`. `human_summary` strings are produced **at the edge** (host shell, gateway, FFI consumer) by a shared pure render function over `reason-codes-v1.json`, with strict escaping and BiDi/control-character stripping — never raw JSON, never embedded in the core (B4, FR-CONF-08, NR-I18N-01). Internal errors map to `GW-015 engine_internal_error`; engine-unavailable maps to `GW-016` and is host-routed to fail-closed handling. Panics are fenced at the FFI/gateway boundary via `catch_unwind` and converted to `GW-015` (ADR-0003).
+**The core is 100 % language-neutral.** It never renders human text: denials carry `reason { code, params }` plus structured `summary_facts { tool, canonical_target, risk_level, irreversible, causal_context }` — `causal_context` (FR-CONF-11) carries the computed trigger provenance (taint source, recent channel, steps ago, blast-radius hint) that confirmation cards render as a plain-language warning. `human_summary` strings are produced **at the edge** (host shell, gateway, FFI consumer) by a shared pure render function over `reason-codes-v1.json`, with strict escaping and BiDi/control-character stripping — never raw JSON, never embedded in the core (FR-CONF-08, NR-I18N-01). Internal errors map to `GW-015 engine_internal_error`; engine-unavailable maps to `GW-016` and is host-routed to fail-closed handling. Panics are fenced at the FFI/gateway boundary via `catch_unwind` and converted to `GW-015` (ADR-0003).
 
 ## 4. Confirmation model (summary)
 
@@ -220,7 +220,7 @@ Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · p
 
 ## 6. Input scan layer (noise reduction — never authoritative, FR-SCAN-01)
 
-`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip; homoglyph/t2s as optional language packs — FR-SCAN-05) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow.
+`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. Per the v1.2.3 scope decision (FR-SCAN-02/05), the official scan layer maintains only high-precision base normalization and a compact core rule set; complex deobfuscation packs (t2s, homoglyph, substitution, split-letter) are **optional community-maintained rule packs** and never block M1/M2.
 
 ## 7. Verification strategy
 

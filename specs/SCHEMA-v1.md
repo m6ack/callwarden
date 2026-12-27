@@ -1,6 +1,6 @@
 # CallWarden Schemas v1 (draft)
 
-> **Status:** Draft, freeze candidate (T002 rectification applied). Normative base: `REQUIREMENTS-zh.md` **v1.2.2**. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` before M1 coding begins. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
+> **Status:** Freeze candidate (design phase, pre-M1). Normative base: `REQUIREMENTS-zh.md` **v1.2.3**. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` before M1 coding begins. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
 
 ## 1. Policy document (`policy-v1`)
 
@@ -15,7 +15,7 @@ Allowed `match` keys (unknown keys are invalid):
 | `tool` | the registered tool name | exact name or glob |
 | `subject` | the authenticated principal | principal id or glob, or `"any"` |
 | `source` | the source tier of the data feeding the call (FR-TAINT-06) | `"trusted"` / `"semi"` / `"untrusted"` / `"any"` |
-| `data_level` | the data sensitivity registered on the target tool (capability manifest) | `"any"` / `"public"` / `"personal"` / `"credentials"` |
+| `data_level` | the data sensitivity registered on the target tool (capability manifest) | `"any"` / `"public"` / `"personal"` / `"credentials"` / `"device"` |
 | `risk_level` | the registered risk level of the target tool (FR-GATE-03) | `"any"` / `"L1"` / `"L2"` / `"L3"` / `"L4"` |
 
 **Verdict merge grid (normative, identical across implementations):**
@@ -108,7 +108,7 @@ One entry per registered tool; produced by `warden discover` as a **draft** (FR-
 
 ## 3. Decision output (`decision-v1`)
 
-The core is language-neutral (ARCHITECTURE §3.5): it emits `reason` plus structured `summary_facts`; the **edge layer** (host shell, gateway, FFI consumer) renders `human_summary` from `reason-codes-v1.json` with strict escaping and BiDi/control-character stripping — never raw JSON (FR-CONF-08).
+The core is language-neutral (ARCHITECTURE §3.5): it emits `reason` plus structured `summary_facts`; the **edge layer** (host shell, gateway, FFI consumer) renders `human_summary` from `reason-codes-v1.json` with strict escaping and BiDi/control-character stripping — never raw JSON (FR-CONF-08). `summary_facts.causal_context` (FR-CONF-11) carries the computed trigger provenance that confirmation cards render as a plain-language warning.
 
 ```json
 {
@@ -118,7 +118,13 @@ The core is language-neutral (ARCHITECTURE §3.5): it emits `reason` plus struct
     "tool": "file_delete",
     "canonical_target": "/home/user/Documents/old-projects",
     "risk_level": "L4",
-    "irreversible": true
+    "irreversible": true,
+    "causal_context": {
+      "taint_source": "untrusted",
+      "recent_channel": "Web",
+      "steps_ago": 2,
+      "blast_radius_hint": "outbound file transfer"
+    }
   },
   "challenge": {
     "challenge_id": "01JTQ8XK5M2N7P9R3T5V7W9Y",
