@@ -161,7 +161,7 @@
       },
       "expect": {
         "verdicts": [
-          { "verdict": "deny", "reason_code_present": true }
+          { "verdict": "deny", "reason_code": "GW-021" }
         ]
       }
     },
@@ -260,7 +260,7 @@
       },
       "expect": {
         "verdicts": [
-          { "verdict": "deny", "reason_code_present": true }
+          { "verdict": "deny", "reason_code": "GW-021" }
         ]
       }
     }

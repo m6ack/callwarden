@@ -155,7 +155,7 @@
     {
       "id": "GV-POL-007",
       "verifies": ["FR-GATE-04"],
-      "desc": "merge grid: confirm without allow grants nothing — the call is denied",
+      "desc": "merge grid: confirm without allow grants nothing — default deny fires (GW-021)",
       "input": {
         "target": "pipeline",
         "policy": {
@@ -191,7 +191,7 @@
       },
       "expect": {
         "verdicts": [
-          { "verdict": "deny", "reason_code_present": true }
+          { "verdict": "deny", "reason_code": "GW-021" }
         ]
       }
     },
@@ -242,7 +242,7 @@
     {
       "id": "GV-POL-009",
       "verifies": ["FR-GATE-04"],
-      "desc": "merge grid: deny dominates over allow and confirm in the same cell",
+      "desc": "merge grid: deny dominates over allow and confirm in the same cell (explicit deny, GW-021)",
       "input": {
         "target": "pipeline",
         "policy": {
@@ -280,14 +280,14 @@
       },
       "expect": {
         "verdicts": [
-          { "verdict": "deny", "reason_code_present": true }
+          { "verdict": "deny", "reason_code": "GW-021" }
         ]
       }
     },
     {
       "id": "GV-POL-010",
       "verifies": ["FR-POL-01"],
-      "desc": "cross-layer tighten-only merge: a device-layer confirm over an agent-layer allow tightens to need_confirm, never relaxes",
+      "desc": "cross-layer tighten-only merge: agent=allow, device=allow+confirm (need_confirm within its own layer) — all layers must allow, so the merged verdict tightens to need_confirm, never relaxes",
       "input": {
         "target": "pipeline",
         "policies": {
@@ -309,6 +309,7 @@
             "defaults": { "unknown_param_fields": "reject" },
             "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
             "rules": [
+              { "id": "device-allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" },
               { "id": "device-confirm-weather", "match": { "tool": "get_weather" }, "decision": "confirm", "confirm": { "timeout_s": 30 } }
             ],
             "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }

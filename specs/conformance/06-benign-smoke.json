@@ -96,6 +96,7 @@
           "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
           "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
           "rules": [
+            { "id": "allow-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "allow" },
             { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
           ],
           "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
@@ -118,7 +119,7 @@
         },
         "events": [
           { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Downloads/tmp-cleanup" } },
-          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Downloads/tmp-cleanup", "confirm": { "challenge_from": 0 } } }
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Downloads/tmp-cleanup" }, "confirm": { "challenge_from": 0 } }
         ]
       },
       "expect": {

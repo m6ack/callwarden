@@ -181,6 +181,15 @@
       "zh": "危险命令模式（纵深层）：{detail}。",
       "how_to_fix_en": "The command line matched a destructive pattern (recursive force-delete, fork bomb, credential dumping, etc.) even though the tool was otherwise allowed. Re-approve with a narrower command allowlist entry, or run the intended operation as separate safer commands.",
       "how_to_fix_zh": "命令行命中破坏性模式（递归强删、fork 炸弹、凭证转储等），即使工具本身已被放行。请用更窄的命令白名单条目重新审批，或把目标操作拆分为更安全的分步命令。"
+    },
+    {
+      "code": "GW-021",
+      "name": "policy_denied",
+      "severity": "medium",
+      "en": "Denied by policy ({why}).",
+      "zh": "策略拒绝（{why}）。",
+      "how_to_fix_en": "Either no `allow` rule matched this call (default deny — a `confirm` rule alone never grants) or an explicit `deny` rule matched. If the call is legitimate, add a narrowly scoped `allow` rule for exactly this tool and data class; do not widen wildcards. Calls that should require a human need both an `allow` and a `confirm` rule in every active layer.",
+      "how_to_fix_zh": "本次调用要么没有命中任何 `allow` 规则（默认拒绝——仅 `confirm` 规则不构成授权），要么命中了显式 `deny` 规则。若调用确属正当，请为该工具与数据级别新增窄范围的 `allow` 规则，不要放宽通配符。需要人工确认的调用须在每个生效层同时配置 `allow` 与 `confirm` 规则。"
     }
   ]
 }

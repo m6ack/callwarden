@@ -81,7 +81,7 @@
         "events": [
           { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
           { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" } },
-          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts", "confirm": { "challenge_from": 0 } } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" }, "confirm": { "challenge_from": 0 } },
           { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/other-folder" } }
         ]
       },
