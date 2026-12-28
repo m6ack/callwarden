@@ -1,0 +1,16 @@
+{
+  "name": "callwarden-openclaw-probe",
+  "version": "0.2.0",
+  "description": "CallWarden native probe for OpenClaw agents: beforeToolCall / afterToolResult lifecycle hooks plus skills/memory integrity snapshots (attaches through bindings/node).",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "scripts": {
+    "test": "node --test test/openclaw_probe.test.mjs"
+  }
+}

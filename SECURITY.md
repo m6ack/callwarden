@@ -4,6 +4,7 @@
 
 | Version | Supported |
 |---|---|
+| 0.2.0-m2 | ✅ security fixes |
 | 0.1.0-m1 | ✅ security fixes |
 | < 0.1.0 | ❌ pre-release history |
 

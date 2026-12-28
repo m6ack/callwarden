@@ -45,14 +45,14 @@ Agent 与工具之间放一道**确定性规则闸门**：同样输入必得同�
 ## 30 秒看懂架构
 
 四个零 I/O 核心 crate（无文件系统、无网络、无时钟、无随机数、无 `unsafe`）
-汇入单条确定性管线；时间与随机数作为纯数据传入。壳层（C ABI 宿主、未来
-MCP 网关/CLI）通过防漏审的 `WardenRuntime` 门面包装内核——**未经审计的
-Allow 永远不会交付**。
+汇入单条确定性管线；时间与随机数作为纯数据传入。壳层（C ABI 宿主、MCP
+网关、`warden` CLI、Python/Node 绑定）通过防漏审的 `WardenRuntime` 门面
+包装内核——**未经审计的 Allow 永远不会交付**。
 
 ```mermaid
 flowchart LR
     subgraph Shells [宿主壳层 —— I/O 只在这里]
-        GW[MCP 网关<br/>M2] & CLI[warden CLI<br/>M1/M3] & PY[Python/Node<br/>绑定 M2]
+        GW[MCP 网关<br/>M2] & CLI[warden CLI<br/>M2/M3] & PY[Python/Node<br/>绑定 M2]
     end
     subgraph Facade [WardenRuntime —— 防漏审门面]
         F[evaluate ⚙ CAS 应用 ⚙ 审计 ⚙ 进链]
@@ -80,7 +80,7 @@ flowchart LR
 需要 Rust 1.101+（`rustup` 一行命令）。检出后全程离线。
 
 ```console
-$ cargo test --workspace          # 63 项测试，含 55 条符合性考卷
+$ cargo test --workspace          # 全工作区测试，含 55 条符合性考卷
 ...
 conformance exam: 55/55 green across 6 suite files
 
@@ -129,12 +129,43 @@ C/C++ 宿主使用
 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
 中的扁平 `cw_*` ABI（JSON 进出、每入口 panic 围栏、无全局错误状态）。
 
+## M2 组件（v0.2.0-m2 已就绪）
+
+| 组件 | 路径 | 作用 |
+|---|---|---|
+| MCP 网关 | [`crates/callwarden-gateway/`](crates/callwarden-gateway/) | 透明 MCP stdio 代理、回环防骗因果确认卡片、防幽灵执行、JSONL 审计链 |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、高级 `eval-pipe` |
+| 默认策略包 | [`policies/`](policies/) | 开箱个人助理 `policy-v1` + 7 工具示例能力清单 |
+| Python 绑定 | [`bindings/python/`](bindings/python/README.md) | 零依赖 `ctypes` 封装冻结 `cw_*` ABI，≤15 行接入 |
+| Node 绑定 | [`bindings/node/`](bindings/node/README.md) | 零依赖 ESM 绑定（默认本地 `eval-pipe` 管道，可选 `koffi` FFI 钩子） |
+| OpenClaw 探针 | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) | `beforeToolCall` / `afterToolResult` 钩子、技能/记忆完整性基线、诚实覆盖矩阵 |
+| 手册与治理 | [`docs/guides/`](docs/guides/quickstart-15min.zh-CN.md)、[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | 15 分钟双语上手、网关与策略指南、贡献者公约 v2.1 |
+| 真模型实测脚本 | [`examples/m2_ollama_lab.py`](examples/m2_ollama_lab.py) | 零依赖 Ollama 工具调用实测：裸奔 vs 开闸对照、实时回环因果卡片、审计链核验 |
+
+**`v0.2.0-m2` 已就绪。** Apple Silicon 主机实测 release 产物体积：
+`callwarden-gateway` 3.65 MiB、`warden` 4.16 MiB、`libcallwarden_ffi.dylib`
+3.35 MiB。全栈测试：Rust 84 项（含 55 条符合性考卷）、Python 9 项、Node
+10 项、OpenClaw 6 项，全部通过。上手入口：[15 分钟上手指南](docs/guides/quickstart-15min.zh-CN.md)。
+
+用真实本地小模型跑一遍「裸奔 vs 开闸」实测脚本（实测环境：Apple Silicon
+主机 + Ollama 提供的 `qwen2.5:7b` 模型）：
+
+```console
+$ cargo build --release -p callwarden-gateway -p callwarden-cli
+$ python3 examples/m2_ollama_lab.py --mode both
+# Ollama 不在本机时，通过环境变量注入你的端点与模型：
+$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 CALLWARDEN_MODEL=qwen2.5:7b python3 examples/m2_ollama_lab.py
+# 想亲手在浏览器里点一次防骗因果确认卡片：
+$ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
+```
+
 ## 范围与路线图（诚实版）
 
-- **M1 —— 本发布 ✅**：确定性核心（schema/core/audit/scan）、C ABI +
+- **M1 —— 已发布 ✅**：确定性核心（schema/core/audit/scan）、C ABI +
   防漏审门面、55 条语言无关符合性考卷、性能跑分。
-- **M2**：MCP 网关（存量 MCP 客户端零改动接入）、本机确认网页、
-  Python/Node 绑定、OpenClaw 探针。
+- **M2 —— `v0.2.0-m2` 已就绪 ✅**：MCP 网关（存量 MCP 客户端零改动接入）、
+  本机确认网页、`warden` CLI + 默认策略包、Python/Node 绑定、OpenClaw 探针、
+  15 分钟手册、Ollama 真模型实测脚本。
 - **M3**：模型端点代理、观察自动学习 `warden learn/lock`、
   `warden redteam` 公开基准、树莓派 4B 参考跑分。
 - **M4 / 1.0**：打包加固、文档站。
@@ -146,13 +177,19 @@ v1.0 不做：云服务、托管面板、编码类 Agent 特化、热路径第�
 
 | 文档 | 内容 |
 |---|---|
+| [docs/guides/quickstart-15min.zh-CN.md](docs/guides/quickstart-15min.zh-CN.md) | 15 分钟端到端上手指南（中文 · [English](docs/guides/quickstart-15min.md)） |
+| [docs/guides/mcp-gateway.zh-CN.md](docs/guides/mcp-gateway.zh-CN.md) | 网关部署、客户端配置、回环安全、CLI 模式、故障排错（中文 · [English](docs/guides/mcp-gateway.md)） |
+| [docs/guides/policy-guide.zh-CN.md](docs/guides/policy-guide.zh-CN.md) | 默认策略逐段解读、`policy test`、备份/回滚工作流（中文 · [English](docs/guides/policy-guide.md)） |
+| [bindings/python/](bindings/python/README.md) · [bindings/node/](bindings/node/README.md) | 零依赖 Python / Node 绑定（≤15 行） |
+| [probes/openclaw/COVERAGE.md](probes/openclaw/COVERAGE.md) | OpenClaw 探针覆盖矩阵与信任边界 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crate 图、内核契约、九道管线、审计链 |
 | [specs/SCHEMA-v1.md](specs/SCHEMA-v1.md) | 冻结数据契约（policy/capability/decision/confirm/audit） |
 | [docs/DESIGN-CONFIRM-MCP.md](docs/DESIGN-CONFIRM-MCP.md) | 两阶段确认 + 网关同步挂起设计 |
 | [specs/conformance/](specs/conformance/README.md) | 55 条语言无关符合性考卷 |
 | [docs/adr/](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005（白名单/严格 JSON/C ABI/策略语言/运行形态） |
 | [docs/REQUIREMENTS-zh.md](docs/REQUIREMENTS-zh.md) | 需求基线 v1.2.3（中文，已冻结） |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发流程、DCO、底线清单 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发流程、DCO、底线清单、语言绑定与探针贡献路径 |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 贡献者公约 v2.1 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告与信任边界 |
 
 ## 中国区镜像

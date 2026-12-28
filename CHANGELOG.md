@@ -4,6 +4,49 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [0.2.0-m2] - 2026-12-28
+
+First personal-agent milestone: MCP gateway with anti-phishing loopback
+confirmation cards, local operations CLI, zero-dependency Python/Node
+bindings, OpenClaw probe, bilingual guides, a live local-model lab script
+and three-platform multi-language CI.
+
+### Added
+
+- `callwarden-gateway` (`crates/callwarden-gateway/`): transparent MCP
+  stdio proxy with canonical payload re-serialization, ghost-execution
+  guard, outbound leak scanner (`GW-018`) with canary redaction, JSONL
+  audit chain with tail resume, audit-fault fail-closed routing (`GW-016`),
+  and a dependency-free loopback confirmation web service on `127.0.0.1`
+  (one-time `ui_secret`, Host/Origin/Sec-Fetch-Site pinning, anti-phishing
+  causal warning card, live countdown, `--confirm-mode cli` fallback).
+- `warden` CLI (`crates/callwarden-cli/`): `init`, `discover` (+
+  `discover approve`), `policy validate/test/backup/rollback`, `status`,
+  tiered `replay`, and the local NDJSON `eval-pipe` bridge with the same
+  audit-fault fail-closed behavior (`GW-016`).
+- Default bundles (`policies/`): ready-to-run personal-assistant
+  `policy-v1` (L4 confirm floor, honeypots, taint watermark) and a
+  seven-tool example capability registry.
+- Python binding (`bindings/python/`): stdlib-only `ctypes` wrapper over
+  the frozen `cw_*` C ABI and a 15-line quickstart.
+- Node binding (`bindings/node/`): zero-dependency ESM binding over the
+  local `warden eval-pipe` transport, optional `koffi` FFI hook and a
+  15-line quickstart.
+- OpenClaw probe (`probes/openclaw/`): `beforeToolCall` /
+  `afterToolResult` hooks, skills/memory integrity snapshots and an honest
+  coverage matrix.
+- Guides and governance: bilingual 15-minute quickstart, MCP gateway guide
+  and policy guide, plus `CODE_OF_CONDUCT.md`.
+- `examples/m2_ollama_lab.py`: zero-dependency live lab script that drives
+  a real Ollama model (`tools` function calling) through three bare-vs-gated
+  scenes — benign task, indirect-injection decoy theft and high-risk delete
+  with the live loopback causal card — then verifies the JSONL audit chain
+  with `warden status` and `warden replay`. Ships a sandbox-confined MCP
+  stdio server (`--mcp-server`).
+- Three-platform CI (`ubuntu-latest` / `macos-latest` / `windows-latest`)
+  covers Rust workspace tests, FFI/CLI builds, Python `unittest` +
+  quickstart, Node `node:test` + quickstart and OpenClaw probe tests.
+
 ## [0.1.0-m1] - 2026-12-28
 
 First public milestone: the deterministic security-gate core, complete and

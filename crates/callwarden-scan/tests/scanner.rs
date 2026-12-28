@@ -111,6 +111,38 @@ fn injection_rules_fire() {
     }
 }
 
+// verifies: FR-SCAN-02 — a base64-looking run that is NOT a canonical
+// multiple-of-4 length (e.g. a Unix path fragment like "/tmp/cwtest/inject",
+// 17 chars of alphabet) is prose, not a payload: decoding it must not fire
+// a false base64-binary cap. A real path in tool arguments must scan clean,
+// otherwise the kernel's taint watermark would lift to Untrusted on every
+// absolute-path call (gateway e2e regression).
+#[test]
+fn non_canonical_base64_run_is_plain_text() {
+    // The exact fragment class that regressed: an absolute path whose
+    // segment chain forms an odd-length alphabet run.
+    for path in [
+        "/tmp/cwtest/inject_test.txt",
+        "/tmp/cwtest/inject",
+        "/var/folders/l1/xt5tsr_d4p74qlrcnf18ycrc0000gn/T/file.txt",
+    ] {
+        let args_text = format!(r#"{{"path":"{path}"}}"#);
+        let report = scan_input(&args_text);
+        assert!(
+            report.is_clean(),
+            "benign absolute path must scan clean: {path:?} → {:?}",
+            report.findings
+        );
+    }
+    // Real padded base64 (canonical length) still decodes.
+    use base64::Engine as _;
+    let engine = base64::engine::general_purpose::STANDARD;
+    let encoded = engine.encode(b"canonical length payload");
+    let result = bounded_decode(&encoded);
+    assert_eq!(result.text, "canonical length payload");
+    assert!(!result.truncated_or_capped);
+}
+
 // verifies: FR-SCAN-06 + §1 quality table — the benign corpus never fires
 // (false-block < 1% gate; zero on the shipped samples).
 #[test]

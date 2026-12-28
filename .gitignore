@@ -11,3 +11,8 @@ secrets/
 .vscode/
 .DS_Store
 ~$*
+
+# Python / Node
+__pycache__/
+*.pyc
+node_modules/

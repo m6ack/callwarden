@@ -52,4 +52,3 @@ CI enforces the same set on every push.
 
 - Code and comments: **English only** (NR-DOC-02).
 - Docs: Chinese/English paired; core pages enforced by CI, full coverage from M4 (NR-DOC-01).
-- `dev-docs/` (one level above this repo) is the maintainer's private process archive — never reference it here.

@@ -1,0 +1,102 @@
+{
+  "active": [
+    {
+      "tool": "get_weather",
+      "description_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "city": { "type": "string", "required": true, "max_length": 128 }
+      },
+      "mcp_annotations": { "readOnlyHint": true },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "list_files",
+      "description_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "path": { "type": "string", "required": true, "max_length": 4096 }
+      },
+      "mcp_annotations": { "readOnlyHint": true },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "read_file",
+      "description_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "risk_level": "L3",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "path": { "type": "string", "required": true, "max_length": 4096 }
+      },
+      "mcp_annotations": { "readOnlyHint": true },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "write_note",
+      "description_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "path": { "type": "string", "required": true, "max_length": 4096 },
+        "content": { "type": "string", "required": true, "max_length": 4096 }
+      },
+      "mcp_annotations": { "readOnlyHint": false },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "send_message",
+      "description_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "risk_level": "L4",
+      "access": "external",
+      "data_level": "personal",
+      "params": {
+        "recipient": { "type": "string", "required": true, "max_length": 256 },
+        "body": { "type": "string", "required": true, "max_length": 4096 }
+      },
+      "mcp_annotations": { "readOnlyHint": false, "openWorldHint": true },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "file_delete",
+      "description_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "path": { "type": "string", "required": true, "max_length": 4096 }
+      },
+      "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "run_command",
+      "description_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "argv": { "type": "array", "required": true, "max_length": 32 }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    }
+  ],
+  "disabled": []
+}

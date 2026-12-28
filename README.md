@@ -49,14 +49,15 @@ model, and every decision lands in a tamper-evident audit chain.
 
 Four zero-I/O core crates (no filesystem, no network, no clock, no
 randomness, no `unsafe`) feed a single deterministic pipeline; time and
-randomness enter as plain data. Shells (C ABI host, future MCP gateway/CLI)
-wrap the core through the no-bypass `WardenRuntime` facade — an Allow verdict
-is never delivered without its audit entry in the hash chain.
+randomness enter as plain data. Shells (C ABI host, MCP gateway, `warden` CLI,
+Python/Node bindings) wrap the core through the no-bypass `WardenRuntime`
+facade — an Allow verdict is never delivered without its audit entry in the
+hash chain.
 
 ```mermaid
 flowchart LR
     subgraph Shells [host shells — I/O lives here]
-        GW[MCP gateway<br/>M2] & CLI[warden CLI<br/>M1/M3] & PY[Python/Node<br/>bindings M2]
+        GW[MCP gateway<br/>M2] & CLI[warden CLI<br/>M2/M3] & PY[Python/Node<br/>bindings M2]
     end
     subgraph Facade [WardenRuntime — no-bypass facade]
         F[evaluate ⚙ apply CAS ⚙ audit ⚙ chain]
@@ -86,7 +87,7 @@ verdict stricter, never looser: strict JSON parse → normalization → registry
 Requires Rust 1.101+ (`rustup` one-liner). No network needed after checkout.
 
 ```console
-$ cargo test --workspace          # 63 tests incl. the 55-vector conformance exam
+$ cargo test --workspace          # workspace tests incl. the 55-vector conformance exam
 ...
 conformance exam: 55/55 green across 6 suite files
 
@@ -136,12 +137,44 @@ C/C++ hosts use the flat `cw_*` ABI in
 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
 (JSON-in/JSON-out, every export panic-fenced, no global error state).
 
+## M2 components (v0.2.0-m2 ready)
+
+| Component | Path | What it does |
+|---|---|---|
+| MCP gateway | [`crates/callwarden-gateway/`](crates/callwarden-gateway/) | transparent MCP stdio proxy, loopback anti-phishing confirmation card, ghost-execution guard, JSONL audit chain |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, advanced `eval-pipe` |
+| Default bundles | [`policies/`](policies/) | ready-to-run personal-assistant `policy-v1` + seven-tool example capability registry |
+| Python binding | [`bindings/python/`](bindings/python/README.md) | zero-dependency `ctypes` binding over the frozen `cw_*` ABI, ≤15-line quickstart |
+| Node binding | [`bindings/node/`](bindings/node/README.md) | zero-dependency ESM binding (local `eval-pipe` transport, optional `koffi` FFI hook) |
+| OpenClaw probe | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) | `beforeToolCall` / `afterToolResult` hooks, skills/memory integrity baselines, honest coverage matrix |
+| Guides & governance | [`docs/guides/`](docs/guides/quickstart-15min.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | 15-minute quickstart, gateway & policy guides (EN/ZH), Contributor Covenant v2.1 |
+| Live model lab | [`examples/m2_ollama_lab.py`](examples/m2_ollama_lab.py) | zero-dependency Ollama tool-calling lab: bare vs gated scenes + live loopback causal card + audit verification |
+
+**v0.2.0-m2 is ready.** Locally measured release artifacts on Apple Silicon:
+`callwarden-gateway` 3.65 MiB, `warden` 4.16 MiB, `libcallwarden_ffi.dylib`
+3.35 MiB. Full-stack test suite: 84 Rust tests (incl. the 55-vector
+conformance exam), 9 Python tests, 10 Node tests and 6 OpenClaw tests. Start
+with the [15-minute quickstart](docs/guides/quickstart-15min.md).
+
+Try the bare-vs-gated live lab against an Ollama model (measured on Apple
+Silicon with an Ollama endpoint serving `qwen2.5:7b`):
+
+```console
+$ cargo build --release -p callwarden-gateway -p callwarden-cli
+$ python3 examples/m2_ollama_lab.py --mode both
+# point at your own endpoint / model if Ollama is not on localhost:
+$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 CALLWARDEN_MODEL=qwen2.5:7b python3 examples/m2_ollama_lab.py
+# decide on the anti-phishing confirmation card yourself in a browser:
+$ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
+```
+
 ## Scope & roadmap (honest version)
 
-- **M1 — this release ✅**: deterministic core (schema/core/audit/scan), C
+- **M1 — released ✅**: deterministic core (schema/core/audit/scan), C
   ABI + no-bypass facade, 55/55 language-neutral conformance exam, benches.
-- **M2**: MCP gateway (stock MCP clients, zero client changes), loopback
-  confirmation web UI, Python/Node bindings, OpenClaw probe.
+- **M2 — `v0.2.0-m2` ready ✅**: MCP gateway (stock MCP clients, zero client
+  changes), loopback confirmation web UI, `warden` CLI + default bundles,
+  Python/Node bindings, OpenClaw probe, 15-minute guides, Ollama live lab.
 - **M3**: model-endpoint proxy, observation-driven `warden learn/lock`,
   `warden redteam` public benchmark, RPi 4B reference numbers.
 - **M4 / 1.0**: packaging hardening, docs site.
@@ -154,13 +187,19 @@ specialization, or a second "safety model" on the hot path.
 
 | Doc | Content |
 |---|---|
+| [docs/guides/quickstart-15min.md](docs/guides/quickstart-15min.md) | 15-minute end-to-end quickstart (EN · [中文](docs/guides/quickstart-15min.zh-CN.md)) |
+| [docs/guides/mcp-gateway.md](docs/guides/mcp-gateway.md) | gateway deployment, client config, loopback security, CLI mode, troubleshooting (EN · [中文](docs/guides/mcp-gateway.zh-CN.md)) |
+| [docs/guides/policy-guide.md](docs/guides/policy-guide.md) | default policy walkthrough, `policy test`, backup/rollback workflow (EN · [中文](docs/guides/policy-guide.zh-CN.md)) |
+| [bindings/python/](bindings/python/README.md) · [bindings/node/](bindings/node/README.md) | zero-dependency Python / Node bindings (≤15 lines) |
+| [probes/openclaw/COVERAGE.md](probes/openclaw/COVERAGE.md) | OpenClaw probe coverage matrix & trust boundary |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
 | [specs/SCHEMA-v1.md](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
 | [docs/DESIGN-CONFIRM-MCP.md](docs/DESIGN-CONFIRM-MCP.md) | two-phase confirmation + gateway sync-hold design |
 | [specs/conformance/](specs/conformance/README.md) | the 55-vector language-neutral acceptance exam |
 | [docs/adr/](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005 (allowlist, strict JSON, C ABI, policy language, runtime forms) |
 | [docs/REQUIREMENTS-zh.md](docs/REQUIREMENTS-zh.md) | requirements baseline v1.2.3 (Chinese, frozen) |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | dev workflow, DCO, bottom lines |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | dev workflow, DCO, bottom lines, binding & probe contribution paths |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Contributor Covenant v2.1 |
 | [SECURITY.md](SECURITY.md) | vulnerability reporting & trust boundaries |
 
 ## China mainland mirrors

@@ -19,7 +19,7 @@ use callwarden_schema::WardenError;
 /// step. `prev_hash` is the chain tail this runtime appended last.
 pub struct WardenRuntime {
     bundle: CompiledBundle,
-    sink: Box<dyn AuditSink>,
+    sink: Box<dyn AuditSink + Send>,
     prev_hash: String,
     engine_version: String,
 }
@@ -28,7 +28,7 @@ impl WardenRuntime {
     /// Assemble a runtime over a validated bundle and an injected sink.
     pub fn new(
         bundle: CompiledBundle,
-        sink: Box<dyn AuditSink>,
+        sink: Box<dyn AuditSink + Send>,
         engine_version: impl Into<String>,
     ) -> Self {
         WardenRuntime {
@@ -69,20 +69,7 @@ impl WardenRuntime {
         // Audit over the decision's pre-application state (the state the
         // decision actually depended on). The borrow of `state` is scoped
         // to entry construction only.
-        let entry = {
-            let args = event_args(event);
-            let input = AuditInput {
-                ts_ms: ctx.now_ms,
-                engine_version: self.engine_version.as_str(),
-                policies: &self.bundle.policies,
-                event,
-                decision: &decision,
-                state,
-                args: &args,
-                prev_hash: &self.prev_hash.clone(),
-            };
-            build_audit_entry(&input)?
-        };
+        let entry = self.build_entry(state, ctx, event, &decision)?;
         // Bottom line 1: hand to the sink before the caller sees Allow.
         append_to_sink(self.sink.as_ref(), &entry);
         self.prev_hash = entry.hash.clone();
@@ -93,6 +80,45 @@ impl WardenRuntime {
             .ok_or_else(|| WardenError::Internal(String::from("state CAS mismatch")))?;
         *state = applied;
         Ok((decision, delta, entry))
+    }
+
+    /// Append an audit entry for a terminal decision that was produced
+    /// outside `evaluate` — e.g. a confirmation hold that ended in an
+    /// explicit deny, timeout, cancel or gateway shutdown. The entry
+    /// chains onto the same audit tail as evaluated decisions; no state
+    /// delta is applied.
+    pub fn record_terminal_decision(
+        &mut self,
+        state: &StateSnapshot,
+        ctx: &EvalContext,
+        event: &Event,
+        decision: &Decision,
+    ) -> Result<AuditEntry, WardenError> {
+        let entry = self.build_entry(state, ctx, event, decision)?;
+        append_to_sink(self.sink.as_ref(), &entry);
+        self.prev_hash = entry.hash.clone();
+        Ok(entry)
+    }
+
+    fn build_entry(
+        &self,
+        state: &StateSnapshot,
+        ctx: &EvalContext,
+        event: &Event,
+        decision: &Decision,
+    ) -> Result<AuditEntry, WardenError> {
+        let args = event_args(event);
+        let input = AuditInput {
+            ts_ms: ctx.now_ms,
+            engine_version: self.engine_version.as_str(),
+            policies: &self.bundle.policies,
+            event,
+            decision,
+            state,
+            args: &args,
+            prev_hash: self.prev_hash.as_str(),
+        };
+        build_audit_entry(&input)
     }
 
     /// Verify retained audit entries (delegates to `callwarden-audit`).

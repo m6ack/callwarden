@@ -3,12 +3,14 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/m6ack/callwarden"
 
-# ADR-0001 Tier-1 allowlist (shared by core crates; shells are reviewed separately).
+# ADR-0001 allowlist: Tier-1 entries below are shared by the core crates;
+# shell-only entries (libc for ffi, getrandom for gateway) are consumed by
+# their respective crates and reviewed separately per ADR.
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -19,5 +21,7 @@ hmac = "0.12"
 regex = "1"
 hex = "0.4"
 base64 = "0.22"
+tempfile = "3"
 libc = "0.2"
+getrandom = "0.2"
 

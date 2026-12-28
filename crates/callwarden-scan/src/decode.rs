@@ -105,10 +105,18 @@ fn decode_layer(input: &str, depth: usize, state: &mut DecodeState) {
             rest = &rest[1..];
             continue;
         }
-        // Base64-looking run (≥ 16 chars of the standard alphabet).
+        // Base64-looking run (≥ 16 chars of the standard alphabet). The
+        // plausibility gate keeps prose out: a run only counts as an
+        // encoding layer when it is properly padded or decodes into valid
+        // UTF-8 (the nested-text-layer case). Random text that happens to
+        // sit in the alphabet — Unix paths like "/tmp/cwtest/inject" —
+        // decodes into high-entropy non-UTF-8 bytes; treating that as a
+        // hidden payload raised a false base64-binary cap on every long
+        // absolute path (gateway e2e regression).
         if let Some(run_len) = base64_run_at(rest) {
-            match decode_base64(&rest[..run_len]) {
-                Some(decoded) if budget_ok(state, decoded.len()) => {
+            let run = &rest[..run_len];
+            if let Some(decoded) = decode_base64(run).filter(|d| plausible_base64_layer(run, d)) {
+                if budget_ok(state, decoded.len()) {
                     state.expansion += decoded.len();
                     match String::from_utf8(decoded) {
                         Ok(text) => {
@@ -125,11 +133,8 @@ fn decode_layer(input: &str, depth: usize, state: &mut DecodeState) {
                         }
                     }
                 }
-                Some(_) => {
-                    note_capped(state, "base64-expansion");
-                    return;
-                }
-                None => {}
+                note_capped(state, "base64-expansion");
+                return;
             }
         }
         // Plain character.
@@ -191,6 +196,11 @@ fn hex_val(c: u8) -> Option<u8> {
 
 /// Length of a standard-alphabet base64 run starting at `s`, or `None`
 /// when shorter than 16 chars (keeps ordinary words like "HIGHBALL" out).
+/// The run must also be a canonical multiple-of-4 length (padding
+/// included): real STANDARD base64 payloads always are, while a longer
+/// odd-length run is prose or a path — e.g. `/tmp/cwtest/inject` (17
+/// chars of alphabet) — which would otherwise "decode" into fabricated
+/// binary noise and raise a false `base64-binary` cap.
 fn base64_run_at(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut len = 0usize;
@@ -201,7 +211,7 @@ fn base64_run_at(s: &str) -> Option<usize> {
             break;
         }
     }
-    (len >= 16).then_some(len)
+    (len >= 16 && len % 4 == 0).then_some(len)
 }
 
 fn decode_base64(run: &str) -> Option<Vec<u8>> {
@@ -213,6 +223,20 @@ fn decode_base64(run: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(&run.as_bytes()[..trimmed])
         .ok()
+}
+
+/// Gate on top of a successful decode: is this run a REAL encoding layer?
+/// Proper `=` padding (the canonical way binary payloads ship) or a decode
+/// into valid UTF-8 (nested text layer) counts; a padded run decoding to
+/// non-UTF-8 is the genuine hidden-payload signature the scanner exists to
+/// catch. Everything else is prose and stays plain text (callers treat a
+/// rejected run like any other character).
+fn plausible_base64_layer(run: &str, decoded: &[u8]) -> bool {
+    let bytes = run.as_bytes();
+    if bytes[bytes.len() - 1] == b'=' || bytes[bytes.len() - 2] == b'=' {
+        return true;
+    }
+    std::str::from_utf8(decoded).is_ok()
 }
 
 fn html_entity_at(s: &str) -> Option<(usize, char)> {

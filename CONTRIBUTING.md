@@ -55,7 +55,43 @@ and the normative byte-level encodings. The unified runner
 (`crates/callwarden-conformance`) asserts **exactly 55 executed, 55
 passed** — vectors are never skipped silently.
 
-## Adding an agent probe (M2+)
+## Adding a new language binding (PR-GOV-01)
+
+New bindings are thin hosts over the **frozen C ABI** in
+[`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h).
+Do not fork the evaluation pipeline or duplicate policy logic in another
+language — marshal JSON into `cw_*` calls and map the returned reason codes.
+
+Requirements for a new binding:
+
+1. **Zero required runtime dependencies** where the language allows it (see
+   `bindings/python/` — stdlib `ctypes` only — and `bindings/node/` — no
+   `dependencies`, default `warden eval-pipe` child-process transport with
+   an optional `koffi` FFI hook).
+2. **≤ 15-line quickstart** in `examples/quickstart_15loc.py` /
+   `examples/quickstart_15loc.mjs` showing policy load, one wrapped tool, one
+   blocked high-risk or honeypot call (NR-UX-02).
+3. **Host responsibilities** live in the binding: `realpath` resolution
+   (including nonexistent leaf nodes) for path fields, clock (`now_ms`),
+   OS-secure nonces/session keys, and strict string lifetime handling
+   (every `cw_*`-allocated string is freed with `cw_free_string` in a
+   `finally` block; `cw_version` is static and never freed).
+4. **API symmetry**: session/session-state export-import, tool-call
+   evaluation, tool-result recording, audit-chain verification, idempotent
+   `close()`.
+5. **Tests**: a dependency-free test suite (`unittest`, `node:test`, …) that
+   runs in CI and covers allow, honeypot deny (`GW-019`), `NeedConfirm`
+   (`GW-010`), export/import, and audit-chain valid/tampered cases.
+6. **Conformance self-check**: `cargo test --workspace` must stay green with
+   the 55/55 conformance exam untouched; `specs/` is never modified by a
+   binding PR. Add a `README.md` under `bindings/<lang>/` with install and
+   test commands.
+
+Open an issue first to coordinate naming and package layout. Reviewers check
+the ABI ownership rules (no double-free, no freed static string) and that
+no policy or reason-code logic leaked into the binding.
+
+## Adding a new agent probe (PR-GOV-01)
 
 Probes translate an agent's tool-call surface into the canonical `Event`
 encoding (ARCHITECTURE §3.1) and route verdicts back. Start from
@@ -63,6 +99,24 @@ encoding (ARCHITECTURE §3.1) and route verdicts back. Start from
 side free of policy logic, and open a
 [agent-probe issue](.github/ISSUE_TEMPLATE/agent_probe.yml) first so we can
 coordinate mount-point semantics (FR-PROBE-03).
+
+Every new probe under `probes/<agent>/` **must ship a `COVERAGE.md`** that
+honestly discloses (FR-PROBE-01):
+
+1. **Covered mount points** — which host lifecycle hooks are wired, what
+   canonical `Event`s they emit, and what they do not observe.
+2. **Not covered / later milestones** — explicit list of surfaces outside the
+   probe (e.g. scheduled-task hooks, model-endpoint prompt inspection) with
+   the milestone that will cover them.
+3. **Trust boundary** — the FR-GATE-13 statement: in-process hooks are
+   bypassable by an agent with uncontrolled local shell or arbitrary code
+   execution; for a hard boundary point users at `callwarden-gateway` and/or
+   an external OS sandbox.
+4. **Tests** — a dependency-free test suite (`node:test` for
+   `probes/openclaw/`) exercising the hooks and any integrity monitors.
+
+See [`probes/openclaw/COVERAGE.md`](probes/openclaw/COVERAGE.md) as the
+reference format.
 
 ## Optional community rule packs
 

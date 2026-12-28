@@ -1,0 +1,517 @@
+//! `warden policy validate | test | backup | rollback` (FR-MODE-09):
+//! pre-change validation, offline decision preview (no audit, no tool
+//! execution), and immutable-timestamped backup / validated atomic rollback.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use callwarden_schema::confirm::ConfirmToken;
+use callwarden_schema::decision::Verdict;
+use callwarden_schema::event::{Channel, Event, SourceTier};
+use callwarden_schema::state::{CompiledBundle, EvalContext, SessionKey, StateSnapshot};
+use serde_json::json;
+
+use crate::common::{
+    atomic_write, load_policy, load_registry, now_ms, random_bytes, sha256_hex, to_pretty_json,
+    CliError, CliResult,
+};
+use crate::i18n::Lang;
+
+pub fn run(args: &[String], lang: Lang) -> CliResult {
+    let Some(sub) = args.first() else {
+        return Err(CliError::arg(
+            "policy requires a subcommand: validate | test | backup | rollback",
+        ));
+    };
+    match sub.as_str() {
+        "--help" | "-h" | "help" => {
+            println!("{}", lang.pick(HELP_EN, HELP_ZH));
+            Ok(0)
+        }
+        "validate" => validate(&args[1..], lang),
+        "test" => test(&args[1..], lang),
+        "backup" => backup(&args[1..], lang),
+        "rollback" => rollback(&args[1..], lang),
+        other => Err(CliError::arg(format!(
+            "unknown policy subcommand `{other}` (validate|test|backup|rollback)"
+        ))),
+    }
+}
+
+fn validate(args: &[String], lang: Lang) -> CliResult {
+    let mut policy: Option<PathBuf> = None;
+    let mut registry: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--help" | "-h" => {
+                println!("{}", lang.pick(VALIDATE_HELP_EN, VALIDATE_HELP_ZH));
+                return Ok(0);
+            }
+            "--policy" => {
+                let value = args
+                    .get(i + 1)
+                    .ok_or_else(|| CliError::arg("--policy requires a value"))?;
+                policy = Some(PathBuf::from(value));
+                i += 1;
+            }
+            "--registry" => {
+                let value = args
+                    .get(i + 1)
+                    .ok_or_else(|| CliError::arg("--registry requires a value"))?;
+                registry = Some(PathBuf::from(value));
+                i += 1;
+            }
+            other => {
+                return Err(CliError::arg(format!(
+                    "unknown argument `{other}` (see `warden policy validate --help`)"
+                )))
+            }
+        }
+        i += 1;
+    }
+    let policy_path = policy.ok_or_else(|| CliError::arg("--policy <path> is required"))?;
+    let loaded = load_policy(&policy_path).map_err(CliError::fail)?;
+    match lang {
+        Lang::En => println!(
+            "Policy valid: {} revision {} (bottom lines OK)",
+            loaded.policy_id, loaded.revision
+        ),
+        Lang::Zh => println!(
+            "策略校验通过：{} 修订 {}（底线校验 OK）",
+            loaded.policy_id, loaded.revision
+        ),
+    }
+    if let Some(registry_path) = registry {
+        let registry = load_registry(&registry_path).map_err(CliError::fail)?;
+        match lang {
+            Lang::En => println!(
+                "Registry valid: {} active, {} disabled",
+                registry.active.len(),
+                registry.disabled.len()
+            ),
+            Lang::Zh => println!(
+                "能力清单校验通过：{} 个活跃，{} 个禁用",
+                registry.active.len(),
+                registry.disabled.len()
+            ),
+        }
+    }
+    Ok(0)
+}
+
+#[derive(Default)]
+struct TestOptions {
+    policy: Option<PathBuf>,
+    registry: Option<PathBuf>,
+    tool: Option<String>,
+    args_json: Option<String>,
+    source: Option<String>,
+    tainted: bool,
+    principal: Option<String>,
+    json: bool,
+}
+
+fn test(args: &[String], lang: Lang) -> CliResult {
+    let mut opts = TestOptions::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--help" | "-h" => {
+                println!("{}", lang.pick(TEST_HELP_EN, TEST_HELP_ZH));
+                return Ok(0);
+            }
+            "--policy" => {
+                opts.policy = Some(PathBuf::from(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--policy requires a value"))?,
+                ));
+                i += 1;
+            }
+            "--registry" => {
+                opts.registry =
+                    Some(PathBuf::from(args.get(i + 1).ok_or_else(|| {
+                        CliError::arg("--registry requires a value")
+                    })?));
+                i += 1;
+            }
+            "--tool" => {
+                opts.tool = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--tool requires a value"))?
+                        .clone(),
+                );
+                i += 1;
+            }
+            "--args" => {
+                opts.args_json = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--args requires a value"))?
+                        .clone(),
+                );
+                i += 1;
+            }
+            "--source" => {
+                opts.source = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--source requires a value"))?
+                        .clone(),
+                );
+                i += 1;
+            }
+            "--tainted" => opts.tainted = true,
+            "--principal" => {
+                opts.principal = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--principal requires a value"))?
+                        .clone(),
+                );
+                i += 1;
+            }
+            "--json" => opts.json = true,
+            other => {
+                return Err(CliError::arg(format!(
+                    "unknown argument `{other}` (see `warden policy test --help`)"
+                )))
+            }
+        }
+        i += 1;
+    }
+    let policy_path = opts
+        .policy
+        .ok_or_else(|| CliError::arg("--policy <path> is required"))?;
+    let registry_path = opts
+        .registry
+        .ok_or_else(|| CliError::arg("--registry <path> is required"))?;
+    let tool = opts
+        .tool
+        .ok_or_else(|| CliError::arg("--tool <name> is required"))?;
+    let args_raw = opts
+        .args_json
+        .ok_or_else(|| CliError::arg("--args '<json>' is required"))?;
+    let principal = opts
+        .principal
+        .unwrap_or_else(|| String::from("device-owner"));
+    let (source, source_label) = match opts.source.as_deref().unwrap_or("trusted") {
+        "trusted" => (SourceTier::Trusted, "trusted"),
+        "semi_trusted" | "semi" => (SourceTier::SemiTrusted, "semi_trusted"),
+        "untrusted" => (SourceTier::Untrusted, "untrusted"),
+        other => {
+            return Err(CliError::arg(format!(
+                "unknown --source `{other}` (trusted|semi_trusted|untrusted)"
+            )))
+        }
+    };
+    let call_args = callwarden_schema::parse_strict_json(args_raw.as_bytes())
+        .map_err(|e| CliError::arg(format!("--args is not strict JSON: {e}")))?;
+
+    let policy = load_policy(&policy_path).map_err(CliError::fail)?;
+    let registry = load_registry(&registry_path).map_err(CliError::fail)?;
+    let bundle = CompiledBundle::single(policy, registry.registry);
+
+    let resolved = callwarden_gateway::host::resolve_path_facts(&call_args);
+    let args_text = serde_json::to_string(&call_args).unwrap_or_default();
+    let scan_report = callwarden_scan::scan_input(&args_text);
+
+    let mut state = StateSnapshot {
+        session: String::from("policy-test"),
+        ..Default::default()
+    };
+    if opts.tainted {
+        // Simulated polluted session: untrusted content arrived via Web
+        // three kernel steps before this preview.
+        state.version = 3;
+        state.taint.tier = SourceTier::Untrusted;
+        state.taint.recent_channel = Some(Channel::Web);
+        state.taint.taint_step = Some(1);
+    }
+    let nonce = random_bytes::<16>().map_err(CliError::fail)?;
+    let key = random_bytes::<32>().map_err(CliError::fail)?;
+    let ctx = EvalContext {
+        now_ms: now_ms(),
+        nonce,
+        session_key: SessionKey(key.to_vec()),
+    };
+    let event = Event::ToolCall {
+        session: String::from("policy-test"),
+        principal,
+        tool: tool.clone(),
+        args: call_args,
+        source,
+        channel: Channel::LocalUser,
+        confirm_token: None::<ConfirmToken>,
+        resolved_paths: resolved,
+        scan_findings: scan_report.findings,
+    };
+    let outcome = callwarden_core::evaluate(&state, &bundle, &ctx, &event)
+        .map_err(|e| CliError::fail(format!("evaluation failed: {e} ({})", e.reason_code())))?;
+    let decision = outcome.decision;
+
+    let reason_registry = callwarden_gateway::mcp::render_registry();
+    let render_lang = lang.render();
+    let summary =
+        callwarden_ffi::render::render_human_summary(&decision, &reason_registry, render_lang);
+    let causal = callwarden_ffi::render::render_causal_warning(&decision, render_lang);
+    let reason_code = decision.reason.as_ref().map(|r| r.code.as_str());
+    let how_to_fix = decision.reason.as_ref().and_then(|r| {
+        reason_registry
+            .codes
+            .iter()
+            .find(|entry| entry.code == r.code)
+            .map(|entry| {
+                callwarden_ffi::render::sanitize_for_human(match lang {
+                    Lang::En => entry.how_to_fix_en.as_str(),
+                    Lang::Zh => entry.how_to_fix_zh.as_str(),
+                })
+            })
+    });
+    let verdict = serde_json::to_value(decision.verdict)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_else(|| String::from("unknown"));
+    let verdict_label = match (decision.verdict, lang) {
+        (Verdict::Allow, Lang::En) => "ALLOW",
+        (Verdict::Allow, Lang::Zh) => "放行",
+        (Verdict::AllowFlagged, Lang::En) => "ALLOW (flagged)",
+        (Verdict::AllowFlagged, Lang::Zh) => "放行（标记）",
+        (Verdict::Deny, Lang::En) => "DENY",
+        (Verdict::Deny, Lang::Zh) => "拒绝",
+        (Verdict::NeedConfirm, Lang::En) => "NEED CONFIRM",
+        (Verdict::NeedConfirm, Lang::Zh) => "需人工确认",
+    };
+    let risk_level = decision
+        .summary_facts
+        .risk_level
+        .and_then(|level| serde_json::to_value(level).ok());
+    let canonical_target = decision.summary_facts.canonical_target.clone();
+
+    if opts.json {
+        let out = json!({
+            "tool": tool,
+            "verdict": verdict,
+            "verdict_label": verdict_label,
+            "reason_code": reason_code,
+            "summary": summary,
+            "how_to_fix": how_to_fix,
+            "causal_warning": causal,
+            "risk_level": risk_level,
+            "canonical_target": canonical_target,
+            "source": source_label,
+            "tainted": opts.tainted,
+            "executed": false,
+            "audit_written": false,
+        });
+        println!("{}", to_pretty_json(&out));
+        return Ok(0);
+    }
+
+    println!("{}: {}", lang.pick("Verdict", "裁决"), verdict_label);
+    println!("{}: {}", lang.pick("Tool", "工具"), tool);
+    if let Some(code) = reason_code {
+        println!("{}: {code}", lang.pick("Reason code", "原因码"));
+    }
+    if let Some(text) = &summary {
+        println!("{}: {}", lang.pick("Summary", "摘要"), text);
+    }
+    if let Some(text) = &how_to_fix {
+        println!("{}: {}", lang.pick("How to fix", "修复建议"), text);
+    }
+    if let Some(text) = &causal {
+        println!("{}: {}", lang.pick("Causal warning", "防骗因果警报"), text);
+    }
+    if let Some(level) = &risk_level {
+        println!(
+            "{}: {}",
+            lang.pick("Risk level", "风险等级"),
+            level.as_str().unwrap_or("?")
+        );
+    }
+    if let Some(target) = &canonical_target {
+        println!("{}: {target}", lang.pick("Target", "规范化目标"));
+    }
+    println!(
+        "{}: {} · {}: {} · {}: false · {}: false · {}: {}",
+        lang.pick("Source", "来源"),
+        source_label,
+        lang.pick("tainted", "污点模拟"),
+        opts.tainted,
+        lang.pick("executed", "是否执行"),
+        lang.pick("audit written", "写入审计"),
+        lang.pick("audit", "审计"),
+        lang.pick("not written (preview)", "未写入（预演）")
+    );
+    Ok(0)
+}
+
+fn backup(args: &[String], lang: Lang) -> CliResult {
+    let mut policy: Option<PathBuf> = None;
+    let mut backup_dir: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--help" | "-h" => {
+                println!("{}", lang.pick(BACKUP_HELP_EN, BACKUP_HELP_ZH));
+                return Ok(0);
+            }
+            "--policy" => {
+                policy = Some(PathBuf::from(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--policy requires a value"))?,
+                ));
+                i += 1;
+            }
+            "--backup-dir" => {
+                backup_dir =
+                    Some(PathBuf::from(args.get(i + 1).ok_or_else(|| {
+                        CliError::arg("--backup-dir requires a value")
+                    })?));
+                i += 1;
+            }
+            other => {
+                return Err(CliError::arg(format!(
+                    "unknown argument `{other}` (see `warden policy backup --help`)"
+                )))
+            }
+        }
+        i += 1;
+    }
+    let policy_path = policy.ok_or_else(|| CliError::arg("--policy <path> is required"))?;
+    // Validate before backing up: never snapshot an invalid policy.
+    load_policy(&policy_path).map_err(CliError::fail)?;
+    let bytes = std::fs::read(&policy_path)
+        .map_err(|e| CliError::fail(format!("read {}: {e}", policy_path.display())))?;
+    let sha = sha256_hex(&bytes);
+    let backup_dir = backup_dir.unwrap_or_else(|| {
+        policy_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .join("backups")
+    });
+    std::fs::create_dir_all(&backup_dir)
+        .map_err(|e| CliError::fail(format!("create {}: {e}", backup_dir.display())))?;
+    let stem = policy_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("policy");
+    let timestamp = now_ms();
+    let mut name = format!("{stem}.{timestamp}.{}.json", &sha[..12]);
+    let mut counter = 1u32;
+    while backup_dir.join(&name).exists() {
+        name = format!("{stem}.{timestamp}-{counter}.{}.json", &sha[..12]);
+        counter += 1;
+    }
+    let dest = backup_dir.join(&name);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dest)
+        .map_err(|e| CliError::fail(format!("create backup {}: {e}", dest.display())))?;
+    file.write_all(&bytes)
+        .map_err(|e| CliError::fail(format!("write backup {}: {e}", dest.display())))?;
+    let _ = file.sync_all();
+    match lang {
+        Lang::En => println!("Backup created: {}", dest.display()),
+        Lang::Zh => println!("备份已创建：{}", dest.display()),
+    }
+    println!("sha256: {sha}");
+    Ok(0)
+}
+
+fn rollback(args: &[String], lang: Lang) -> CliResult {
+    let mut policy: Option<PathBuf> = None;
+    let mut from: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--help" | "-h" => {
+                println!("{}", lang.pick(ROLLBACK_HELP_EN, ROLLBACK_HELP_ZH));
+                return Ok(0);
+            }
+            "--policy" => {
+                policy = Some(PathBuf::from(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--policy requires a value"))?,
+                ));
+                i += 1;
+            }
+            "--from" => {
+                from = Some(PathBuf::from(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--from requires a value"))?,
+                ));
+                i += 1;
+            }
+            other => {
+                return Err(CliError::arg(format!(
+                    "unknown argument `{other}` (see `warden policy rollback --help`)"
+                )))
+            }
+        }
+        i += 1;
+    }
+    let policy_path = policy.ok_or_else(|| CliError::arg("--policy <path> is required"))?;
+    let from_path = from.ok_or_else(|| CliError::arg("--from <backup_file> is required"))?;
+    let bytes = std::fs::read(&from_path)
+        .map_err(|e| CliError::fail(format!("read {}: {e}", from_path.display())))?;
+    // The rollback source must itself pass strict + bottom-line validation.
+    callwarden_schema::parse_and_validate_policy(&bytes).map_err(|e| {
+        CliError::fail(format!(
+            "refusing rollback: {} is not a valid policy: {} ({})",
+            from_path.display(),
+            e,
+            e.reason_code()
+        ))
+    })?;
+    let sha = sha256_hex(&bytes);
+    atomic_write(&policy_path, &bytes).map_err(CliError::fail)?;
+    match lang {
+        Lang::En => println!(
+            "Rolled back: {} <- {}",
+            policy_path.display(),
+            from_path.display()
+        ),
+        Lang::Zh => println!(
+            "已回滚：{} <- {}",
+            policy_path.display(),
+            from_path.display()
+        ),
+    }
+    println!("sha256: {sha}");
+    Ok(0)
+}
+
+const HELP_EN: &str = "\
+warden policy — validate, preview, backup and roll back policy documents
+
+USAGE:
+    warden policy validate --policy <path> [--registry <path>]
+    warden policy test --policy <path> --registry <path> --tool <name> --args '<json>'
+                       [--source trusted|semi_trusted|untrusted] [--tainted]
+                       [--principal <id>] [--json]
+    warden policy backup --policy <path> [--backup-dir <dir>]
+    warden policy rollback --policy <path> --from <backup_file>";
+
+const HELP_ZH: &str = "\
+warden policy — 校验、预演、备份与回滚策略文档
+
+用法:
+    warden policy validate --policy <路径> [--registry <路径>]
+    warden policy test --policy <路径> --registry <路径> --tool <工具> --args '<json>'
+                       [--source trusted|semi_trusted|untrusted] [--tainted]
+                       [--principal <主体>] [--json]
+    warden policy backup --policy <路径> [--backup-dir <目录>]
+    warden policy rollback --policy <路径> --from <备份文件>";
+
+const VALIDATE_HELP_EN: &str = "USAGE: warden policy validate --policy <path> [--registry <path>]";
+const VALIDATE_HELP_ZH: &str = "用法: warden policy validate --policy <路径> [--registry <路径>]";
+const TEST_HELP_EN: &str =
+    "USAGE: warden policy test --policy <path> --registry <path> --tool <name> --args '<json>' \
+     [--source trusted|semi_trusted|untrusted] [--tainted] [--principal <id>] [--json]";
+const TEST_HELP_ZH: &str =
+    "用法: warden policy test --policy <路径> --registry <路径> --tool <工具> --args '<json>' \
+     [--source trusted|semi_trusted|untrusted] [--tainted] [--principal <主体>] [--json]";
+const BACKUP_HELP_EN: &str = "USAGE: warden policy backup --policy <path> [--backup-dir <dir>]";
+const BACKUP_HELP_ZH: &str = "用法: warden policy backup --policy <路径> [--backup-dir <目录>]";
+const ROLLBACK_HELP_EN: &str = "USAGE: warden policy rollback --policy <path> --from <backup_file>";
+const ROLLBACK_HELP_ZH: &str = "用法: warden policy rollback --policy <路径> --from <备份文件>";

@@ -1,0 +1,43 @@
+{
+  "name": "callwarden",
+  "version": "0.2.0",
+  "description": "Zero-dependency Node.js binding for the CallWarden deterministic on-device agent security gate (persistent local `warden eval-pipe` NDJSON bridge by default; optional koffi C-ABI hook).",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "koffi": "^2.9.0"
+  },
+  "peerDependenciesMeta": {
+    "koffi": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test test/callwarden.test.mjs"
+  },
+  "keywords": [
+    "callwarden",
+    "agent",
+    "security",
+    "policy",
+    "local-llm",
+    "mcp"
+  ]
+}

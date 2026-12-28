@@ -12,13 +12,14 @@
 
 use callwarden_ffi::render::{render_causal_warning, render_human_summary, Language};
 use callwarden_ffi::runtime::WardenRuntime;
-use callwarden_schema::audit::{AuditReader, AuditSink, InMemoryAuditStore};
+use callwarden_schema::audit::{AuditEntry, AuditSink};
 use callwarden_schema::capability::CapabilityRegistry;
 use callwarden_schema::decision::Verdict;
 use callwarden_schema::event::{Channel, Event, ResolvedPath, ScanFinding, SourceTier};
 use callwarden_schema::policy::Policy;
 use callwarden_schema::reason::ReasonRegistry;
 use callwarden_schema::state::{CompiledBundle, EvalContext, SessionKey, StateSnapshot};
+use std::sync::Mutex;
 
 const REASON_REGISTRY_JSON: &str = include_str!("../../../specs/reason-codes-v1.json");
 
@@ -52,10 +53,11 @@ fn main() {
 
     // -- Session + runtime (audit sink is the injected seam; this demo uses
     // the in-memory store so act 5 can re-verify and tamper).
-    let store = std::rc::Rc::new(InMemoryAuditStore::new());
+    let audit_log: std::sync::Arc<Mutex<Vec<AuditEntry>>> =
+        std::sync::Arc::new(Mutex::new(Vec::new()));
     let mut runtime = WardenRuntime::new(
         bundle.clone(),
-        Box::new(DemoSink(store.clone())),
+        Box::new(DemoSink(std::sync::Arc::clone(&audit_log))),
         env!("CARGO_PKG_VERSION"),
     );
     let mut state = StateSnapshot {
@@ -297,7 +299,7 @@ fn main() {
         },
         zh,
     );
-    let entries = store.tail(usize::MAX);
+    let entries = audit_log.lock().unwrap_or_else(|p| p.into_inner()).clone();
     println!(
         "  {} {}/{}",
         if zh {
@@ -308,7 +310,9 @@ fn main() {
         entries.len(),
         entries.len()
     );
-    match callwarden_audit::chain::verify_chain(&store.tail(usize::MAX)) {
+    match callwarden_audit::chain::verify_chain(
+        &audit_log.lock().unwrap_or_else(|p| p.into_inner()).clone(),
+    ) {
         callwarden_audit::chain::ChainVerification::Valid => {
             println!(
                 "  {}",
@@ -323,7 +327,7 @@ fn main() {
     }
 
     // Tamper with the SECOND entry (act 2's GW-017 record) and re-verify.
-    let mut tampered = store.tail(usize::MAX);
+    let mut tampered = audit_log.lock().unwrap_or_else(|p| p.into_inner()).clone();
     tampered[1].decision = Verdict::Deny;
     match callwarden_audit::chain::verify_chain(&tampered) {
         callwarden_audit::chain::ChainVerification::Broken { index } => {
@@ -481,10 +485,12 @@ fn banner(act: u8, title: &str, zh: bool) {
 /// Sink bridge: `WardenRuntime` owns a `Box<dyn AuditSink>`; the demo keeps
 /// an `Rc` handle to the same store for act-5 verification. Single-threaded
 /// by contract (the core holds no locks).
-struct DemoSink(std::rc::Rc<InMemoryAuditStore>);
+struct DemoSink(std::sync::Arc<Mutex<Vec<AuditEntry>>>);
 
 impl AuditSink for DemoSink {
-    fn append(&self, entry: &callwarden_schema::audit::AuditEntry) {
-        self.0.append(entry);
+    fn append(&self, entry: &AuditEntry) {
+        if let Ok(mut log) = self.0.lock() {
+            log.push(entry.clone());
+        }
     }
 }

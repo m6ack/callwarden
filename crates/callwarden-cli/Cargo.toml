@@ -4,5 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "CallWarden local operations CLI (`warden`): init, discover, policy validate/test/backup/rollback, status and tiered audit replay (pure std, no external CLI framework)."
+
+[[bin]]
+name = "warden"
+path = "src/main.rs"
 
 [dependencies]
+callwarden-schema = { path = "../callwarden-schema" }
+callwarden-core = { path = "../callwarden-core" }
+callwarden-audit = { path = "../callwarden-audit" }
+callwarden-scan = { path = "../callwarden-scan" }
+callwarden-ffi = { path = "../callwarden-ffi" }
+callwarden-gateway = { path = "../callwarden-gateway" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+getrandom = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[[example]]
+name = "warden_mock_mcp_server"
+path = "examples/mock_mcp_server.rs"

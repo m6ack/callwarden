@@ -27,6 +27,12 @@ Maintain a **two-tier closed allowlist**, enforced by `cargo-deny` (deny everyth
 
 **Tier 2 — I/O shell binaries (`gateway`, `cli`, `proxy`):** these need an HTTP stack / async runtime and a CLI parser (e.g. `tokio`, `hyper`, `clap`). Shell dependencies are reviewed independently per addition (same ADR + supply-chain note process) but are **forbidden in Tier-1 crates** — the zero-I/O iron rule keeps the security core clean even if shells grow.
 
+**Tier-2 supply-chain notes (per NR-SEC-04 — hand-rolled randomness is a security defect, so OS entropy is mandatory):**
+
+| Crate | Purpose | Review note |
+|---|---|---|
+| `getrandom` 0.2 | OS-secure random bytes in the gateway (≥128-bit `ui_secret`, session keys, per-call nonces) | Maintained by the RustCrypto utils team; MIT OR Apache-2.0; slow, stable release cadence wrapping direct OS entropy syscalls; no mandatory transitive dependencies on the three CI platforms. Confined to `callwarden-gateway` (Tier-2) — the four core crates stay free of randomness by construction. The gateway ships a pure-`std` stdio proxy (thread + `mpsc`), deliberately **not** `tokio`/`hyper`, keeping the shell dependency tree to one added crate. |
+
 **Time representation:** core-internal timestamps are `u64` epoch **milliseconds** (`EvalContext.now_ms`, audit `ts_ms`) — no date/time library is allowlisted; RFC 3339 conversion happens only in display layers.
 
 Additions require an ADR, a supply-chain note (maintainer, release cadence), and CI green. `cargo-fuzz`/`criterion` are dev-only (not shipped, not part of the runtime allowlist).

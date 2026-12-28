@@ -1,0 +1,57 @@
+# OpenClaw Probe — Coverage & Trust Boundary / 覆盖矩阵与信任边界
+
+**Requirement refs:** FR-PROBE-01, FR-PROBE-06, FR-PROBE-11, FR-TRACE-02, NR-UX-04, FR-GATE-13.
+
+This probe is an **in-process hook module** for OpenClaw agents. It translates
+lifecycle mount points into canonical CallWarden `Event`s and routes verdicts
+back; it contains no policy logic of its own. This file is the honest coverage
+matrix required for every agent probe (`FR-PROBE-01`).
+
+## 1. Covered mount points / 已覆盖挂载点
+
+| Mount point | Hook | What CallWarden sees / 覆盖内容 | Status |
+|---|---|---|---|
+| Tool call proposal | `beforeToolCall(ctx)` | Every proposed tool call passes through `bindings/node` → `warden eval-pipe` → the 9-stage deterministic gate. Verdicts: `allow` / `allow_flagged` pass; `deny` returns a structured block `{ blocked, reasonCode, summary, howToFix, retryBudget: 1 }` (NR-UX-04); `need_confirm` invokes `onNeedConfirm` or fails closed with `challengeId` + `causalWarning`. Host-side `realpath` facts are injected for path arguments. / 每个工具调用经确定性九道管线判定；拒绝返回结构化阻断对象；需确认走回调或默认阻断。 | ✅ v0.1 |
+| Tool result ingestion | `afterToolResult(ctx)` | Computes the result SHA-256 digest, redacts secret-shaped key material (`sk-…`, `AKIA…`, `ghp_…`, PEM) into `[BLOCKED: outbound leak redacted]` and feeds `ToolResult` + scan findings (`GW-018`) into the session so the taint watermark rises. / 摘要入会话、敏感密钥脱敏并抬升污点水位。 | ✅ v0.1 |
+| Skill & memory integrity baseline | `snapshotIntegrity(paths)` / `verifyIntegrity()` | SHA-256 baseline of `skills/`, `MEMORY.md`, `memory/` (or any configured `integrityDirs`) with normalized relative paths; drift is reported as `added` / `deleted` / `modified` and surfaces a blocking repair guidance (`FR-TRACE-02`). / 技能与记忆文件哈希基线，发现新增、删除、内容篡改三类漂移并给出修复指引。 | ✅ v0.1 (startup + on-demand) |
+| Audit chain | `warden eval-pipe --audit-log <path>` | Every gate decision is appended to the JSONL hash chain; `warden replay` verifies the chain and reports the first broken index. / 每个判定落入哈希链，可由 `warden replay` 核验。 | ✅ v0.1 |
+
+## 2. Not covered yet / 未覆盖与后续里程碑
+
+| Surface | Why not covered | Planned milestone |
+|---|---|---|
+| Scheduled-task / cron / background triggers | OpenClaw lifecycle hooks currently expose tool-call and result events only; a task fired outside those hooks is invisible to this probe. / 定时任务触发不经当前钩子，探针看不到。 | M3 (FR-TRACE-03 / scheduled trigger hooks) |
+| Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled in M2; richer lifecycle in M3 |
+| Model prompt / context ingestion (pre-prompt inspection) | OpenClaw hooks used here are tool-surface hooks; prompt text is not intercepted. / 本版本未拦截提示词输入。 | M3 model-endpoint proxy (`FR-PROBE-06`) |
+| Memory/skill write-time pre-scan | Integrity snapshots detect drift after the fact; write-time scanning of skill/memory mutations is not mounted yet. / 先做基线漂移检测，写入前复扫留待后续。 | M3 (`FR-TRACE-02` full) |
+| OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime (FR-LOCK-08) |
+
+## 3. Trust boundary (honest statement) / 信任边界诚实声明
+
+**FR-GATE-13:** deterministic blocking is only enforceable at a boundary the
+agent cannot bypass. This probe runs **in-process inside the agent host**:
+if the agent (or a compromised skill) has an uncontrolled local shell or
+arbitrary code execution ability, it can bypass the hooks, tamper with the
+policy/registry files on disk, or run tools outside the hook surface. The
+in-process probe is a strong ergonomic default for cooperative agents, **not**
+a hard security boundary. For a hard boundary, wrap the agent's tools with
+`callwarden-gateway` (MCP stdio proxy) and/or run the agent under an external
+OS sandbox. / 本探针运行在 Agent 进程内；若 Agent 能执行不受控的本地 shell
+或任意代码，可绕过钩子或篡改磁盘上的策略与登记表。需要强边界时请改用
+`callwarden-gateway` MCP 网关，并配合外部运行时隔离。
+
+Additional known limitations / 其他已知局限:
+
+- NR-UX-04: small models do not reliably follow text feedback — whether the
+  structured block is fed back to the model is the host's choice, and the
+  default is not to retry automatically (the returned `retryBudget` is `1`).
+- The probe relies on `bindings/node` and the local `warden` binary; if the
+  engine/bridge is unavailable every call fails closed.
+- Integrity baselines protect against accidental/poisoning drift, not against
+  an attacker who can overwrite both the watched files and the probe's memory.
+
+## 4. Test discipline / 测试纪律
+
+`test/openclaw_probe.test.mjs` runs under Node's built-in `node:test` with
+zero third-party dependencies and exercises `beforeToolCall`,
+`afterToolResult`, `onNeedConfirm`, redaction/taint and integrity drift.

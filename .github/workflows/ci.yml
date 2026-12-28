@@ -61,12 +61,30 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Workspace tests (incl. 55/55 conformance exam)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Workspace tests (incl. 55/55 conformance exam + gateway + cli)
         run: cargo test --workspace
+      - name: Build M2 shells (FFI shared library + warden CLI)
+        run: cargo build -p callwarden-ffi -p callwarden-cli
       - name: End-to-end demo smoke (EN)
         run: cargo run -q --example m1_demo
       - name: End-to-end demo smoke (ZH)
         run: cargo run -q --example m1_demo -- --zh
+      - name: Python binding tests (unittest)
+        run: python -m unittest discover -s bindings/python/tests -v
+      - name: Python binding quickstart example
+        run: python bindings/python/examples/quickstart_15loc.py
+      - name: Node binding tests (node:test over warden eval-pipe)
+        run: node --test bindings/node/test/callwarden.test.mjs
+      - name: Node binding quickstart example
+        run: node bindings/node/examples/quickstart_15loc.mjs
+      - name: OpenClaw probe tests (node:test)
+        run: node --test probes/openclaw/test/openclaw_probe.test.mjs
 
   supply-chain:
     runs-on: ubuntu-latest
