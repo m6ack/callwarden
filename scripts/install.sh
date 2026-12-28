@@ -105,15 +105,15 @@ fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] platform:   ${OS} ${ARCH} (${TARGET})"
-    if [ -n "$VERSION" ]; then
-        echo "[dry-run] version:    ${VERSION}"
-    else
-        echo "[dry-run] version:    latest GitHub release"
-    fi
     if [ -n "$FROM_LOCAL" ]; then
         echo "[dry-run] archive:    ${FROM_LOCAL}"
         echo "[dry-run] checksums:  ${CHECKSUMS}"
     else
+        if [ -n "$VERSION" ]; then
+            echo "[dry-run] version:    ${VERSION}"
+        else
+            echo "[dry-run] version:    latest GitHub release"
+        fi
         echo "[dry-run] url:        https://github.com/${REPO_SLUG}/releases/download/${VERSION:-latest}/${ASSET}"
         echo "[dry-run] checksums:  SHA256SUMS.txt from the same release"
     fi

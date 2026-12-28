@@ -72,7 +72,7 @@ OpenAI-style clients only need the base URL swapped:
 
 ```console
 $ export OPENAI_BASE_URL=http://127.0.0.1:11435/v1
-$ export OPENAI_API_KEY=local-proxy   # never forwarded outside your box by the proxy
+$ export OPENAI_API_KEY=local-proxy   # placeholder for local Ollama; use your real upstream key for remote providers
 ```
 
 Point an Ollama client at `http://127.0.0.1:11435` instead of `:11434`.

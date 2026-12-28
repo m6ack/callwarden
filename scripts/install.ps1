@@ -54,15 +54,15 @@ if ($FromLocal -ne "") {
 
 if ($DryRun) {
     Write-Host "[dry-run] platform:   Windows x64 ($Target)"
-    if ($Version -ne "") {
-        Write-Host "[dry-run] version:    $Version"
-    } else {
-        Write-Host "[dry-run] version:    latest GitHub release"
-    }
     if ($FromLocal -ne "") {
         Write-Host "[dry-run] archive:    $FromLocal"
         Write-Host "[dry-run] checksums:  $Checksums"
     } else {
+        if ($Version -ne "") {
+            Write-Host "[dry-run] version:    $Version"
+        } else {
+            Write-Host "[dry-run] version:    latest GitHub release"
+        }
         Write-Host "[dry-run] url:        https://github.com/$RepoSlug/releases/download/$Version/$asset"
         Write-Host "[dry-run] checksums:  SHA256SUMS.txt from the same release"
     }

@@ -68,7 +68,7 @@ OpenAI 风格客户端只需替换 base URL：
 
 ```console
 $ export OPENAI_BASE_URL=http://127.0.0.1:11435/v1
-$ export OPENAI_API_KEY=local-proxy   # 仅给客户端占位，本代理不会把它发到本机之外
+$ export OPENAI_API_KEY=local-proxy   # 本地 Ollama 的占位值；远程 OpenAI 兼容上游请填真实 Key
 ```
 
 Ollama 客户端把 `:11434` 改为 `http://127.0.0.1:11435` 即可。存量 MCP 配置

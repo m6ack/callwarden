@@ -20,10 +20,10 @@ matrix required for every agent probe (`FR-PROBE-01`).
 
 | Surface | Why not covered | Planned milestone |
 |---|---|---|
-| Scheduled-task / cron / background triggers | OpenClaw lifecycle hooks currently expose tool-call and result events only; a task fired outside those hooks is invisible to this probe. / 定时任务触发不经当前钩子，探针看不到。 | M3 (FR-TRACE-03 / scheduled trigger hooks) |
-| Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled in M2; richer lifecycle in M3 |
-| Model prompt / context ingestion (pre-prompt inspection) | OpenClaw hooks used here are tool-surface hooks; prompt text is not intercepted. / 本版本未拦截提示词输入。 | M3 model-endpoint proxy (`FR-PROBE-06`) |
-| Memory/skill write-time pre-scan | Integrity snapshots detect drift after the fact; write-time scanning of skill/memory mutations is not mounted yet. / 先做基线漂移检测，写入前复扫留待后续。 | M3 (`FR-TRACE-02` full) |
+| Scheduled-task / cron / background triggers | OpenClaw lifecycle hooks currently expose tool-call and result events only; a task fired outside those hooks is invisible to this probe. This mount point is not delivered in v1.0 (`FR-TRACE-03` remains an open gap). / 定时任务触发不经当前钩子，探针看不到；v1.0 未交付该挂载点（`FR-TRACE-03` 仍是未补齐缺口）。 | v1.x (not in v1.0) |
+| Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled (not in v1.0) |
+| Model prompt / context ingestion (pre-prompt inspection) | OpenClaw hooks used here are tool-surface hooks; prompt text is not intercepted. Use the separate `callwarden-gateway proxy` entry for prompt/output coverage. / 本探针未拦截提示词输入；提示与输出边界请使用独立的模型端点代理入口。 | Delivered separately in v0.3.0 (`callwarden-gateway proxy`, `FR-PROBE-06`) |
+| Memory/skill write-time pre-scan | Integrity snapshots detect drift after the fact; write-time scanning of skill/memory mutations is not mounted yet. / 先做基线漂移检测，写入前复扫留待后续。 | v1.x (not in v1.0) |
 | OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime (FR-LOCK-08) |
 
 ## 3. Trust boundary (honest statement) / 信任边界诚实声明
