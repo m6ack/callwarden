@@ -1,0 +1,210 @@
+#!/bin/sh
+# CallWarden zero-dependency installer for macOS (arm64) and Linux (x86_64/arm64).
+#
+# Usage:
+#   curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh
+#   scripts/install.sh --version v1.0.0 --prefix "$HOME/.local"
+#   scripts/install.sh --from-local dist/callwarden-v1.0.0-....tar.gz \
+#                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
+#
+# SHA-256 verification is mandatory: a missing entry or a single tampered byte
+# aborts installation with a non-zero exit code before anything is installed.
+set -eu
+
+REPO_SLUG="m6ack/callwarden"
+VERSION=""
+PREFIX="${HOME:-/tmp}/.local"
+FROM_LOCAL=""
+CHECKSUMS=""
+DRY_RUN=0
+
+usage() {
+    cat <<'EOF'
+Usage: scripts/install.sh [options]
+
+Options:
+  --version <vX.Y.Z>        Release tag to install (default: latest GitHub release)
+  --prefix <dir>            Install prefix (default: ~/.local)
+  --from-local <tarball>    Install from a local release archive (offline)
+  --checksums <file>        SHA256SUMS.txt for --from-local
+  --dry-run                 Print the plan without downloading or writing files
+  -h, --help                Show this help
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --version)
+            [ "$#" -ge 2 ] || { echo "error: --version requires a value" >&2; exit 2; }
+            VERSION="$2"; shift 2 ;;
+        --prefix)
+            [ "$#" -ge 2 ] || { echo "error: --prefix requires a value" >&2; exit 2; }
+            PREFIX="$2"; shift 2 ;;
+        --from-local)
+            [ "$#" -ge 2 ] || { echo "error: --from-local requires a path" >&2; exit 2; }
+            FROM_LOCAL="$2"; shift 2 ;;
+        --checksums)
+            [ "$#" -ge 2 ] || { echo "error: --checksums requires a path" >&2; exit 2; }
+            CHECKSUMS="$2"; shift 2 ;;
+        --dry-run)
+            DRY_RUN=1; shift ;;
+        -h|--help)
+            usage; exit 0 ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2 ;;
+    esac
+done
+
+OS="$(uname -s)"
+ARCH="$(uname -m)"
+case "$OS" in
+    Darwin)
+        case "$ARCH" in
+            arm64) TARGET="aarch64-apple-darwin" ;;
+            *)
+                echo "error: unsupported macOS architecture: $ARCH (prebuilt: arm64; build from source: https://github.com/${REPO_SLUG}#30-second-quickstart)" >&2
+                exit 1 ;;
+        esac ;;
+    Linux)
+        case "$ARCH" in
+            x86_64|amd64) TARGET="x86_64-unknown-linux-gnu" ;;
+            aarch64|arm64) TARGET="aarch64-unknown-linux-gnu" ;;
+            *)
+                echo "error: unsupported Linux architecture: $ARCH (prebuilt: x86_64, aarch64; build from source: https://github.com/${REPO_SLUG}#30-second-quickstart)" >&2
+                exit 1 ;;
+        esac ;;
+    *)
+        echo "error: unsupported platform: $OS ${ARCH} (prebuilt: macOS arm64, Linux x86_64/aarch64; Windows: use scripts/install.ps1; source build: https://github.com/${REPO_SLUG})" >&2
+        exit 1 ;;
+esac
+
+if [ -n "$FROM_LOCAL" ]; then
+    if [ -z "$CHECKSUMS" ]; then
+        SIBLING="$(dirname "$FROM_LOCAL")/SHA256SUMS.txt"
+        if [ -f "$SIBLING" ]; then
+            CHECKSUMS="$SIBLING"
+        else
+            echo "error: --from-local requires --checksums <SHA256SUMS.txt> (mandatory SHA-256 check)" >&2
+            exit 2
+        fi
+    fi
+    [ -f "$FROM_LOCAL" ] || { echo "error: local archive not found: $FROM_LOCAL" >&2; exit 1; }
+    [ -f "$CHECKSUMS" ] || { echo "error: checksums file not found: $CHECKSUMS" >&2; exit 1; }
+    ASSET="$(basename "$FROM_LOCAL")"
+elif [ -n "$VERSION" ]; then
+    case "$VERSION" in
+        v*) ;;
+        *) VERSION="v${VERSION}" ;;
+    esac
+    ASSET="callwarden-${VERSION}-${TARGET}.tar.gz"
+else
+    ASSET="callwarden-<latest>-${TARGET}.tar.gz"
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] platform:   ${OS} ${ARCH} (${TARGET})"
+    if [ -n "$VERSION" ]; then
+        echo "[dry-run] version:    ${VERSION}"
+    else
+        echo "[dry-run] version:    latest GitHub release"
+    fi
+    if [ -n "$FROM_LOCAL" ]; then
+        echo "[dry-run] archive:    ${FROM_LOCAL}"
+        echo "[dry-run] checksums:  ${CHECKSUMS}"
+    else
+        echo "[dry-run] url:        https://github.com/${REPO_SLUG}/releases/download/${VERSION:-latest}/${ASSET}"
+        echo "[dry-run] checksums:  SHA256SUMS.txt from the same release"
+    fi
+    echo "[dry-run] install to: ${PREFIX}/bin and ${PREFIX}/lib"
+    echo "[dry-run] would verify SHA-256 before installing"
+    exit 0
+fi
+
+need_cmd() {
+    command -v "$1" >/dev/null 2>&1 || { echo "error: required command not found: $1" >&2; exit 1; }
+}
+need_cmd curl
+need_cmd tar
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cw-install.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
+
+if [ -n "$FROM_LOCAL" ]; then
+    ARCHIVE="$FROM_LOCAL"
+    SUMS="$CHECKSUMS"
+else
+    need_cmd uname
+    if [ -z "$VERSION" ]; then
+        LATEST_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/${REPO_SLUG}/releases/latest")" || {
+            echo "error: failed to resolve the latest release; pass --version vX.Y.Z" >&2; exit 1; }
+        VERSION="${LATEST_URL##*/}"
+        case "$VERSION" in
+            v*) ;;
+            *) echo "error: could not determine latest release tag; pass --version vX.Y.Z" >&2; exit 1 ;;
+        esac
+        ASSET="callwarden-${VERSION}-${TARGET}.tar.gz"
+    fi
+    BASE_URL="https://github.com/${REPO_SLUG}/releases/download/${VERSION}"
+    ARCHIVE="${TMP_DIR}/${ASSET}"
+    SUMS="${TMP_DIR}/SHA256SUMS.txt"
+    echo "[install] downloading ${ASSET} (${VERSION})..."
+    curl -fsSL "${BASE_URL}/${ASSET}" -o "$ARCHIVE" || { echo "error: download failed: ${BASE_URL}/${ASSET}" >&2; exit 1; }
+    curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$SUMS" || { echo "error: checksum download failed: ${BASE_URL}/SHA256SUMS.txt" >&2; exit 1; }
+fi
+
+ASSET="$(basename "$ARCHIVE")"
+EXPECTED="$(awk -v f="$ASSET" '{name=$2; sub(/^\*/,"",name); if (name==f) {print tolower($1); exit}}' "$SUMS")"
+if [ -z "$EXPECTED" ]; then
+    echo "error: no SHA-256 entry for ${ASSET} in ${SUMS}" >&2
+    exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+else
+    echo "error: neither sha256sum nor shasum is available for mandatory verification" >&2
+    exit 1
+fi
+ACTUAL="$(printf '%s' "$ACTUAL" | tr 'A-Z' 'a-z')"
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+    echo "error: SHA-256 verification FAILED for ${ASSET}" >&2
+    echo "  expected: ${EXPECTED}" >&2
+    echo "  actual:   ${ACTUAL}" >&2
+    echo "Refusing to install an unverified or tampered artifact." >&2
+    exit 1
+fi
+echo "[install] SHA-256 verified: ${ACTUAL}"
+
+EXTRACT="${TMP_DIR}/extract"
+mkdir -p "$EXTRACT"
+tar -xzf "$ARCHIVE" -C "$EXTRACT"
+[ -x "${EXTRACT}/bin/warden" ] || { echo "error: archive missing bin/warden" >&2; exit 1; }
+[ -x "${EXTRACT}/bin/callwarden-gateway" ] || { echo "error: archive missing bin/callwarden-gateway" >&2; exit 1; }
+[ -f "${EXTRACT}/lib/libcallwarden_ffi.dylib" ] || [ -f "${EXTRACT}/lib/libcallwarden_ffi.so" ] || {
+    echo "error: archive missing lib/libcallwarden_ffi.{dylib,so}" >&2; exit 1; }
+
+mkdir -p "${PREFIX}/bin" "${PREFIX}/lib" "${PREFIX}/share/callwarden/policies"
+cp "${EXTRACT}/bin/warden" "${PREFIX}/bin/warden"
+cp "${EXTRACT}/bin/callwarden-gateway" "${PREFIX}/bin/callwarden-gateway"
+chmod 755 "${PREFIX}/bin/warden" "${PREFIX}/bin/callwarden-gateway"
+for lib in "${EXTRACT}"/lib/libcallwarden_ffi.*; do
+    [ -f "$lib" ] || continue
+    cp "$lib" "${PREFIX}/lib/$(basename "$lib")"
+    chmod 644 "${PREFIX}/lib/$(basename "$lib")"
+done
+for policy in "${EXTRACT}"/policies/*.json; do
+    [ -f "$policy" ] || continue
+    cp "$policy" "${PREFIX}/share/callwarden/policies/$(basename "$policy")"
+done
+
+echo "[install] installed into ${PREFIX}"
+"${PREFIX}/bin/warden" --version || {
+    echo "error: installed warden failed to run" >&2; exit 1; }
+
+case ":${PATH}:" in
+    *":${PREFIX}/bin:"*) ;;
+    *) echo "[install] add to PATH: export PATH=\"${PREFIX}/bin:\$PATH\"" ;;
+esac

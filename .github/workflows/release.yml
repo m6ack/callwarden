@@ -1,0 +1,162 @@
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name used in artifact filenames (manual runs never publish a Release)"
+        required: false
+        default: "dev"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            cross: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ARM64 Linux cross linker
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        # Cross-compiling with the stock Ubuntu gcc-aarch64-linux-gnu toolchain
+        # is more portable than relying on arm64 runner availability.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build release binaries
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = "aarch64-unknown-linux-gnu" ]; then
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+          fi
+          cargo build --release --locked --target "$TARGET" \
+            -p callwarden-cli -p callwarden-gateway -p callwarden-ffi
+
+          python - <<'PY'
+          import os
+          import pathlib
+          import shutil
+          import tarfile
+          import zipfile
+
+          tag = os.environ["TAG"]
+          target = os.environ["TARGET"]
+          build_dir = pathlib.Path("target") / target / "release"
+          stage = pathlib.Path("dist") / "stage"
+          if stage.exists():
+              shutil.rmtree(stage)
+          for sub in ("bin", "lib", "policies"):
+              (stage / sub).mkdir(parents=True, exist_ok=True)
+
+          is_windows = target.endswith("windows-msvc")
+          exe = ".exe" if is_windows else ""
+          if target.endswith("apple-darwin"):
+              lib_name = "libcallwarden_ffi.dylib"
+          elif is_windows:
+              lib_name = "callwarden_ffi.dll"
+          else:
+              lib_name = "libcallwarden_ffi.so"
+
+          for src, dst in [
+              (build_dir / f"warden{exe}", stage / "bin" / f"warden{exe}"),
+              (build_dir / f"callwarden-gateway{exe}", stage / "bin" / f"callwarden-gateway{exe}"),
+              (build_dir / lib_name, stage / "lib" / lib_name),
+              (pathlib.Path("policies/personal-assistant-v1.json"), stage / "policies/personal-assistant-v1.json"),
+              (pathlib.Path("policies/personal-assistant-registry.example.json"), stage / "policies/example-registry.json"),
+              (pathlib.Path("LICENSE"), stage / "LICENSE"),
+              (pathlib.Path("README.md"), stage / "README.md"),
+          ]:
+              if not src.is_file():
+                  raise SystemExit(f"missing build input: {src}")
+              shutil.copy2(src, dst)
+
+          dist = pathlib.Path("dist")
+          dist.mkdir(parents=True, exist_ok=True)
+          archive_base = f"callwarden-{tag}-{target}"
+          files = [
+              "bin/warden" + exe,
+              "bin/callwarden-gateway" + exe,
+              "lib/" + lib_name,
+              "policies/personal-assistant-v1.json",
+              "policies/example-registry.json",
+              "LICENSE",
+              "README.md",
+          ]
+          if is_windows:
+              archive = dist / f"{archive_base}.zip"
+              with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+                  for rel in files:
+                      zf.write(stage / rel, arcname=rel)
+          else:
+              archive = dist / f"{archive_base}.tar.gz"
+              with tarfile.open(archive, "w:gz") as tf:
+                  for rel in files:
+                      tf.add(stage / rel, arcname=rel)
+          print(f"packaged {archive}")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callwarden-${{ matrix.target }}
+          path: dist/callwarden-*
+          if-no-files-found: error
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Build SHA256SUMS.txt
+        working-directory: artifacts
+        run: |
+          set -euo pipefail
+          sha256sum callwarden-*.tar.gz callwarden-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callwarden-SHA256SUMS
+          path: artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Publish GitHub Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/callwarden-*.tar.gz
+            artifacts/callwarden-*.zip
+            artifacts/SHA256SUMS.txt

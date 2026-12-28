@@ -50,6 +50,8 @@ jobs:
           assert (fr, nr, pr) == tuple(map(int, ctrl.groups())), "control table must match rows"
           print(f"requirements counts OK: FR {fr} · NR {nr} · PR {pr}")
           PY
+      - name: Documentation EN/ZH parity gate (NR-DOC-01)
+        run: python3 scripts/check_doc_parity.py
 
   test-matrix:
     strategy:

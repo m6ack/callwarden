@@ -1,0 +1,268 @@
+# Agent Integration Guide — OpenClaw, Hermes Agent & Open WebUI
+
+This guide shows copy-paste configurations for the three mainstream local
+agent clients. Every path and command uses the released `v1.0.0` binaries;
+build from source with `cargo build --release -p callwarden-cli -p callwarden-gateway`
+if you have not installed a release package yet.
+
+> **Trust boundary first.** The MCP gateway (`callwarden-gateway`) is the
+> hard boundary for tool execution: it sees every `tools/call` before the tool
+> runs. The model proxy (`callwarden-gateway proxy`) guards the model
+> conversation stream (inbound prompt flags + outbound leak redaction) but
+> does **not** execute or block local tools. In-process probes (OpenClaw and
+> Open WebUI) are ergonomic cooperative hooks, **not** hard security
+> boundaries (`FR-GATE-13`). For serious deployments run the dual-gateway
+> setup below and add an OS sandbox around the agent process.
+
+## Prerequisites
+
+After installing a release package (see the [README](../../README.md#install)
+or run `scripts/install.sh --version v1.0.0`), verify:
+
+```console
+$ export PATH="$HOME/.local/bin:$PATH"
+$ warden --version
+$ callwarden-gateway --version
+$ ls ~/.local/lib/libcallwarden_ffi.*
+```
+
+The installed policy bundle lives under
+`~/.local/share/callwarden/policies/` (`personal-assistant-v1.json` and
+`example-registry.json`). If you prefer a repository checkout, use
+`policies/personal-assistant-v1.json` and
+`policies/personal-assistant-registry.example.json` instead.
+
+Start the MCP gateway for one downstream tool server (the command after `--`
+is your existing MCP server):
+
+```console
+$ callwarden-gateway \
+    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
+    --registry "$HOME/.local/share/callwarden/policies/example-registry.json" \
+    --audit-log "$HOME/.callwarden/mcp-audit.jsonl" \
+    --confirm-mode loopback \
+    -- node /path/to/your-mcp-server.js
+```
+
+## 1. OpenClaw
+
+### Option A — zero-code dual gateway (recommended)
+
+Keep OpenClaw unchanged and route its MCP tool calls through the gateway by
+wrapping the server command in your OpenClaw MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "local-tools": {
+      "command": "callwarden-gateway",
+      "args": [
+        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.callwarden/mcp-audit.jsonl",
+        "--confirm-mode", "loopback",
+        "--",
+        "node", "/home/me/tools/mcp-server.js"
+      ]
+    }
+  }
+}
+```
+
+Then run the model-endpoint proxy and point OpenClaw's OpenAI-compatible
+provider at it:
+
+```console
+$ callwarden-gateway proxy \
+    --upstream http://127.0.0.1:11434 \
+    --listen 127.0.0.1:11435 \
+    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.callwarden/proxy-audit.jsonl"
+```
+
+```console
+$ export OPENAI_BASE_URL=http://127.0.0.1:11435/v1
+$ export OPENAI_API_KEY=local-proxy
+```
+
+For an Ollama-native provider keep the base URL `http://127.0.0.1:11435`
+instead of `:11434`. The proxy also transparently supports
+`POST /api/chat`, `GET /api/tags` and `GET /v1/models`; see the
+[Model Proxy Guide](model-proxy.md) for every flag.
+
+### Option B — native in-process probe
+
+Mount the probe module from `probes/openclaw/index.mjs` when you control the
+agent host lifecycle and want per-call hooks without an MCP wrapper:
+
+```js
+import { createOpenClawPlugin } from "/path/to/callwarden/probes/openclaw/index.mjs";
+
+const probe = createOpenClawPlugin({
+  policyPath: "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
+  registryPath: "/home/me/.local/share/callwarden/policies/example-registry.json",
+  auditLog: "/home/me/.callwarden/openclaw-audit.jsonl",
+  integrityDirs: ["/home/me/.openclaw/skills", "/home/me/.openclaw/MEMORY.md"],
+  onNeedConfirm: async ({ tool, causalWarning }) => {
+    // Fail closed unless your UI explicitly approves the action.
+    console.error(`[confirm] ${tool}: ${causalWarning}`);
+    return { approved: false };
+  },
+});
+
+const verdict = await probe.beforeToolCall({
+  tool: "read_file",
+  args: { path: "/home/me/notes/today.md" },
+});
+if (verdict.blocked) {
+  throw new Error(`${verdict.reasonCode}: ${verdict.summary}`);
+}
+```
+
+Read the honest coverage matrix and trust-boundary statement in
+[`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) before
+relying on the in-process probe alone. Do not skip the MCP gateway when the
+agent can run arbitrary local tools.
+
+## 2. Hermes Agent
+
+Hermes Agent is an MCP client with OpenAI-compatible model configuration, so
+the zero-code dual-gateway pattern applies without patching Hermes itself.
+
+**Tool side (MCP config).** Add the gateway wrapper to Hermes' MCP server
+configuration (the surrounding key is `mcpServers` in most MCP clients; use
+`mcp_servers` if your Hermes version uses that spelling):
+
+```json
+{
+  "mcpServers": {
+    "local-tools": {
+      "command": "/home/me/.local/bin/callwarden-gateway",
+      "args": [
+        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.callwarden/hermes-mcp-audit.jsonl",
+        "--confirm-mode", "loopback",
+        "--",
+        "python3", "/home/me/tools/hermes_mcp_server.py"
+      ]
+    }
+  }
+}
+```
+
+**Model side.** Start the proxy on loopback port `8787` and export the
+OpenAI-compatible base URL for Hermes:
+
+```console
+$ callwarden-gateway proxy \
+    --upstream http://127.0.0.1:11434 \
+    --listen 127.0.0.1:8787 \
+    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.callwarden/hermes-proxy-audit.jsonl" \
+    --system-prompt-file "$HOME/.hermes/system-prompt.txt"
+```
+
+```console
+$ export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+$ export OPENAI_API_KEY=local-proxy        # placeholder for local Ollama upstream
+$ hermes
+```
+
+If your upstream is a remote OpenAI-compatible service, put the real API key
+in `OPENAI_API_KEY` as usual; the proxy is a local forwarding hop and leaves
+non-hop request headers (including `Authorization`) intact for the configured
+upstream. The proxy only accepts `http://` upstreams; terminate TLS with a
+local sidecar if your provider requires HTTPS.
+
+**What this gives you.** Every `tools/call` is judged by the 9-stage
+deterministic core with a hash-chained JSONL audit log, while prompt and
+output streams are checked for injection flags (`GW-017`), secrets, canaries
+and system-prompt copies (`GW-018`). The proxy does not replace the tool
+gateway: a model can still call local tools, so keep both layers.
+
+## 3. Open WebUI
+
+Open WebUI supports Python Filter plugins, which is exactly what
+[`probes/openwebui/callwarden_filter.py`](../../probes/openwebui/callwarden_filter.py)
+implements (Python 3.9+, zero pip dependencies beyond what Open WebUI already
+ships).
+
+### 3.1 Make the Python binding importable
+
+The Filter uses the zero-dependency Python binding in `bindings/python/`.
+Either run Open WebUI with the CallWarden checkout on `PYTHONPATH`, or install
+the tiny binding package into Open WebUI's Python environment:
+
+```console
+# Option A: repository checkout available on the Open WebUI host
+$ export PYTHONPATH="/path/to/callwarden/bindings/python:$PYTHONPATH"
+
+# Option B: install the binding package (no third-party runtime dependencies)
+$ pip install /path/to/callwarden/bindings/python
+```
+
+Point the shared library at the installed release library, for example
+`/home/me/.local/lib/libcallwarden_ffi.so` (Linux), `.dylib` (macOS) or
+`callwarden_ffi.dll` (Windows), or leave `lib_path` empty if the library is
+next to the repo checkout under `target/release`.
+
+### 3.2 Install the Filter plugin and set Valves
+
+1. Open **Admin → Functions → + (New Function)** and choose **Filter** (or
+   upload `callwarden_filter.py` as a Filter function).
+2. Paste the contents of `probes/openwebui/callwarden_filter.py` and save.
+3. Open the function's **Valves** panel and set:
+
+| Valve | Example value | Meaning |
+|---|---|---|
+| `policy_path` | `/home/me/.local/share/callwarden/policies/personal-assistant-v1.json` | Policy-v1 document used by the gate |
+| `registry_path` | `/home/me/.local/share/callwarden/policies/example-registry.json` | Capability registry |
+| `lib_path` | `/home/me/.local/lib/libcallwarden_ffi.so` | Shared library path (empty = auto-detect) |
+| `principal` | `device-owner` | Confirmation principal |
+| `priority` | `0` | Open WebUI filter priority |
+| `canary_refs` | `["CANARY_MY_HONEYPOT_01"]` | Extra canary strings to redact in `outlet` |
+| `integrity_paths` | `["/home/me/.openwebui/prompts", "/home/me/.openwebui/functions"]` | Files/directories snapshotted for drift checks |
+
+4. Enable the Filter. `inlet` flags prompt injection into the session taint
+   watermark (`GW-017`), `outlet` redacts keys/canaries (`GW-018`) and records
+   findings, and `verify_integrity()` reports prompt/plugin drift on demand.
+
+### 3.3 Guard Open WebUI Tool functions
+
+The Filter and Tool plugins run as separate Python modules, so a Tool
+function that performs sensitive actions must call `guard_tool_call` itself
+and fail closed when the verdict is blocked:
+
+```python
+from callwarden_filter import Filter
+
+_probe = Filter(
+    policy_path="/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
+    registry_path="/home/me/.local/share/callwarden/policies/example-registry.json",
+    lib_path="/home/me/.local/lib/libcallwarden_ffi.so",
+)
+
+def read_file(path: str) -> str:
+    verdict = _probe.guard_tool_call("read_file", {"path": path})
+    if verdict["blocked"]:
+        raise RuntimeError(f"{verdict['reason_code']}: {verdict['summary']}")
+    if verdict["verdict"] == "need_confirm":
+        raise RuntimeError(f"Confirmation required: {verdict['challenge_id']}")
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+```
+
+If the engine or shared library is unavailable, `guard_tool_call` fails
+closed with `GW-016` for L3/L4 and unknown-risk tools (L1/L2 are allowed
+flagged).
+
+### 3.4 Recommended defense in depth
+
+Point Open WebUI's OpenAI/Ollama base URL at `callwarden-gateway proxy` as
+well (`http://127.0.0.1:11435/v1` or `http://127.0.0.1:11435` for Ollama),
+so prompts and streams are protected even if a Tool bypasses
+`guard_tool_call`. The probe's trust boundary and coverage gaps are documented
+in [`probes/openwebui/COVERAGE.md`](../../probes/openwebui/COVERAGE.md): it is
+an in-process cooperative hook, not a hard boundary; use the MCP gateway
+and/or an OS sandbox when a hard boundary is required.
