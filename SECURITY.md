@@ -4,9 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| 0.3.0-m3 | ✅ security fixes |
-| 0.2.0-m2 | ✅ security fixes |
-| 0.1.0-m1 | ✅ security fixes |
+| 1.x (`1.0.0`) | ✅ security fixes (current) |
+| 0.3.0-m3 | ❌ end of support — upgrade to 1.x |
+| 0.2.0-m2 | ❌ end of support — upgrade to 1.x |
+| 0.1.0-m1 | ❌ end of support — upgrade to 1.x |
 | < 0.1.0 | ❌ pre-release history |
 
 ## Reporting a vulnerability

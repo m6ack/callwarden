@@ -1,7 +1,7 @@
 # AGENTS.md — Engineering Conventions for Coding Agents & Contributors
 
 > This is a **public repository** — every line may be read by anyone. Zero secrets, zero real-user data, zero employer or internal-system references. Examples use synthetic scenarios only (`example.com`, `demo-user`).
-> Requirements of record: [`docs/REQUIREMENTS-zh.md`](docs/REQUIREMENTS-zh.md) (**frozen v1.2.1**, Chinese; English edition pending). Requirements changes go through the revision process recorded in that document — never edit requirement text ad hoc.
+> Requirements of record: [`docs/REQUIREMENTS-zh.md`](docs/REQUIREMENTS-zh.md) (**frozen v1.2.5**, Chinese; English edition pending). Requirements changes go through the revision process recorded in that document — never edit requirement text ad hoc.
 
 ## What this repo is
 

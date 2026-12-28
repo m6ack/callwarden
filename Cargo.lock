@@ -58,7 +58,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "callwarden-audit"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "callwarden-schema",
  "hex",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-cli"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "callwarden-audit",
  "callwarden-core",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-conformance"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "callwarden-audit",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-core"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "callwarden-schema",
  "hmac",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-ffi"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "callwarden-audit",
  "callwarden-core",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-gateway"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "callwarden-audit",
  "callwarden-core",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-scan"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "callwarden-schema",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "callwarden-schema"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "serde",

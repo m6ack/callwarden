@@ -1,5 +1,9 @@
 """CallWarden native probe for Open WebUI (FR-PROBE-01/12).
 
+title: CallWarden Guard
+author: CallWarden contributors
+version: 1.0.0
+
 A zero-dependency Open WebUI Filter plugin that mounts the CallWarden
 deterministic gate on Open WebUI's message lifecycle:
 

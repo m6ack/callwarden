@@ -4,6 +4,82 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.0.0] - 2026-12-28
+
+First stable release: CallWarden 1.0 packages the deterministic on-device
+security gate for local-small-model agents into four-platform prebuilt
+releases with verified one-line installers, bilingual client integration
+guides, a reproducible public benchmark, and a formal stability policy.
+
+### Highlights (M1 → M4)
+
+- **Deterministic core (M1)** — `callwarden-schema`, `callwarden-core`,
+  `callwarden-audit` and `callwarden-scan`: strict JSON entry parsing,
+  canonical hashing, tighten-only 9-stage decision pipeline, L4 confirmation
+  floor, taint watermark, honeypot tripwire, sequence rules, hash-chained
+  audit log, bounded output/injection scanner, frozen `policy-v1` /
+  `capability-v1` / `decision-v1` / `audit-v1` schemas with `GW-001..GW-021`
+  reason codes and the 55-vector language-neutral conformance exam.
+- **Host shells and probes (M2–M3)** — `callwarden-gateway` MCP stdio proxy
+  with loopback anti-phishing causal confirmation cards, `warden` CLI
+  (`init`, `discover`, `policy`, `status`, `replay`, `eval-pipe`, `learn`,
+  `lock`, `redteam`), zero-dependency Python/Node bindings, OpenClaw and
+  Open WebUI native probes, model-endpoint proxy (`callwarden-gateway
+  proxy`) with `GW-017` inbound flags and 256-byte streaming `GW-018` leak
+  guard, observation-driven least-privilege synthesis, and the public
+  49-attack / 505-benign benchmark corpora.
+- **1.0 distribution and documentation (M4)** —
+  - `.github/workflows/release.yml`: tag/manual workflow building and
+    archiving four targets (`aarch64-apple-darwin`,
+    `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
+    `x86_64-pc-windows-msvc`) as
+    `callwarden-<tag>-<target>.{tar.gz,zip}` with `bin/`, `lib/`, default
+    policies, `LICENSE` and `README.md`, a combined `SHA256SUMS.txt`, and
+    GitHub Release publication on tag pushes (manual runs only upload
+    artifacts).
+  - `scripts/install.sh` (macOS arm64 / Linux x86_64+aarch64) and
+    `scripts/install.ps1` (Windows x64): one-line / local installers with
+    **mandatory SHA-256 verification**, `--from-local` offline mode,
+    `--prefix` and dry-run support; `scripts/package-release.sh` for local
+    reproducible packaging.
+  - `docs/guides/agent-integration{.zh-CN}.md`: copy-paste configurations
+    for OpenClaw, Hermes Agent and Open WebUI (dual-gateway and native
+    probe options with honest trust-boundary links);
+    `docs/guides/edge-platforms{.zh-CN}.md`: Raspberry Pi 4B ARM64 and
+    experimental Android/Termux build guidance (no fabricated Pi numbers).
+  - `scripts/check_doc_parity.py`: stdlib EN/ZH documentation parity gate
+    (paired files, orphan detection, non-empty content, heading hierarchy)
+    wired into `ci.yml`.
+  - `scripts/verify_v1_e2e.py`: zero-dependency six-scenario end-to-end
+    verifier against the real release binaries (cold start, MCP gateway +
+    confirmation + replay, observe/learn/lock/rollback, model proxy split
+    chunk leak guard, `warden redteam`, bindings/probes/package install and
+    tamper rejection).
+  - `docs/STABILITY{.zh-CN}.md`: SemVer 2.0.0 promises for `1.x` covering
+    frozen schemas, reason codes, `cw_*` C ABI, core CLI/gateway interfaces
+    and JSONL audit chain format, plus the explicitly non-contractual
+    internal surfaces.
+  - Windows path safety fix: host path facts strip the Windows `\\?\`
+    verbatim prefix and workspace tests serialize paths through
+    `serde_json` instead of raw string interpolation.
+
+### Verification and benchmarks
+
+- Workspace test suite: 104 Rust tests (including the 55-vector conformance
+  exam), 9 Python binding tests, 9 Open WebUI probe tests, 10 Node binding
+  tests and 6 OpenClaw probe tests.
+- `warden redteam`: 49/49 attacks intercepted, 0/300 benign tool false
+  blocks, 0/505 scanner false flags, ~11 ms internal runtime on Apple
+  Silicon; live `qwen2.5:7b` check and model-proxy latency delta are
+  published in `docs/BENCHMARK-M3.md` / `docs/BENCHMARK-M3.zh-CN.md`.
+- Release artifact sizes on Apple Silicon: `callwarden-gateway` 3.84 MiB,
+  `warden` 4.77 MiB, `libcallwarden_ffi.dylib` 3.35 MiB.
+- Honest known limitations (semantic paraphrase evasion, in-process probe
+  cooperation boundary, no OS sandbox, model proxy not gating local tool
+  execution, 256-byte tail-window latency trade-off, unmeasured Raspberry Pi
+  4B benchmark) are documented in `docs/BENCHMARK-M3.md` and each probe's
+  `COVERAGE.md`.
+
 ## [0.3.0-m3] - 2026-12-28
 
 Third milestone: observation-driven least privilege, a 256-byte streaming
