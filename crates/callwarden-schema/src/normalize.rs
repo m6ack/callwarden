@@ -62,8 +62,10 @@ pub fn normalize_value(val: &Value) -> Value {
             let mut out = Map::new();
             for (k, v) in map {
                 let key = normalize_string(k);
-                let value = if is_path_field(&key) {
-                    normalize_value_deep_path(v)
+                let value = if is_url_field(&key) {
+                    normalize_value_deep(v, ValueKind::Url)
+                } else if is_path_field(&key) {
+                    normalize_value_deep(v, ValueKind::Path)
                 } else {
                     normalize_value(v)
                 };
@@ -74,16 +76,31 @@ pub fn normalize_value(val: &Value) -> Value {
     }
 }
 
-/// Normalize a value as path-shaped (strings through the path folder,
-/// arrays/objects recursed with the same shape).
-fn normalize_value_deep_path(v: &Value) -> Value {
+/// Shape applied to a string value during deep normalization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ValueKind {
+    Path,
+    Url,
+}
+
+/// Normalize a value under the given shape (strings through the matching
+/// folder, arrays/objects recursed with the same shape).
+fn normalize_value_deep(v: &Value, kind: ValueKind) -> Value {
     match v {
-        Value::String(s) => Value::String(normalize_path(s)),
-        Value::Array(items) => Value::Array(items.iter().map(normalize_value_deep_path).collect()),
+        Value::String(s) => Value::String(match kind {
+            ValueKind::Path => normalize_path(s),
+            ValueKind::Url => normalize_url(s),
+        }),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| normalize_value_deep(item, kind))
+                .collect(),
+        ),
         Value::Object(map) => {
             let mut out = Map::new();
             for (k, item) in map {
-                out.insert(normalize_string(k), normalize_value_deep_path(item));
+                out.insert(normalize_string(k), normalize_value_deep(item, kind));
             }
             Value::Object(out)
         }
@@ -99,6 +116,73 @@ fn is_path_field(key: &str) -> bool {
         key,
         "path" | "file" | "dir" | "directory" | "resolved" | "target"
     )
+}
+
+/// Field names whose string values are URLs: percent escapes are decoded,
+/// then path segments are lexically folded while `scheme://host` is kept.
+fn is_url_field(key: &str) -> bool {
+    matches!(key, "url" | "href" | "origin")
+}
+
+/// Normalize a URL-shaped string: percent-decode `%XX`, fold `.`/`..`
+/// segments in the path portion, keep the `scheme://host` prefix intact
+/// (NR-COMP-02 resource matching consumes this normalized form).
+pub fn normalize_url(url: &str) -> String {
+    let decoded = percent_decode(url);
+    let Some(scheme_pos) = decoded.find("://") else {
+        return normalize_path(&decoded);
+    };
+    let authority_start = scheme_pos + 3;
+    let rest = &decoded[authority_start..];
+    let Some(slash_pos) = rest.find('/') else {
+        return normalize_string(&decoded);
+    };
+    let (host, path) = rest.split_at(slash_pos);
+    let folded = fold_absolute(path);
+    format!("{}{}{}", &decoded[..authority_start], host, folded)
+}
+
+/// Lexical fold for a path that starts with `/` (root clamping).
+fn fold_absolute(path: &str) -> String {
+    let mut stack: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                stack.pop();
+            }
+            other => stack.push(other),
+        }
+    }
+    format!("/{}", stack.join("/"))
+}
+
+/// Percent-decode `%XX` escapes (invalid escapes kept verbatim).
+pub fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// Strict variant of [`normalize_value`] used at the kernel entry: like
@@ -119,8 +203,10 @@ pub fn normalize_value_strict(val: &Value) -> Result<Value, crate::WardenError> 
             let mut out = Map::new();
             for (k, v) in map {
                 let key = normalize_string(k);
-                let value = if is_path_field(&key) {
-                    normalize_value_deep_path(v)
+                let value = if is_url_field(&key) {
+                    normalize_value_deep(v, ValueKind::Url)
+                } else if is_path_field(&key) {
+                    normalize_value_deep(v, ValueKind::Path)
                 } else {
                     normalize_value_strict(v)?
                 };

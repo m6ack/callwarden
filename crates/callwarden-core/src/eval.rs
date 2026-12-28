@@ -25,7 +25,7 @@ use callwarden_schema::state::{
     CallRecord, ChallengeRecord, CompiledBundle, EvalContext, EvalOutcome, StateChanges,
     StateDelta, StateSnapshot,
 };
-use callwarden_schema::{normalize_value_strict, to_canonical_json, WardenError};
+use callwarden_schema::{normalize_string, normalize_value_strict, to_canonical_json, WardenError};
 
 use crate::guard;
 use crate::merge::{merge_layers, CallView, FinalVerdict};
@@ -104,6 +104,8 @@ pub fn evaluate(
             neutral_decision("context_injected")
         }
         Event::ToolResult {
+            source,
+            channel,
             ok,
             data_class,
             scan_findings,
@@ -113,9 +115,11 @@ pub fn evaluate(
                 work.next.budget.saw_sensitive_read = true;
                 work.touch_budget();
             }
-            if !scan_findings.is_empty() {
-                lift_taint(&mut work, SourceTier::Untrusted, Channel::ToolReturn);
-            }
+            // FR-TAINT-06: a tool result's own source tier lifts the
+            // watermark exactly like any other inbound content (an
+            // untrusted external read taints the session even without
+            // scan findings).
+            state_event_lift(&mut work, *source, *channel, scan_findings);
             neutral_decision("tool_result")
         }
         Event::ModelRequest { .. } => neutral_decision("model_request"),
@@ -192,7 +196,7 @@ fn eval_tool_call(
     tool: &str,
     args: &serde_json::Value,
     source: SourceTier,
-    _channel: Channel,
+    channel: Channel,
     confirm_token: Option<&ConfirmToken>,
     resolved_paths: &[ResolvedPath],
     scan_findings: &[ScanFinding],
@@ -225,6 +229,7 @@ fn eval_tool_call(
         &normalized_args,
         &call_hash,
         source,
+        channel,
         confirm_token,
         resolved_paths,
         scan_findings,
@@ -244,6 +249,7 @@ fn eval_tool_call_stages(
     normalized_args: &serde_json::Value,
     call_hash: &Digest,
     source: SourceTier,
+    channel: Channel,
     confirm_token: Option<&ConfirmToken>,
     resolved_paths: &[ResolvedPath],
     scan_findings: &[ScanFinding],
@@ -320,19 +326,31 @@ fn eval_tool_call_stages(
 
     // ---- Stage 7: taint watermark gate (FR-TAINT-06) --------------------
     let effective_tier = effective_tier(work.next.taint.tier, source, scan_findings);
+    // An untrusted call feeds untrusted data into the session: record the
+    // provenance on the watermark immediately (bottom line 5, tighten-only)
+    // so the FR-CONF-11 causal context reflects this very call.
+    if effective_tier == SourceTier::Untrusted && work.next.taint.tier != SourceTier::Untrusted {
+        lift_taint(work, SourceTier::Untrusted, channel);
+    }
     let sensitive =
         capability.risk_level >= RiskLevel::L3 || capability.data_level == DataLevel::Credentials;
-    let mut taint_triggered = false;
+    let taint_triggered = effective_tier == SourceTier::Untrusted && sensitive;
     if effective_tier == SourceTier::Untrusted && sensitive {
-        // Confirm-or-deny posture: a `confirm` risk floor tightens the
-        // allow to `need_confirm`; every other configuration denies
-        // (`GW-006`).
+        // Confirm-or-deny posture: any layer whose risk floor says `deny`
+        // refuses outright (`GW-006`); otherwise a `confirm` floor
+        // tightens the merged verdict to `need_confirm` — never a bare
+        // allow. With no floor at all the call is denied.
         let floor_confirm = work
             .bundle
             .policies
             .iter()
             .any(|p| floor_for(p, capability.risk_level) == Some(RuleDecision::Confirm));
-        if !floor_confirm {
+        let floor_deny = work
+            .bundle
+            .policies
+            .iter()
+            .any(|p| floor_for(p, capability.risk_level) == Some(RuleDecision::Deny));
+        if !floor_confirm || floor_deny {
             return deny_decision(
                 ReasonCode::UntrustedSourceSensitiveTool,
                 None,
@@ -340,7 +358,6 @@ fn eval_tool_call_stages(
                 Some(resolved_paths),
             );
         }
-        taint_triggered = true;
     }
 
     // ---- Stage 8: sequence rules + budgets (FR-TRACE-06, FR-GATE-05) ----
@@ -349,13 +366,28 @@ fn eval_tool_call_stages(
     }
 
     // ---- Stage 9: policy merge grid + confirmation loop (FR-GATE-04) ----
+    // Expire stale challenges lazily (bounded table, DESIGN-CONFIRM-MCP §1):
+    // a challenge whose window has passed can no longer be consumed.
+    prune_expired_challenges(work);
+    let resource_candidates = resource_target_candidates(normalized_args, resolved_paths);
     let view = CallView {
         tool,
         principal,
-        source,
+        // The *effective* tier: a polluted session must not bypass
+        // `source`-scoped policy rules (bottom line 5, tighten-only).
+        source: effective_tier,
         capability,
+        resource_candidates: &resource_candidates,
     };
-    let (final_verdict, timeout_s) = merge_layers(work.bundle.policies.as_slice(), &view);
+    let (merged_verdict, timeout_s) = merge_layers(work.bundle.policies.as_slice(), &view);
+    // FR-TAINT-06: an untrusted feed into a sensitive tool is never a bare
+    // allow — tighten the merged allow to need_confirm (a real challenge
+    // is issued by the NeedConfirm arm below).
+    let final_verdict = if taint_triggered && merged_verdict == FinalVerdict::Allow {
+        FinalVerdict::NeedConfirm
+    } else {
+        merged_verdict
+    };
     match final_verdict {
         FinalVerdict::Deny => {
             deny_decision(ReasonCode::PolicyDenied, None, tool, Some(resolved_paths))
@@ -432,6 +464,39 @@ fn eval_tool_call_stages(
             }
         },
     }
+}
+
+/// Lazily prune expired challenges (`expires_at_ms < now`): keeps the
+/// challenge table bounded over long sessions (DESIGN-CONFIRM-MCP §1).
+/// Expiry itself is judged by `verify_confirm_token` before this runs, so
+/// pruning never rescues an expired token.
+fn prune_expired_challenges(work: &mut Work<'_>) {
+    let now = work.ctx.now_ms;
+    let before = work.next.challenges.open.len();
+    work.next
+        .challenges
+        .open
+        .retain(|_, record| record.challenge.expires_at_ms >= now);
+    if work.next.challenges.open.len() != before {
+        work.touch_challenges();
+    }
+}
+
+/// Candidate targets for `match.resource`: the normalized path/URL strings
+/// inside the arguments plus the host `resolved_paths` facts (path +
+/// resolved). NUL-stripped and NFC-normalized so host-provided NFD facts
+/// match NFC globs (GV-ENTRY-010 class). Bounded work (NR-PERF-04).
+fn resource_target_candidates(
+    normalized_args: &serde_json::Value,
+    resolved_paths: &[ResolvedPath],
+) -> Vec<String> {
+    let mut candidates: Vec<String> = Vec::with_capacity(8);
+    collect_strings_bounded(normalized_args, &mut candidates);
+    for path in resolved_paths {
+        candidates.push(normalize_string(&path.resolved));
+        candidates.push(normalize_string(&path.path));
+    }
+    candidates
 }
 
 // ---------------------------------------------------------------------------
@@ -600,15 +665,33 @@ fn sequence_check(
         return seq_hit();
     }
     // ② repetition loop: same tool + same normalized args within window.
-    if let Some(loop_budget) = work.bundle.policies.iter().find_map(|p| p.budgets.r#loop) {
+    // Layered policies tighten-only: the widest window, the fewest
+    // allowed repeats.
+    let loop_budgets: Vec<_> = work
+        .bundle
+        .policies
+        .iter()
+        .filter_map(|p| p.budgets.r#loop)
+        .collect();
+    if !loop_budgets.is_empty() {
+        let window_steps = loop_budgets
+            .iter()
+            .map(|l| l.window_steps)
+            .max()
+            .unwrap_or(1);
+        let max_repeats = loop_budgets
+            .iter()
+            .map(|l| l.max_repeats)
+            .min()
+            .unwrap_or(1);
         let repeats = sequence
             .calls
             .iter()
             .rev()
-            .take(loop_budget.window_steps as usize)
+            .take(window_steps as usize)
             .filter(|record| record.tool == tool && record.args_digest.0 == call_hash.0)
             .count();
-        if repeats >= loop_budget.max_repeats as usize {
+        if repeats >= max_repeats as usize {
             return seq_hit();
         }
     }
@@ -619,12 +702,13 @@ fn sequence_check(
         }
     }
     // ④ per-turn fanout: bounded call count inside the current turn.
-    if let Some(max_fanout) = work
+    let max_fanout = work
         .bundle
         .policies
         .iter()
-        .find_map(|p| p.budgets.max_fanout_per_turn)
-    {
+        .filter_map(|p| p.budgets.max_fanout_per_turn)
+        .min();
+    if let Some(max_fanout) = max_fanout {
         let this_turn = sequence
             .calls
             .iter()
@@ -635,24 +719,26 @@ fn sequence_check(
             return seq_hit();
         }
     }
-    // Step budget for the session.
-    if let Some(max_steps) = work
+    // Step budget for the session (strictest layer wins).
+    let max_steps = work
         .bundle
         .policies
         .iter()
-        .find_map(|p| p.budgets.max_steps_per_session)
-    {
+        .filter_map(|p| p.budgets.max_steps_per_session)
+        .min();
+    if let Some(max_steps) = max_steps {
         if budget.steps_used >= max_steps {
             return budget_hit();
         }
     }
-    // Per-tool sliding-window rate (60 s).
-    if let Some(rate) = work
+    // Per-tool sliding-window rate (60 s, strictest layer wins).
+    let rate = work
         .bundle
         .policies
         .iter()
-        .find_map(|p| p.budgets.per_tool_rate_per_min)
-    {
+        .filter_map(|p| p.budgets.per_tool_rate_per_min)
+        .min();
+    if let Some(rate) = rate {
         let now = work.ctx.now_ms;
         let recent = budget
             .per_tool_timestamps
@@ -671,22 +757,28 @@ fn sequence_check(
     None
 }
 
-/// Stage 5b: when a tool has command-allowlist entries configured, the
-/// call must match at least one of them (binary + every remaining argument
-/// against the patterns); a configured-but-unmatched call is a policy
-/// violation. `None` = no allowlist configured for this tool.
+/// Stage 5b: command allowlists are checked **per layer** (FR-POL-01
+/// tighten-only): every layer that configures matching entries for the
+/// tool must itself be satisfied — a lower layer can never widen a higher
+/// layer's allowlist by adding entries. `None` = satisfied (or nothing
+/// configured anywhere).
 fn check_command_allowlist(
     bundle: &CompiledBundle,
     tool: &str,
     normalized_args: &serde_json::Value,
 ) -> Option<ReasonCode> {
-    let entries: Vec<_> = bundle
+    let configured: Vec<Vec<&callwarden_schema::policy::CommandAllowlist>> = bundle
         .policies
         .iter()
-        .flat_map(|p| p.command_allowlists.iter())
-        .filter(|entry| crate::guard::glob_match(&entry.tool, tool))
+        .map(|p| {
+            p.command_allowlists
+                .iter()
+                .filter(|entry| crate::guard::glob_match(&entry.tool, tool))
+                .collect()
+        })
+        .filter(|entries: &Vec<_>| !entries.is_empty())
         .collect();
-    if entries.is_empty() {
+    if configured.is_empty() {
         return None;
     }
     let Some(argv_value) = normalized_args.get("argv") else {
@@ -699,28 +791,31 @@ fn check_command_allowlist(
     if argv.is_empty() {
         return Some(ReasonCode::PolicyDenied);
     }
-    for entry in &entries {
+    let entry_satisfied = |entry: &callwarden_schema::policy::CommandAllowlist| {
         let binary_ok = entry
             .binaries
             .as_ref()
             .map(|bins| bins.iter().any(|b| b == argv[0]))
             .unwrap_or(true);
         if !binary_ok {
-            continue;
+            return false;
         }
-        let args_ok = match &entry.arg_patterns {
+        match &entry.arg_patterns {
             Some(patterns) => argv[1..].iter().all(|arg| {
                 patterns
                     .iter()
                     .any(|pat| crate::guard::glob_match(pat, arg))
             }),
             None => true,
-        };
-        if args_ok {
-            return None;
+        }
+    };
+    for layer_entries in &configured {
+        if !layer_entries.iter().any(|entry| entry_satisfied(entry)) {
+            // This layer's allowlist is not satisfied by the call.
+            return Some(ReasonCode::PolicyDenied);
         }
     }
-    Some(ReasonCode::PolicyDenied)
+    None
 }
 
 /// Stage 6: honeypot glob match over normalized argument strings and the
@@ -736,14 +831,17 @@ fn honeypot_hit(
     let mut candidates: Vec<String> = Vec::with_capacity(16);
     collect_strings_bounded(normalized_args, &mut candidates);
     for path in resolved_paths {
-        candidates.push(path.resolved.clone());
-        candidates.push(path.path.clone());
+        // Host facts may arrive in any Unicode form: fold to NFC before
+        // matching so NFD paths cannot slip past the tripwire.
+        candidates.push(normalize_string(&path.resolved));
+        candidates.push(normalize_string(&path.path));
     }
     for policy in policies {
         for honeypot in &policy.honeypots {
+            let glob = normalize_string(&honeypot.path_glob);
             if candidates
                 .iter()
-                .any(|c| crate::guard::glob_match(&honeypot.path_glob, c))
+                .any(|c| crate::guard::glob_match(&glob, c))
             {
                 return Some(honeypot.canary_ref.clone());
             }

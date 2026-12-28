@@ -17,6 +17,9 @@ Allowed `match` keys (unknown keys are invalid):
 | `source` | the source tier of the data feeding the call (FR-TAINT-06) | `"trusted"` / `"semi"` / `"untrusted"` / `"any"` |
 | `data_level` | the data sensitivity registered on the target tool (capability manifest) | `"any"` / `"public"` / `"personal"` / `"credentials"` / `"device"` |
 | `risk_level` | the registered risk level of the target tool (FR-GATE-03) | `"any"` / `"L1"` / `"L2"` / `"L3"` / `"L4"` |
+| `resource` | the normalized target of the call — path- or URL-shaped argument values and the host `resolved_paths` facts (glob; additive dimension per NR-COMP-02, aligned with FR-POL-05 resource) | glob string, e.g. `"~/notes/*"`, `"https://host.example/a/*"` |
+
+**`resource` matching semantics (normative, tighten-only):** `allow` rules match only when **every** candidate target (normalized path/URL arguments and `resolved_paths`) hits the glob; `deny` / `confirm` rules fire when **any** candidate hits. A tool call without target parameters never matches a rule that carries `resource`.
 
 **Verdict merge grid (normative, identical across implementations):**
 

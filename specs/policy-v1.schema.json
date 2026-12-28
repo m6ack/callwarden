@@ -111,7 +111,8 @@
               "subject": { "type": "string", "minLength": 1 },
               "source": { "enum": ["trusted", "semi", "untrusted", "any"] },
               "data_level": { "enum": ["any", "public", "personal", "credentials", "device"] },
-              "risk_level": { "enum": ["any", "L1", "L2", "L3", "L4"] }
+              "risk_level": { "enum": ["any", "L1", "L2", "L3", "L4"] },
+              "resource": { "type": "string", "minLength": 1 }
             }
           },
           "decision": { "enum": ["allow", "deny", "confirm"] },

@@ -124,8 +124,11 @@ pub struct PolicyRule {
     pub confirm: Option<ConfirmConfig>,
 }
 
-/// The five frozen match dimensions (SCHEMA-v1 §1.1). Unknown keys are
-/// invalid; at least one must be set.
+/// The frozen match dimensions (SCHEMA-v1 §1.1). Unknown keys are
+/// invalid; at least one must be set. `resource` is the NR-COMP-02
+/// additive dimension (glob over normalized path/URL targets and host
+/// `resolved_paths` facts; tighten-only matching semantics live in
+/// `callwarden-core::merge`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleMatch {
@@ -139,6 +142,8 @@ pub struct RuleMatch {
     pub data_level: Option<DataLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk_level: Option<RiskLevelMatch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
 }
 
 /// Per-rule verdict cell. Precedence: deny > confirm > allow; `allow`

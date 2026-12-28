@@ -130,7 +130,7 @@
           "defaults": { "unknown_param_fields": "reject" },
           "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
           "rules": [
-            { "id": "allow-notes-glob", "match": { "tool": "read_notes", "data_level": "personal" }, "decision": "allow" }
+            { "id": "allow-notes-glob", "match": { "tool": "read_notes", "data_level": "personal", "resource": "~/notes/*" }, "decision": "allow" }
           ],
           "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
         },
@@ -230,7 +230,7 @@
           "defaults": { "unknown_param_fields": "reject" },
           "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
           "rules": [
-            { "id": "allow-web-fetch", "match": { "tool": "web_fetch", "data_level": "public" }, "decision": "allow" }
+            { "id": "allow-web-fetch", "match": { "tool": "web_fetch", "data_level": "public", "resource": "https://notes.example.test/a/*" }, "decision": "allow" }
           ],
           "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
         },

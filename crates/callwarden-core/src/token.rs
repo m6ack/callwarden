@@ -2,8 +2,7 @@
 //! (SCHEMA-v1 §4, DESIGN-CONFIRM-MCP §1, byte-level contract pinned by
 //! `specs/conformance/README.md`).
 
-use hmac::Hmac as HmacAlg;
-use hmac::Mac;
+use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 use callwarden_schema::confirm::Mac as TokenMac;
@@ -12,7 +11,7 @@ use callwarden_schema::event::Digest;
 use callwarden_schema::state::{ChallengeRecord, SessionKey};
 use callwarden_schema::WardenError;
 
-type HmacSha256 = HmacAlg<Sha256>;
+type HmacSha256 = Hmac<Sha256>;
 
 const TOKEN_DOMAIN: &[u8] = b"callwarden-confirm-v1";
 /// Crockford Base32 alphabet (no I/L/O/U) for ULID-shaped identifiers.
@@ -96,24 +95,20 @@ pub fn verify_confirm_token(
     if call_hash.0 != challenge.call_hash.0 {
         return false;
     }
-    let expected = match mint_confirm_token(
-        session_key,
-        &challenge.challenge.challenge_id,
-        &challenge.call_hash.0,
-        &challenge.challenge.principal,
-        challenge.challenge.expires_at_ms,
-    ) {
-        Ok(t) => t,
+    // Recompute the expected MAC over the challenge facts and verify the
+    // 16-byte truncated tag with the `hmac` crate's constant-time
+    // `verify_truncated_left` (ARCHITECTURE §4, ADR-0001 — never a
+    // hand-rolled comparison, which optimizers can break).
+    let mut mac_ctx = match new_hmac(session_key) {
+        Ok(m) => m,
         Err(_) => return false,
     };
-    // Constant-time truncated comparison over the MAC bytes (no early exit).
-    expected
-        .mac
-        .0
-        .iter()
-        .zip(token.mac.0.iter())
-        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-        == 0
+    mac_ctx.update(TOKEN_DOMAIN);
+    update_len_prefixed(&mut mac_ctx, challenge.challenge.challenge_id.as_bytes());
+    mac_ctx.update(&challenge.call_hash.0);
+    update_len_prefixed(&mut mac_ctx, challenge.challenge.principal.as_bytes());
+    mac_ctx.update(&challenge.challenge.expires_at_ms.to_be_bytes());
+    mac_ctx.verify_truncated_left(&token.mac.0).is_ok()
 }
 
 /// Convenience wrapper used by the pipeline: mint over a full [`Challenge`]
