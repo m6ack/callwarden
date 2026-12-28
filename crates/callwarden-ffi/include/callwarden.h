@@ -69,7 +69,7 @@ void cw_session_free(CwSession *session);
  *   {"ok":true,"decision":{...},"audit_entry":{...}}
  *   {"ok":false,"error":{"code":...,"reason_code":"GW-...","message":"..."}}
  */
-char *cw_session_evaluate(CwSession *session, CwEngine *engine,
+char *cw_session_evaluate(CwSession *session, const CwEngine *engine,
                           const char *ctx_json, size_t ctx_len,
                           const char *event_json, size_t event_len);
 

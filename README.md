@@ -19,8 +19,7 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 CallWarden is an embeddable, deterministic security gate for agents powered by
 **local small models** on personal devices. The model may propose anything —
 before anything executes, every call crosses a rule-driven gate that verdicts
-in **milliseconds**, fully offline, with an auditable hash chain. Think
-[SQLite] for agent policy: an embeddable decision kernel with open specs.
+in **milliseconds**, fully offline, with an auditable hash chain. Think **SQLite** for agent policy: an embeddable decision kernel with open specs.
 
 ```text
 local LLM proposes tool call → CallWarden gate → ALLOW / DENY / NEED_CONFIRM
@@ -87,7 +86,7 @@ verdict stricter, never looser: strict JSON parse → normalization → registry
 Requires Rust 1.101+ (`rustup` one-liner). No network needed after checkout.
 
 ```console
-$ cargo test --workspace          # 61 tests incl. the 55-vector conformance exam
+$ cargo test --workspace          # 63 tests incl. the 55-vector conformance exam
 ...
 conformance exam: 55/55 green across 6 suite files
 
@@ -176,4 +175,3 @@ this repository — clone locally for offline reading.
 
 Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-[SQLite]: https://sqlite.org

@@ -17,31 +17,6 @@ allow = [
     "CC0-1.0",
 ]
 
-[[licenses.clarify]]
-name = "criterion-plot"
-expression = "MIT OR Apache-2.0"
-license-files = []
-
-[[licenses.clarify]]
-name = "itertools"
-expression = "MIT OR Apache-2.0"
-license-files = []
-
-[[licenses.clarify]]
-name = "version_check"
-expression = "MIT OR Apache-2.0"
-license-files = []
-
-[[licenses.clarify]]
-name = "same-file"
-expression = "Unlicense OR MIT"
-license-files = []
-
-[[licenses.clarify]]
-name = "walkdir"
-expression = "Unlicense OR MIT"
-license-files = []
-
 [bans]
 multiple-versions = "warn"
 deny = []

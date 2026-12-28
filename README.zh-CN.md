@@ -80,7 +80,7 @@ flowchart LR
 需要 Rust 1.101+（`rustup` 一行命令）。检出后全程离线。
 
 ```console
-$ cargo test --workspace          # 61 项测试，含 55 条符合性考卷
+$ cargo test --workspace          # 63 项测试，含 55 条符合性考卷
 ...
 conformance exam: 55/55 green across 6 suite files
 
