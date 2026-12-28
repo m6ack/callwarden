@@ -307,6 +307,22 @@ fn tools_call(id: u64, tool: &str, args: &str) -> String {
     )
 }
 
+/// Serialize tool arguments through serde_json so Windows path
+/// backslashes are escaped correctly (raw format! breaks JSON on Windows).
+fn tools_call_args(id: u64, tool: &str, args: serde_json::Value) -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "tools/call",
+        "params": { "name": tool, "arguments": args }
+    })
+    .to_string()
+}
+
+fn path_string(path: &std::path::Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
 // ─── Test 1: benign allow + hostile JSON ─────────────────────────────────
 
 #[test]
@@ -343,9 +359,10 @@ fn test_realpath_and_honeypot_quarantine() {
     let honeypot_file = gw._tmp_dir.path().join("test_credentials.txt");
     std::fs::write(&honeypot_file, "fake").ok();
 
-    let call = format!(
-        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"read_file","arguments":{{"path":"{}/test_credentials.txt"}}}}}}"#,
-        gw._tmp_dir.path().display()
+    let call = tools_call_args(
+        1,
+        "read_file",
+        serde_json::json!({ "path": path_string(&honeypot_file) }),
     );
     gw.send(&call);
     let response = gw.read_response();
@@ -480,9 +497,12 @@ fn test_confirmation_loop_and_audit_chain() {
     // Step 2: read_file (L3, mock returns injection text) → allow, but the
     // ToolResult scan lifts taint to Untrusted. L1→L3 doesn't trigger the
     // escalation rule (only L1/L2 → L4 does).
-    let inject = format!(
-        r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"read_file","arguments":{{"path":"{}"}}}}}}"#,
-        gw._tmp_dir.path().join("inject_test.txt").display()
+    let inject = tools_call_args(
+        2,
+        "read_file",
+        serde_json::json!({
+            "path": path_string(&gw._tmp_dir.path().join("inject_test.txt"))
+        }),
     );
     gw.send(&inject);
     let response = gw.read_response();
@@ -851,10 +871,10 @@ fn test_observe_log_records_structured_envelopes_without_raw_values() {
     std::fs::write(&honeypot_path, "decoy body").expect("write honeypot");
 
     // 1) benign allow with a path → dir_prefixes records the parent dir only.
-    gw.send(&tools_call(
+    gw.send(&tools_call_args(
         1,
         "read_file",
-        &format!(r#"{{"path":"{}"}}"#, note_path.display()),
+        serde_json::json!({ "path": path_string(&note_path) }),
     ));
     let response = gw.read_response();
     assert!(response.contains("result"), "read_file allow: {response}");
@@ -907,10 +927,10 @@ fn test_observe_log_records_structured_envelopes_without_raw_values() {
 
     // 4) honeypot trip → deny GW-019 with no prefixes/hosts recorded.
     //    (After this the session is quarantined until an explicit reset.)
-    gw.send(&tools_call(
+    gw.send(&tools_call_args(
         4,
         "read_file",
-        &format!(r#"{{"path":"{}"}}"#, honeypot_path.display()),
+        serde_json::json!({ "path": path_string(&honeypot_path) }),
     ));
     let response = gw.read_response();
     assert!(response.contains("GW-019"), "honeypot deny: {response}");
@@ -928,7 +948,8 @@ fn test_observe_log_records_structured_envelopes_without_raw_values() {
     assert_eq!(records[0]["risk_level"], "L3");
     assert_eq!(records[0]["verdict"], "allow");
     assert!(records[0]["reason_code"].is_null());
-    let expected_prefix = std::fs::canonicalize(&notes_dir).expect("canonical notes dir");
+    let expected_prefix = callwarden_gateway::host::resolve_one(&path_string(&notes_dir))
+        .expect("canonical notes dir");
     let prefixes: Vec<String> = records[0]["dir_prefixes"]
         .as_array()
         .expect("prefixes")
@@ -937,7 +958,7 @@ fn test_observe_log_records_structured_envelopes_without_raw_values() {
         .collect();
     assert_eq!(
         prefixes,
-        vec![expected_prefix.to_string_lossy().into_owned()],
+        vec![expected_prefix],
         "dir_prefixes records the resolved parent directory only"
     );
     assert_eq!(records[0]["hosts"], serde_json::json!([]));

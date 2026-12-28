@@ -1021,6 +1021,22 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
     let observe = tmp.path().join("observe.jsonl");
     let draft = tmp.path().join("draft-policy.json");
     let registry = registry_fixture();
+    let scope_dir = tmp.path().join("workspace");
+    let notes_dir = scope_dir.join("notes");
+    std::fs::create_dir_all(&notes_dir).expect("create notes dir");
+    let notes_prefix = callwarden_gateway::host::resolve_one(&notes_dir.to_string_lossy())
+        .expect("resolve notes prefix");
+    let scope_prefix = callwarden_gateway::host::resolve_one(&scope_dir.to_string_lossy())
+        .expect("resolve scope prefix");
+    let path_sep = if notes_prefix.contains('\\') && !notes_prefix.contains('/') {
+        '\\'
+    } else {
+        '/'
+    };
+    let notes_glob = format!("{notes_prefix}{path_sep}**");
+    let scope_glob = format!("{scope_prefix}{path_sep}**");
+    let allowed_path = format!("{notes_prefix}{path_sep}today.md");
+    let delete_path = format!("{notes_prefix}{path_sep}old.txt");
 
     let lines = vec![
         // Normal allowed session 1 (4 tool calls).
@@ -1030,7 +1046,7 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
             "L3",
             "allow",
             None,
-            &["/workspace/notes"],
+            &[notes_prefix.as_str()],
             &[],
             1,
             1000,
@@ -1041,7 +1057,7 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
             "L1",
             "allow",
             None,
-            &["/workspace"],
+            &[scope_prefix.as_str()],
             &[],
             2,
             2000,
@@ -1063,7 +1079,7 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
             "L4",
             "allow",
             None,
-            &["/workspace/notes"],
+            &[notes_prefix.as_str()],
             &[],
             4,
             4000,
@@ -1098,7 +1114,7 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
             "L3",
             "allow",
             None,
-            &["/workspace/notes"],
+            &[notes_prefix.as_str()],
             &[],
             1,
             70000,
@@ -1231,11 +1247,11 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
         "one precise allow rule: {read_rules:?}"
     );
     assert_eq!(read_rules[0]["decision"], "allow");
-    assert_eq!(read_rules[0]["match"]["resource"], "/workspace/notes/**");
+    assert_eq!(read_rules[0]["match"]["resource"], notes_glob);
 
     let list_rules = find_rules("list_files");
     assert_eq!(list_rules.len(), 1);
-    assert_eq!(list_rules[0]["match"]["resource"], "/workspace/**");
+    assert_eq!(list_rules[0]["match"]["resource"], scope_glob);
 
     let weather_rules = find_rules("get_weather");
     assert_eq!(weather_rules.len(), 1);
@@ -1252,8 +1268,8 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
         .iter()
         .find(|rule| rule["decision"] == "confirm")
         .expect("delete confirm");
-    assert_eq!(delete_allow["match"]["resource"], "/workspace/notes/**");
-    assert_eq!(delete_confirm["match"]["resource"], "/workspace/notes/**");
+    assert_eq!(delete_allow["match"]["resource"], notes_glob);
+    assert_eq!(delete_confirm["match"]["resource"], notes_glob);
     assert_eq!(delete_confirm["confirm"]["timeout_s"], 60);
 
     // Behavioral checks against the learned draft.
@@ -1281,7 +1297,10 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
         serde_json::from_str(&policy_test(tool, args)).expect("policy test JSON")
     };
 
-    let allow = verdict_of("read_file", r#"{"path":"/workspace/notes/today.md"}"#);
+    let allow = verdict_of(
+        "read_file",
+        &serde_json::json!({ "path": allowed_path }).to_string(),
+    );
     assert_eq!(allow["verdict"], "allow", "{allow}");
     let out_of_scope = verdict_of("read_file", r#"{"path":"/etc/passwd"}"#);
     assert_eq!(out_of_scope["verdict"], "deny", "{out_of_scope}");
@@ -1289,14 +1308,20 @@ fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
     let other_dir = verdict_of("read_file", r#"{"path":"/tmp/other_dir/x.txt"}"#);
     assert_eq!(other_dir["verdict"], "deny", "{other_dir}");
     assert_eq!(other_dir["reason_code"], "GW-021", "{other_dir}");
-    let list_scope = verdict_of("list_files", r#"{"path":"/workspace/notes"}"#);
+    let list_scope = verdict_of(
+        "list_files",
+        &serde_json::json!({ "path": notes_prefix }).to_string(),
+    );
     assert_eq!(list_scope["verdict"], "allow", "{list_scope}");
     let list_out = verdict_of("list_files", r#"{"path":"/etc"}"#);
     assert_eq!(list_out["verdict"], "deny", "{list_out}");
     let unused = verdict_of("send_message", r#"{"recipient":"a","body":"b"}"#);
     assert_eq!(unused["verdict"], "deny", "{unused}");
     assert_eq!(unused["reason_code"], "GW-021", "{unused}");
-    let delete_confirm_out = verdict_of("file_delete", r#"{"path":"/workspace/notes/old.txt"}"#);
+    let delete_confirm_out = verdict_of(
+        "file_delete",
+        &serde_json::json!({ "path": delete_path }).to_string(),
+    );
     assert_eq!(
         delete_confirm_out["verdict"], "need_confirm",
         "{delete_confirm_out}"

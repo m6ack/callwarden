@@ -81,19 +81,32 @@ pub fn resolve_one(raw: &str) -> Option<String> {
     }
 
     let real = std::fs::canonicalize(&ancestor).ok()?;
-    let mut resolved = real.as_os_str().to_os_string();
+    let mut resolved = normalize_canonical_display(&real.to_string_lossy());
     // A filesystem root already ends with a separator: don't double it.
-    let mut needs_separator = !resolved
-        .to_string_lossy()
-        .ends_with(std::path::MAIN_SEPARATOR);
+    let mut needs_separator = !resolved.ends_with(std::path::MAIN_SEPARATOR);
     for part in suffix.iter().rev() {
         if needs_separator {
-            resolved.push(std::path::MAIN_SEPARATOR_STR);
+            resolved.push(std::path::MAIN_SEPARATOR);
         }
         needs_separator = true;
-        resolved.push(part);
+        resolved.push_str(part);
     }
-    Some(resolved.to_string_lossy().into_owned())
+    Some(resolved)
+}
+
+/// Normalize the display form of a canonicalized path. On Windows
+/// `std::fs::canonicalize` returns an extended-length `\\?\` verbatim
+/// path; exposing those to policy globs makes ordinary `C:\...` calls
+/// miss learned `match.resource` rules, so strip the marker here (the
+/// `UNC` form maps back to `\\server\share`).
+fn normalize_canonical_display(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return rest.to_string();
+    }
+    raw.to_string()
 }
 
 /// Expand a leading `~` (alone or followed by `/`) via $HOME / $USERPROFILE.
@@ -196,6 +209,22 @@ mod tests {
         assert!(resolved.starts_with('/'));
         assert!(!resolved.contains("//"), "double slash in {resolved}");
         assert!(resolved.ends_with("/callwarden-nonexistent-9f3a/notes/today.md"));
+    }
+
+    #[test]
+    fn verbatim_windows_prefix_is_stripped_for_policy_globs() {
+        assert_eq!(
+            normalize_canonical_display(r"\\?\C:\Users\alice\notes"),
+            r"C:\Users\alice\notes"
+        );
+        assert_eq!(
+            normalize_canonical_display(r"\\?\UNC\server\share\x"),
+            r"\\server\share\x"
+        );
+        assert_eq!(
+            normalize_canonical_display("/Users/alice/notes"),
+            "/Users/alice/notes"
+        );
     }
 
     #[test]
