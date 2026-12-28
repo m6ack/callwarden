@@ -1,6 +1,6 @@
 # Design: Confirmation Loop (kernel two-phase + MCP gateway sync-hold)
 
-> **Status:** Freeze candidate (design phase, pre-M1). Normative base: FR-CONF-01～11, FR-GATE-13, bottom lines 2/5, FR-PROBE-06/11; REQUIREMENTS **v1.2.3**. This document locks the M1 kernel contract that M2's gateway and confirmer consume, and specifies the gateway-side flow at the level needed to validate that contract (per the two-layer design rule: gateway internals stay deferable).
+> **Status:** Frozen (v1.0 M1 baseline). Normative base: FR-CONF-01～11, FR-GATE-13, bottom lines 2/5, FR-PROBE-06/11; REQUIREMENTS **v1.2.3**. This document locks the M1 kernel contract that M2's gateway and confirmer consume, and specifies the gateway-side flow at the level needed to validate that contract (per the two-layer design rule: gateway internals stay deferable).
 
 ## 1. Kernel protocol: stateless two-phase (all embedders)
 

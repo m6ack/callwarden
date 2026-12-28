@@ -1,6 +1,6 @@
 # CallWarden Architecture (v1.0 skeleton)
 
-> **Status:** Freeze candidate (design phase, pre-M1). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.3**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
+> **Status:** Frozen (v1.0 M1 baseline). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.3**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
 >
 > **Scope rule (two-layer design):** this document freezes only the global skeleton and cross-milestone contracts (crate graph, kernel state model, error/reason contract, FFI boundary, schema family, confirmation loop interface). Detailed design for M2 deliverables (gateway internals, confirmer UI, bindings, OpenClaw probe) is deliberately deferred and must only consume the contracts frozen here.
 

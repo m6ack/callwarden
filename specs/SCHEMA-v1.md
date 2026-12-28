@@ -1,6 +1,6 @@
-# CallWarden Schemas v1 (draft)
+# CallWarden Schemas v1
 
-> **Status:** Freeze candidate (design phase, pre-M1). Normative base: `REQUIREMENTS-zh.md` **v1.2.3**. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` before M1 coding begins. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
+> **Status:** Frozen (v1.0 M1 baseline). Normative base: `REQUIREMENTS-zh.md` **v1.2.3**. This document defines the data contracts named in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3–§6 and will be materialized as `specs/policy-v1.schema.json`, `specs/decision-v1.schema.json`, `specs/audit-v1.schema.json`, `specs/reason-codes-v1.json`, `specs/conformance/*.json` before M1 coding begins. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per NR-COMP-01/02: additive fields = minor; breaking = major with one deprecation cycle.
 
 ## 1. Policy document (`policy-v1`)
 
