@@ -79,12 +79,16 @@ jobs:
         run: python -m unittest discover -s bindings/python/tests -v
       - name: Python binding quickstart example
         run: python bindings/python/examples/quickstart_15loc.py
+      - name: Open WebUI probe tests (unittest)
+        run: python -m unittest discover -s probes/openwebui/tests -v
       - name: Node binding tests (node:test over warden eval-pipe)
         run: node --test bindings/node/test/callwarden.test.mjs
       - name: Node binding quickstart example
         run: node bindings/node/examples/quickstart_15loc.mjs
       - name: OpenClaw probe tests (node:test)
         run: node --test probes/openclaw/test/openclaw_probe.test.mjs
+      - name: 60-second security check (offline redteam gate)
+        run: cargo run -q --bin warden -- redteam
 
   supply-chain:
     runs-on: ubuntu-latest

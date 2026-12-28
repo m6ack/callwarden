@@ -4,6 +4,50 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [0.3.0-m3] - 2026-12-28
+
+Third milestone: observation-driven least privilege, a 256-byte streaming
+model-endpoint proxy, the 60-second `warden redteam` security check with
+public attack/benign corpora, a second native agent probe (Open WebUI), and
+the public M3 benchmark report.
+
+### Added
+
+- Model-endpoint proxy (`callwarden-gateway proxy`): pure-`std` HTTP/1.1
+  loopback proxy for OpenAI-compatible (`/v1/chat/completions`) and Ollama
+  (`/api/chat`) endpoints, with inbound prompt-injection flagging
+  (`X-CallWarden-Flags: GW-017`), 256-byte streaming `OutputScanner` leak
+  guard (`GW-018`, canary + system-prompt n-gram + secret shapes across
+  chunk boundaries), safe-prefix redaction, OpenAI SSE and Ollama NDJSON
+  synthetic content-filter endings, JSONL audit chain, and loopback-only
+  binding by default. Guide: `docs/guides/model-proxy.md` (EN / ZH).
+- Observation-driven least privilege: gateway `--observe-log` writes
+  privacy-minimized JSONL observations (tool, verdict, reason code, risk
+  level, directory prefixes, hostnames); `warden learn` synthesizes a
+  minimal allow policy (never learns attacks or honeypots, tightens-only
+  budgets, L4 confirmation floor); `warden lock` validates, backs up and
+  atomically applies the drafted policy with an interactive diff and
+  rollback hint.
+- `warden redteam`: 100% dry-run 60-second local security check replaying
+  the bundled 49-case attack corpus (9 categories) and 505-case bilingual
+  benign corpus (300 tool cases) with P50/P99 latency, false-block and
+  false-flag gates, bilingual + JSON reports, and an optional live small
+  model check against an Ollama endpoint (`CALLWARDEN_OLLAMA_URL`).
+- Public benchmark corpora (`benchmarks/`): strict-JSON attack corpus v1,
+  benign corpus v1 (including 30 near-miss cases), 14-tool benchmark
+  registry and reproduction guide.
+- Open WebUI probe (`probes/openwebui/`): zero-dependency Python 3.9+
+  Filter plugin (`callwarden_filter.py`) with `Valves`, `inlet` prompt
+  injection flagging + taint, `outlet` secret/canary redaction (`GW-018`),
+  `guard_tool_call` over the Python `ctypes` binding, prompt/plugin
+  integrity baselines, fail-closed `GW-016` when the engine is unavailable,
+  bilingual coverage matrix and stdlib `unittest` suite.
+- Public M3 benchmark report: `docs/BENCHMARK-M3.md` and
+  `docs/BENCHMARK-M3.zh-CN.md` (offline full run, live `qwen2.5:7b` check,
+  proxy latency delta, and honest limitations).
+- CI now also runs the Open WebUI probe tests and
+  `cargo run -q --bin warden -- redteam` on all three platforms.
+
 ## [0.2.0-m2] - 2026-12-28
 
 First personal-agent milestone: MCP gateway with anti-phishing loopback
