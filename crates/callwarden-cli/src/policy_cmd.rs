@@ -376,9 +376,25 @@ fn backup(args: &[String], lang: Lang) -> CliResult {
         i += 1;
     }
     let policy_path = policy.ok_or_else(|| CliError::arg("--policy <path> is required"))?;
+    let (dest, sha) = create_backup(&policy_path, backup_dir)?;
+    match lang {
+        Lang::En => println!("Backup created: {}", dest.display()),
+        Lang::Zh => println!("备份已创建：{}", dest.display()),
+    }
+    println!("sha256: {sha}");
+    Ok(0)
+}
+
+/// Validate the policy and create an immutable timestamped backup
+/// (`<stem>.<epoch-ms>.<sha256-prefix>.json`). Shared by `policy backup`
+/// and `warden lock` so a lock always leaves a rollback point.
+pub(crate) fn create_backup(
+    policy_path: &Path,
+    backup_dir: Option<PathBuf>,
+) -> Result<(PathBuf, String), CliError> {
     // Validate before backing up: never snapshot an invalid policy.
-    load_policy(&policy_path).map_err(CliError::fail)?;
-    let bytes = std::fs::read(&policy_path)
+    load_policy(policy_path).map_err(CliError::fail)?;
+    let bytes = std::fs::read(policy_path)
         .map_err(|e| CliError::fail(format!("read {}: {e}", policy_path.display())))?;
     let sha = sha256_hex(&bytes);
     let backup_dir = backup_dir.unwrap_or_else(|| {
@@ -410,12 +426,7 @@ fn backup(args: &[String], lang: Lang) -> CliResult {
     file.write_all(&bytes)
         .map_err(|e| CliError::fail(format!("write backup {}: {e}", dest.display())))?;
     let _ = file.sync_all();
-    match lang {
-        Lang::En => println!("Backup created: {}", dest.display()),
-        Lang::Zh => println!("备份已创建：{}", dest.display()),
-    }
-    println!("sha256: {sha}");
-    Ok(0)
+    Ok((dest, sha))
 }
 
 fn rollback(args: &[String], lang: Lang) -> CliResult {

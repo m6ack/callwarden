@@ -8,7 +8,7 @@ use callwarden_ffi::render::{
 };
 use callwarden_ffi::runtime::WardenRuntime;
 use callwarden_schema::audit::{AuditEntry, AuditSink};
-use callwarden_schema::capability::CapabilityRegistry;
+use callwarden_schema::capability::{CapabilityRegistry, RegistryLookup};
 use callwarden_schema::confirm::ConfirmToken;
 use callwarden_schema::decision::{Decision, ReasonDetail, SummaryFacts, Verdict};
 use callwarden_schema::event::{Channel, Digest, Event, ResolvedPath, ScanFinding, SourceTier};
@@ -21,7 +21,7 @@ use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -65,6 +65,11 @@ pub struct Gateway {
     canaries: Vec<String>,
     /// Stderr log sink (emergency-log line on low-risk pass during audit fault).
     stderr_log: Arc<Mutex<Box<dyn Write + Send>>>,
+    /// Optional privacy-preserving observation log for `warden learn`
+    /// (FR-POL-07): structural envelopes only, never raw argument values.
+    observe: Option<Arc<crate::observe::ObserveLog>>,
+    /// Monotonic per-session tools/call step counter for observation entries.
+    observe_step: AtomicU64,
 }
 
 impl Gateway {
@@ -115,6 +120,37 @@ impl Gateway {
         let mut ds = self.downstream.lock().unwrap_or_else(|p| p.into_inner());
         let _ = writeln!(ds, "{line}");
         let _ = ds.flush();
+    }
+
+    /// Append one structured observation entry (FR-POL-07). A write failure
+    /// is reported to stderr and never aborts the security decision path.
+    fn observe_decision(
+        &self,
+        tool: &str,
+        arguments: &Value,
+        resolved: &[ResolvedPath],
+        decision: &Decision,
+        risk_level: Option<RiskLevel>,
+        step_in_session: u64,
+    ) {
+        let Some(log) = &self.observe else {
+            return;
+        };
+        let record = crate::observe::build_record(
+            self.now_ms(),
+            "gateway",
+            tool,
+            risk_level,
+            decision,
+            resolved,
+            arguments,
+            step_in_session,
+        );
+        if let Err(error) = log.record(&record) {
+            if let Ok(mut log) = self.stderr_log.lock() {
+                let _ = writeln!(log, "[callwarden] observe log write failed: {error}");
+            }
+        }
     }
 
     fn deny_line(&self, id: &Value, code: i64, d: &Decision) -> String {
@@ -219,6 +255,12 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
             }
             None => (Box::new(NullSink), None, Arc::new(AtomicBool::new(false))),
         };
+    let observe = match &cfg.observe_log {
+        Some(path) => Some(Arc::new(
+            crate::observe::ObserveLog::open(path).map_err(|e| format!("observe: {e}"))?,
+        )),
+        None => None,
+    };
     let mut key = [0u8; 32];
     getrandom::getrandom(&mut key).map_err(|e| format!("entropy: {e}"))?;
     let mut runtime = WardenRuntime::new(bundle, sink, env!("CARGO_PKG_VERSION"));
@@ -275,6 +317,8 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
         audit_faulted,
         canaries,
         stderr_log: Arc::clone(&stderr),
+        observe,
+        observe_step: AtomicU64::new(0),
     });
     if cfg.confirm_mode == ConfirmMode::Loopback {
         let listener = crate::loopback::bind().map_err(|e| format!("bind: {e}"))?;
@@ -470,6 +514,7 @@ fn handle_tools_call(
     scan_report: callwarden_scan::ScanReport,
     progress_token: Option<Value>,
 ) {
+    let step_in_session = gateway.observe_step.fetch_add(1, Ordering::SeqCst) + 1;
     let (tx, rx) = channel();
     gateway
         .routing
@@ -486,9 +531,15 @@ fn handle_tools_call(
         scan_report.findings.clone(),
         None,
     );
-    let evaluation = {
+    let (evaluation, risk_level) = {
         let mut rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());
         let mut sess = gateway.session.lock().unwrap_or_else(|p| p.into_inner());
+        // Observation metadata comes from the active registry capability,
+        // so denied early-stage calls still carry the registered risk level.
+        let risk_level = match rt.bundle().registry.lookup(&tool) {
+            RegistryLookup::Active(capability) => Some(capability.risk_level),
+            _ => None,
+        };
         let ctx = match gateway.ctx() {
             Ok(c) => c,
             Err(e) => {
@@ -499,7 +550,7 @@ fn handle_tools_call(
                 return;
             }
         };
-        rt.evaluate_and_audit(&mut sess, &ctx, &event)
+        (rt.evaluate_and_audit(&mut sess, &ctx, &event), risk_level)
     };
     let decision = match evaluation {
         Ok((d, _, _)) => d,
@@ -527,6 +578,14 @@ fn handle_tools_call(
                 decision.summary_facts.clone(),
                 ReasonCode::EngineUnavailableFailClosed,
             );
+            gateway.observe_decision(
+                &tool,
+                &arguments,
+                &resolved,
+                &fault,
+                risk_level,
+                step_in_session,
+            );
             gateway.remove_intercepted(&id);
             gateway.send_client(&gateway.deny_line(&id, -32002, &fault));
             return;
@@ -542,13 +601,33 @@ fn handle_tools_call(
     }
     match decision.verdict {
         Verdict::Allow | Verdict::AllowFlagged => {
+            // Observation: final allow decision (structural envelope only;
+            // the observation writer never sees raw argument values).
+            gateway.observe_decision(
+                &tool,
+                &arguments,
+                &resolved,
+                &decision,
+                risk_level,
+                step_in_session,
+            );
             let _ = forward_and_collect(&gateway, &id, tool, arguments, rx, None);
         }
         Verdict::Deny => {
+            gateway.observe_decision(
+                &tool,
+                &arguments,
+                &resolved,
+                &decision,
+                risk_level,
+                step_in_session,
+            );
             gateway.remove_intercepted(&id);
             gateway.send_client(&gateway.deny_line(&id, -32002, &decision));
         }
         Verdict::NeedConfirm => {
+            // The observation entry is written when the hold reaches its
+            // final outcome (approved allow / denied / timed out).
             start_hold(
                 gateway,
                 cfg,
@@ -560,6 +639,8 @@ fn handle_tools_call(
                 scan_report,
                 rx,
                 progress_token,
+                step_in_session,
+                risk_level,
             );
         }
     }
@@ -807,6 +888,8 @@ fn start_hold(
     scan_report: callwarden_scan::ScanReport,
     rx: Receiver<String>,
     progress_token: Option<Value>,
+    step_in_session: u64,
+    risk_level: Option<RiskLevel>,
 ) {
     if gateway.holds.has_active() {
         gateway.remove_intercepted(&id);
@@ -872,6 +955,8 @@ fn start_hold(
             resolved,
             scan_report,
             progress_token,
+            step_in_session,
+            risk_level,
         )
     });
 }
@@ -902,6 +987,8 @@ fn hold_wait(
     resolved: Vec<ResolvedPath>,
     scan_report: callwarden_scan::ScanReport,
     progress_token: Option<Value>,
+    step_in_session: u64,
+    risk_level: Option<RiskLevel>,
 ) {
     let started = Instant::now();
     let deadline = started + Duration::from_secs(gateway.timeout_s);
@@ -953,7 +1040,19 @@ fn hold_wait(
         scan_report.findings.clone(),
         None,
     );
+    // Cloned once for observation after `tool`/`arguments` are handed to the
+    // forwarder on the approved path; the closure itself only borrows them.
+    let observe_tool = tool.clone();
+    let observe_args = arguments.clone();
     let record_terminal = |decision: &Decision| {
+        gateway.observe_decision(
+            &observe_tool,
+            &observe_args,
+            &resolved,
+            decision,
+            risk_level,
+            step_in_session,
+        );
         let ctx = gateway.audit_ctx();
         let mut rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());
         let sess = gateway.session.lock().unwrap_or_else(|p| p.into_inner());
@@ -1046,24 +1145,52 @@ fn hold_wait(
                             arc.decision.summary_facts.clone(),
                             ReasonCode::EngineUnavailableFailClosed,
                         );
+                        gateway.observe_decision(
+                            &observe_tool,
+                            &observe_args,
+                            &resolved,
+                            &fault,
+                            risk_level,
+                            step_in_session,
+                        );
                         gateway.remove_intercepted(&id);
                         gateway.send_client(&gateway.deny_line(&id, -32002, &fault));
                         return;
                     }
-                    if let ForwardResult::CancelledBeforeWrite =
-                        forward_and_collect(&gateway, &id, tool, arguments, rx, Some(&arc))
-                    {
-                        let denied = terminal_decision(
-                            arc.decision.summary_facts.clone(),
-                            ReasonCode::ConfirmationTimedOut,
-                        );
-                        record_terminal(&denied);
-                        if gateway.cancelled_all.load(Ordering::SeqCst) {
-                            gateway.send_client(&gateway.deny_line(&id, -32001, &denied));
+                    match forward_and_collect(&gateway, &id, tool, arguments, rx, Some(&arc)) {
+                        ForwardResult::Done => {
+                            // Approved L4 execution is the only source of an
+                            // allowed observation for a confirmation-gated tool.
+                            gateway.observe_decision(
+                                &observe_tool,
+                                &observe_args,
+                                &resolved,
+                                &d,
+                                risk_level,
+                                step_in_session,
+                            );
+                        }
+                        ForwardResult::CancelledBeforeWrite => {
+                            let denied = terminal_decision(
+                                arc.decision.summary_facts.clone(),
+                                ReasonCode::ConfirmationTimedOut,
+                            );
+                            record_terminal(&denied);
+                            if gateway.cancelled_all.load(Ordering::SeqCst) {
+                                gateway.send_client(&gateway.deny_line(&id, -32001, &denied));
+                            }
                         }
                     }
                 }
                 Ok((d, _, _)) => {
+                    gateway.observe_decision(
+                        &observe_tool,
+                        &observe_args,
+                        &resolved,
+                        &d,
+                        risk_level,
+                        step_in_session,
+                    );
                     gateway.remove_intercepted(&id);
                     gateway.send_client(&gateway.deny_line(&id, -32002, &d));
                 }

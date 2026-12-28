@@ -160,3 +160,76 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 
 审计衔接：每条审计记录都带 `policy_hash`；`warden replay --audit-log ... --policy ...`
 会报告与当前策略哈希不一致的条目数量及精确的策略变更边界。
+
+## 4. 观察自动学习最小权限防盗门：`warden learn` & `warden lock`
+
+手写一份严谨的策略门槛最高。现在可以让网关记录一份**无敏观察日志**，
+再由 `warden learn` 自动合成最小权限的 `policy-v1` 草案。
+
+1. **记录观察** —— 给网关加上 `--observe-log <路径>`。每条工具调用写一行
+   JSONL，只记录结构包络：工具名、清单风险等级、裁决、原因码、宿主解析后的
+   **父目录前缀**、小写化的 URL **host**（不含用户信息/路径/查询串）以及会话
+   步数；**绝不写入原始参数值、文件内容或密钥**。
+
+   ```console
+   $ callwarden-gateway --policy .callwarden/policy.json \
+       --registry .callwarden/registry.json \
+       --audit-log .callwarden/audit.jsonl \
+       --observe-log .callwarden/observe.jsonl \
+       --confirm-mode loopback -- <你的 MCP Server 命令>
+   ```
+
+2. **合成最小权限草案** —— `warden learn` 只采纳未命中蜜罐（`GW-019`）的
+   `allow` / `allow_flagged` 观察记录；被拒、需确认、蜜罐记录只会出现在摘要的
+   「剔除异常样本」计数中，**绝不会被学成权限**：
+
+   ```console
+   $ warden learn --observe-log .callwarden/observe.jsonl \
+       --registry .callwarden/registry.json \
+       --out .callwarden/learned-policy.json
+   ```
+
+   草案包含：
+
+   - **仅为实际观察到的活跃工具生成精确规则**（默认策略里所有宽泛的风险等级
+     放行规则会被全部移除）；
+   - 带路径参数的工具自动写入 `match.resource` 目录前缀 glob（如
+     `/workspace/notes/**`）——访问观察目录之外的路径会被拒绝（`GW-021`）；
+   - 观察到的 **L4** 工具自动生成配对 `allow` + `confirm` 规则
+     （`confirm.timeout_s` 继承基座或 60 秒，且不低于 10 秒），绝不削弱 L4
+     人工确认底线；
+   - **预算自动收紧**：`max_steps_per_session` 取观察到的最大会话步数、
+     `per_tool_rate_per_min` 取最繁忙 60 秒窗口，均乘以 `--headroom`
+     （默认 `1.5`，向上取整）、不低于 `--min-steps`（默认 `10`），并与基座取
+     `min(基座, 学习值)` —— 只收紧、不放宽；
+   - 保留基座的 `defaults`（`unknown_param_fields: reject`、L4 底线）、
+     `honeypots`、`taint` 配置，以及仅限已观察工具的命令白名单条目；
+   - 落盘前必须通过 `parse_and_validate_policy` 校验，非法草案绝不写入。
+
+   可选参数：`--base-policy <路径>`（默认内置 `personal-assistant-v1`）、
+   `--policy-id <标识>`（默认 `<基座 id>-learned`）、`--headroom`、
+   `--min-steps`、`--json`。
+
+3. **人工复核并锁定生效** —— `warden lock` 展示精简差异、要求确认，并强制
+   先备份现网策略再原子切换：
+
+   ```console
+   $ warden lock --draft .callwarden/learned-policy.json \
+       --policy .callwarden/policy.json
+   # 展示 policy_id / 修订 / 规则 / 工具 / 预算变化，询问 [y/N]
+   # （输入 y 确认；脚本可用 --yes 跳过交互并展示 JSON）
+   # -> 先在 backups/ 生成带时间戳与 SHA-256 前缀的备份，
+   #    再原子替换现网策略并回读校验，最后打印一键回滚命令
+   ```
+
+   非法草案或拒绝确认都不会改动现网策略与备份目录。
+
+4. **随时回滚**：
+
+   ```console
+   $ warden policy rollback --policy .callwarden/policy.json \
+       --from .callwarden/backups/policy.<时间戳>.<sha256 前缀>.json
+   ```
+
+如果你已有手调基座策略（自定义蜜罐、预算或命令白名单），用
+`--base-policy` 传入即可：`learn` 会继承其防线，只做基于观察的收紧。

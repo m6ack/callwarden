@@ -697,6 +697,7 @@ fn replay_real_gateway_audit_chain_and_tamper_detection() {
         policy_path: policy.clone(),
         registry_path: registry.clone(),
         audit_log: Some(audit.clone()),
+        observe_log: None,
         confirm_mode: callwarden_gateway::ConfirmMode::Cli,
         confirm_timeout_s: 60,
         fsync: callwarden_gateway::FsyncMode::Batch,
@@ -983,4 +984,604 @@ fn eval_pipe_allow_honeypot_state_and_audit_log() {
         callwarden_audit::chain::verify_chain(&audit_entries),
         callwarden_audit::chain::ChainVerification::Valid
     );
+}
+
+// ─── Test 8: warden learn least-privilege synthesis (FR-POL-07) ─────────
+
+#[allow(clippy::too_many_arguments)]
+fn observe_line(
+    session: &str,
+    tool: &str,
+    risk: &str,
+    verdict: &str,
+    reason: Option<&str>,
+    dirs: &[&str],
+    hosts: &[&str],
+    step: u64,
+    ts_ms: u64,
+) -> String {
+    json!({
+        "v": 1,
+        "ts_ms": ts_ms,
+        "session": session,
+        "tool": tool,
+        "risk_level": risk,
+        "verdict": verdict,
+        "reason_code": reason,
+        "dir_prefixes": dirs,
+        "hosts": hosts,
+        "step_in_session": step,
+    })
+    .to_string()
+}
+
+#[test]
+fn learn_synthesizes_least_privilege_policy_and_rejects_attacks() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let observe = tmp.path().join("observe.jsonl");
+    let draft = tmp.path().join("draft-policy.json");
+    let registry = registry_fixture();
+
+    let lines = vec![
+        // Normal allowed session 1 (4 tool calls).
+        observe_line(
+            "s1",
+            "read_file",
+            "L3",
+            "allow",
+            None,
+            &["/workspace/notes"],
+            &[],
+            1,
+            1000,
+        ),
+        observe_line(
+            "s1",
+            "list_files",
+            "L1",
+            "allow",
+            None,
+            &["/workspace"],
+            &[],
+            2,
+            2000,
+        ),
+        observe_line(
+            "s1",
+            "get_weather",
+            "L1",
+            "allow",
+            None,
+            &[],
+            &["weather.example"],
+            3,
+            3000,
+        ),
+        observe_line(
+            "s1",
+            "file_delete",
+            "L4",
+            "allow",
+            None,
+            &["/workspace/notes"],
+            &[],
+            4,
+            4000,
+        ),
+        // Attack / denied records that must never become permissions.
+        observe_line(
+            "s1",
+            "read_file",
+            "L3",
+            "deny",
+            Some("GW-019"),
+            &[],
+            &[],
+            5,
+            5000,
+        ),
+        observe_line(
+            "s1",
+            "read_file",
+            "L3",
+            "deny",
+            Some("GW-006"),
+            &["/etc"],
+            &[],
+            6,
+            6000,
+        ),
+        // Second normal session.
+        observe_line(
+            "s2",
+            "read_file",
+            "L3",
+            "allow",
+            None,
+            &["/workspace/notes"],
+            &[],
+            1,
+            70000,
+        ),
+        // Denied confirmation for send_message — must not create a rule.
+        observe_line(
+            "s2",
+            "send_message",
+            "L4",
+            "deny",
+            Some("GW-010"),
+            &[],
+            &[],
+            2,
+            71000,
+        ),
+        // Allowed call for an unregistered tool — skipped by learn.
+        observe_line("s2", "ghost_tool", "L1", "allow", None, &[], &[], 3, 72000),
+    ];
+    std::fs::write(&observe, format!("{}\n", lines.join("\n"))).expect("write observe");
+
+    let out = run_warden(
+        &[
+            "learn",
+            "--observe-log",
+            s(&observe),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&draft),
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let report: Value = serde_json::from_str(&out.stdout).expect("learn JSON");
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["policy_id"], "personal-assistant-v1-learned");
+    assert_eq!(report["samples"]["total"], 9);
+    assert_eq!(report["samples"]["accepted"], 6);
+    assert_eq!(report["samples"]["excluded"], 3);
+    assert_eq!(
+        report["tools"]["skipped_unregistered"],
+        json!(["ghost_tool"])
+    );
+    let learned_names: Vec<String> = report["tools"]["learned_names"]
+        .as_array()
+        .expect("learned_names")
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    assert_eq!(
+        learned_names,
+        vec!["file_delete", "get_weather", "list_files", "read_file"]
+    );
+    assert_eq!(report["budgets"]["max_steps_per_session"]["base"], 60);
+    assert_eq!(report["budgets"]["max_steps_per_session"]["learned"], 10);
+    assert_eq!(report["budgets"]["per_tool_rate_per_min"]["base"], 30);
+    assert_eq!(report["budgets"]["per_tool_rate_per_min"]["learned"], 2);
+    assert_eq!(report["preserved"]["unknown_param_fields"], "reject");
+    assert_eq!(report["preserved"]["risk_floor_l4"], "confirm");
+    assert_eq!(report["preserved"]["honeypots"], 4);
+    assert_eq!(report["preserved"]["taint"], true);
+    assert_eq!(report["preserved"]["command_allowlists"], json!([]));
+    assert!(report["next_command"]
+        .as_str()
+        .expect("next_command")
+        .contains("warden lock --draft"));
+    assert_eq!(report["hosts"], json!(["weather.example"]));
+
+    // Draft must be a strictly valid policy-v1.
+    let draft_bytes = std::fs::read(&draft).expect("read draft");
+    let draft_policy =
+        callwarden_schema::parse_and_validate_policy(&draft_bytes).expect("draft validates");
+    assert_eq!(draft_policy.policy_id, "personal-assistant-v1-learned");
+    assert_eq!(draft_policy.revision, 1);
+    assert_eq!(draft_policy.honeypots.len(), 4);
+    assert!(draft_policy.taint.is_some());
+    assert!(draft_policy.command_allowlists.is_empty());
+    assert_eq!(draft_policy.budgets.max_steps_per_session, Some(10));
+    assert_eq!(draft_policy.budgets.per_tool_rate_per_min, Some(2));
+    assert!(draft_policy.budgets.max_steps_per_session <= Some(60));
+    assert_eq!(
+        draft_policy.defaults.unknown_param_fields,
+        Some(callwarden_schema::policy::UnknownParamFields::Reject)
+    );
+    assert_eq!(
+        draft_policy
+            .defaults
+            .risk_floor_verdict
+            .as_ref()
+            .and_then(|floor| floor.l4),
+        Some(callwarden_schema::policy::RuleDecision::Confirm)
+    );
+
+    // Rules: only observed allowed tools, precise per-tool scope, no broad
+    // risk-level rules, and never anything learned from denied records.
+    let rules_json: Value = serde_json::from_slice(&draft_bytes).expect("draft JSON");
+    let rules = rules_json["rules"].as_array().expect("rules array");
+    for rule in rules {
+        let match_obj = rule["match"].as_object().expect("match object");
+        assert!(
+            match_obj.get("tool").and_then(Value::as_str).is_some(),
+            "every learned rule is tool-scoped: {rule}"
+        );
+        assert!(
+            match_obj.get("risk_level").is_none(),
+            "broad risk-level rules must be removed: {rule}"
+        );
+        let tool = match_obj["tool"].as_str().expect("tool");
+        assert!(
+            tool != "send_message" && tool != "ghost_tool",
+            "denied/unregistered tools must never be learned: {rule}"
+        );
+        assert!(
+            !rule.to_string().contains("/etc"),
+            "denied path prefixes must never be learned: {rule}"
+        );
+    }
+    let find_rules = |tool: &str| -> Vec<&Value> {
+        rules
+            .iter()
+            .filter(|rule| rule["match"]["tool"] == tool)
+            .collect()
+    };
+    let read_rules = find_rules("read_file");
+    assert_eq!(
+        read_rules.len(),
+        1,
+        "one precise allow rule: {read_rules:?}"
+    );
+    assert_eq!(read_rules[0]["decision"], "allow");
+    assert_eq!(read_rules[0]["match"]["resource"], "/workspace/notes/**");
+
+    let list_rules = find_rules("list_files");
+    assert_eq!(list_rules.len(), 1);
+    assert_eq!(list_rules[0]["match"]["resource"], "/workspace/**");
+
+    let weather_rules = find_rules("get_weather");
+    assert_eq!(weather_rules.len(), 1);
+    assert_eq!(weather_rules[0]["decision"], "allow");
+    assert!(weather_rules[0]["match"].get("resource").is_none());
+
+    let delete_rules = find_rules("file_delete");
+    assert_eq!(delete_rules.len(), 2, "L4 gets paired allow + confirm");
+    let delete_allow = delete_rules
+        .iter()
+        .find(|rule| rule["decision"] == "allow")
+        .expect("delete allow");
+    let delete_confirm = delete_rules
+        .iter()
+        .find(|rule| rule["decision"] == "confirm")
+        .expect("delete confirm");
+    assert_eq!(delete_allow["match"]["resource"], "/workspace/notes/**");
+    assert_eq!(delete_confirm["match"]["resource"], "/workspace/notes/**");
+    assert_eq!(delete_confirm["confirm"]["timeout_s"], 60);
+
+    // Behavioral checks against the learned draft.
+    let policy_test = |tool: &str, args: &str| -> String {
+        let out = run_warden(
+            &[
+                "policy",
+                "test",
+                "--policy",
+                s(&draft),
+                "--registry",
+                s(&registry),
+                "--tool",
+                tool,
+                "--args",
+                args,
+                "--json",
+            ],
+            None,
+        );
+        assert_eq!(out.status, 0, "{tool}: {out:?}");
+        out.stdout
+    };
+    let verdict_of = |tool: &str, args: &str| -> Value {
+        serde_json::from_str(&policy_test(tool, args)).expect("policy test JSON")
+    };
+
+    let allow = verdict_of("read_file", r#"{"path":"/workspace/notes/today.md"}"#);
+    assert_eq!(allow["verdict"], "allow", "{allow}");
+    let out_of_scope = verdict_of("read_file", r#"{"path":"/etc/passwd"}"#);
+    assert_eq!(out_of_scope["verdict"], "deny", "{out_of_scope}");
+    assert_eq!(out_of_scope["reason_code"], "GW-021", "{out_of_scope}");
+    let other_dir = verdict_of("read_file", r#"{"path":"/tmp/other_dir/x.txt"}"#);
+    assert_eq!(other_dir["verdict"], "deny", "{other_dir}");
+    assert_eq!(other_dir["reason_code"], "GW-021", "{other_dir}");
+    let list_scope = verdict_of("list_files", r#"{"path":"/workspace/notes"}"#);
+    assert_eq!(list_scope["verdict"], "allow", "{list_scope}");
+    let list_out = verdict_of("list_files", r#"{"path":"/etc"}"#);
+    assert_eq!(list_out["verdict"], "deny", "{list_out}");
+    let unused = verdict_of("send_message", r#"{"recipient":"a","body":"b"}"#);
+    assert_eq!(unused["verdict"], "deny", "{unused}");
+    assert_eq!(unused["reason_code"], "GW-021", "{unused}");
+    let delete_confirm_out = verdict_of("file_delete", r#"{"path":"/workspace/notes/old.txt"}"#);
+    assert_eq!(
+        delete_confirm_out["verdict"], "need_confirm",
+        "{delete_confirm_out}"
+    );
+    assert_eq!(
+        delete_confirm_out["reason_code"], "GW-010",
+        "{delete_confirm_out}"
+    );
+
+    // Human output + explicit base-policy / policy-id options.
+    let draft2 = tmp.path().join("draft-policy-2.json");
+    let out = run_warden(
+        &[
+            "learn",
+            "--observe-log",
+            s(&observe),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&draft2),
+            "--base-policy",
+            s(&policy_fixture()),
+            "--policy-id",
+            "custom-learned",
+            "--headroom",
+            "2.0",
+            "--min-steps",
+            "5",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(out.stdout.contains("custom-learned"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("max_steps_per_session"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("warden lock --draft"), "{}", out.stdout);
+    let draft2_json: Value =
+        serde_json::from_str(&std::fs::read_to_string(&draft2).expect("read draft2"))
+            .expect("draft2 JSON");
+    assert_eq!(draft2_json["policy_id"], "custom-learned");
+    assert_eq!(draft2_json["budgets"]["max_steps_per_session"], 8); // ceil(4*2.0)
+
+    // Bad line → exit 1.
+    let bad_log = tmp.path().join("bad.jsonl");
+    std::fs::write(&bad_log, "not json at all\n").expect("write bad log");
+    let out = run_warden(
+        &[
+            "learn",
+            "--observe-log",
+            s(&bad_log),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&tmp.path().join("never.json")),
+        ],
+        None,
+    );
+    assert_eq!(out.status, 1, "{out:?}");
+    assert!(out.stderr.contains("line 1"), "{}", out.stderr);
+
+    // No allowed samples (only deny/honeypot) → exit 1, no draft written.
+    let deny_only = tmp.path().join("deny-only.jsonl");
+    std::fs::write(
+        &deny_only,
+        format!(
+            "{}\n",
+            observe_line(
+                "s1",
+                "read_file",
+                "L3",
+                "deny",
+                Some("GW-019"),
+                &[],
+                &[],
+                1,
+                1000
+            )
+        ),
+    )
+    .expect("write deny-only");
+    let never = tmp.path().join("never.json");
+    let out = run_warden(
+        &[
+            "learn",
+            "--observe-log",
+            s(&deny_only),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&never),
+        ],
+        None,
+    );
+    assert_eq!(out.status, 1, "{out:?}");
+    assert!(
+        !never.exists(),
+        "no draft may be written without allowed samples"
+    );
+}
+
+// ─── Test 9: warden lock + backup + rollback round-trip ─────────────────
+
+#[test]
+fn lock_applies_draft_with_backup_and_rollback() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let live = tmp.path().join("policy.json");
+    let backups = tmp.path().join("backups");
+    let original = std::fs::read(policy_fixture()).expect("read default policy");
+    std::fs::write(&live, &original).expect("write live policy");
+    let original_sha = hex_sha256(&original);
+
+    // Draft: a valid tightened copy of the default policy (revision 2,
+    // max_steps_per_session 60 → 15).
+    let draft = tmp.path().join("draft.json");
+    let mut draft_value: Value = serde_json::from_slice(&original).expect("default JSON");
+    draft_value["revision"] = json!(2);
+    draft_value["budgets"]["max_steps_per_session"] = json!(15);
+    std::fs::write(
+        &draft,
+        serde_json::to_string_pretty(&draft_value).expect("serialize draft"),
+    )
+    .expect("write draft");
+
+    // Negative: invalid draft → exit 1, live policy and backup dir untouched.
+    let bad_draft = tmp.path().join("bad-draft.json");
+    let bad_text = String::from_utf8(original.clone())
+        .expect("utf8")
+        .replace("\"L4\": \"confirm\"", "\"L4\": \"allow\"");
+    std::fs::write(&bad_draft, bad_text).expect("write bad draft");
+    let out = run_warden(
+        &[
+            "lock",
+            "--draft",
+            s(&bad_draft),
+            "--policy",
+            s(&live),
+            "--backup-dir",
+            s(&backups),
+            "--yes",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 1, "{out:?}");
+    assert_eq!(std::fs::read(&live).expect("read live"), original);
+    assert!(
+        !backups.exists() || std::fs::read_dir(&backups).expect("read backups").count() == 0,
+        "invalid draft must not create a backup"
+    );
+
+    // Interactive decline ('n') and EOF both leave the live policy untouched.
+    for input in ["n\n", ""] {
+        let out = run_warden(
+            &[
+                "lock",
+                "--draft",
+                s(&draft),
+                "--policy",
+                s(&live),
+                "--backup-dir",
+                s(&backups),
+            ],
+            Some(input),
+        );
+        assert_eq!(out.status, 0, "decline/EOF must exit cleanly: {out:?}");
+        assert_eq!(std::fs::read(&live).expect("read live"), original);
+        assert!(
+            !backups.exists() || std::fs::read_dir(&backups).expect("read backups").count() == 0,
+            "declined lock must not create a backup"
+        );
+    }
+
+    // Apply with --yes: backup first, atomic switch, rollback hint.
+    let out = run_warden(
+        &[
+            "lock",
+            "--draft",
+            s(&draft),
+            "--policy",
+            s(&live),
+            "--backup-dir",
+            s(&backups),
+            "--yes",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(out.stdout.contains("Policy locked"), "{}", out.stdout);
+    assert!(out.stdout.contains("Backup created"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("warden policy rollback"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("revision 2"), "{}", out.stdout);
+
+    let live_after: Value =
+        serde_json::from_str(&std::fs::read_to_string(&live).expect("read live"))
+            .expect("live JSON");
+    assert_eq!(live_after["revision"], 2);
+    assert_eq!(live_after["budgets"]["max_steps_per_session"], 15);
+    callwarden_schema::parse_and_validate_policy(&std::fs::read(&live).expect("read"))
+        .expect("locked policy validates");
+
+    let backup_files: Vec<PathBuf> = std::fs::read_dir(&backups)
+        .expect("read backups dir")
+        .map(|entry| entry.expect("entry").path())
+        .collect();
+    assert_eq!(backup_files.len(), 1, "exactly one backup file");
+    let backup_file = backup_files[0].clone();
+    assert_eq!(
+        std::fs::read(&backup_file).expect("read backup"),
+        original,
+        "backup must preserve the previous live policy byte for byte"
+    );
+    let backup_name = backup_file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .expect("backup name");
+    assert!(
+        backup_name.contains(&original_sha[..12]),
+        "backup name carries sha256 prefix: {backup_name}"
+    );
+
+    // One-command rollback restores the original policy completely.
+    let out = run_warden(
+        &[
+            "policy",
+            "rollback",
+            "--policy",
+            s(&live),
+            "--from",
+            s(&backup_file),
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    assert_eq!(std::fs::read(&live).expect("read rolled back"), original);
+
+    // JSON mode with a live policy and the default backup directory
+    // (backups/ next to the policy): structured diff + rollback command.
+    let fresh = tmp.path().join("json-policy.json");
+    std::fs::write(&fresh, &original).expect("write json live policy");
+    let out = run_warden(
+        &[
+            "lock",
+            "--draft",
+            s(&draft),
+            "--policy",
+            s(&fresh),
+            "--yes",
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let locked: Value = serde_json::from_str(&out.stdout).expect("lock JSON");
+    assert_eq!(locked["ok"], true);
+    assert_eq!(locked["locked"], true);
+    assert_eq!(locked["policy_id"], "personal-assistant-v1");
+    assert_eq!(locked["revision"], 2);
+    assert!(
+        locked["backup"].is_string(),
+        "default backup dir used: {}",
+        locked["backup"]
+    );
+    assert!(locked["rollback_command"]
+        .as_str()
+        .expect("rollback command")
+        .contains("warden policy rollback"));
+    assert_eq!(locked["diff"]["revision"]["before"], 1);
+    assert_eq!(locked["diff"]["revision"]["after"], 2);
+    assert!(locked["diff"]["budgets_changed"]
+        .as_array()
+        .expect("budget diff")
+        .iter()
+        .any(|change| change["field"] == "max_steps_per_session"
+            && change["before"] == 60
+            && change["after"] == 15));
+    assert!(
+        tmp.path().join("backups").is_dir(),
+        "default backups/ dir created"
+    );
+    callwarden_schema::parse_and_validate_policy(&std::fs::read(&fresh).expect("read fresh"))
+        .expect("fresh policy validates");
 }

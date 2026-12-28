@@ -6,6 +6,7 @@ mod discover;
 mod eval_pipe;
 mod i18n;
 mod init;
+mod learn;
 mod policy_cmd;
 mod replay;
 mod status;
@@ -51,6 +52,8 @@ fn run() -> i32 {
         "init" => init::run(rest, lang),
         "discover" => discover::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
+        "learn" => learn::run_learn(rest, lang),
+        "lock" => learn::run_lock(rest, lang),
         "status" => status::run(rest, lang),
         "replay" => replay::run(rest, lang),
         "eval-pipe" => eval_pipe::run(rest, lang),
@@ -122,6 +125,8 @@ COMMANDS:
     init        Write default policy.json, registry.json and backups/
     discover    Scan an MCP server and draft (then approve) a capability registry
     policy      validate | test | backup | rollback
+    learn       Synthesize a least-privilege policy draft from a gateway --observe-log
+    lock        Validate, back up and atomically apply a policy draft
     status      One-screen readiness and 7-day audit overview
     replay      Tiered audit log replay (Tier 1 integrity + Tier 2 policy metadata)
     eval-pipe   (advanced) Local NDJSON stdin/stdout bridge for host bindings
@@ -146,6 +151,8 @@ warden — CallWarden 本地运维命令行
     init        写出默认 policy.json、registry.json 与 backups/ 目录
     discover    扫描 MCP Server 生成能力清单草稿，并确认后生效
     policy      validate | test | backup | rollback
+    learn       从网关 --observe-log 观察日志合成最小权限策略草案
+    lock        校验、备份并原子锁定应用策略草案
     status      一屏就绪自检与近 7 天审计总览
     replay      分档审计回放（第 1 档完整性 + 第 2 档策略元数据）
     eval-pipe   （高级）面向宿主绑定的本地 NDJSON stdin/stdout 管道桥

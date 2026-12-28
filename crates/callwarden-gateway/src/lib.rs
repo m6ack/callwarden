@@ -15,6 +15,7 @@ pub mod confirm;
 pub mod host;
 pub mod loopback;
 pub mod mcp;
+pub mod observe;
 
 pub use config::{ConfirmMode, FsyncMode, GatewayConfig};
 pub use confirm::{ConfirmOutcome, HoldHandle, HoldTable};

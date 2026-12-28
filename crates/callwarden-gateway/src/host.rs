@@ -82,8 +82,15 @@ pub fn resolve_one(raw: &str) -> Option<String> {
 
     let real = std::fs::canonicalize(&ancestor).ok()?;
     let mut resolved = real.as_os_str().to_os_string();
+    // A filesystem root already ends with a separator: don't double it.
+    let mut needs_separator = !resolved
+        .to_string_lossy()
+        .ends_with(std::path::MAIN_SEPARATOR);
     for part in suffix.iter().rev() {
-        resolved.push(std::path::MAIN_SEPARATOR_STR);
+        if needs_separator {
+            resolved.push(std::path::MAIN_SEPARATOR_STR);
+        }
+        needs_separator = true;
         resolved.push(part);
     }
     Some(resolved.to_string_lossy().into_owned())
@@ -180,6 +187,16 @@ pub fn attach_resolved_paths(payload: &mut Map<String, Value>, facts: &[Resolved
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn missing_absolute_path_does_not_double_the_root_separator() {
+        let resolved = resolve_one("/callwarden-nonexistent-9f3a/notes/today.md")
+            .expect("path resolves via the root ancestor");
+        assert!(resolved.starts_with('/'));
+        assert!(!resolved.contains("//"), "double slash in {resolved}");
+        assert!(resolved.ends_with("/callwarden-nonexistent-9f3a/notes/today.md"));
+    }
 
     #[test]
     fn detects_all_loopback_aliases() {

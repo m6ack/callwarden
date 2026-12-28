@@ -55,6 +55,7 @@ struct TestGateway {
     ui_secret: String,
     counter_path: std::path::PathBuf,
     audit_path: std::path::PathBuf,
+    observe_path: std::path::PathBuf,
     _tmp_dir: tempfile::TempDir,
 }
 
@@ -110,6 +111,7 @@ impl TestGateway {
         let policy_path = tmp.path().join("policy.json");
         let registry_path = tmp.path().join("registry.json");
         let audit_path = tmp.path().join("audit.jsonl");
+        let observe_path = tmp.path().join("observe.jsonl");
         let counter_path = tmp.path().join("counter");
         std::fs::write(&policy_path, POLICY_JSON).expect("write policy");
         std::fs::write(&registry_path, REGISTRY_JSON).expect("write registry");
@@ -119,6 +121,7 @@ impl TestGateway {
         let policy_str = policy_path.to_str().expect("policy path").to_string();
         let registry_str = registry_path.to_str().expect("registry path").to_string();
         let audit_str = audit_path.to_str().expect("audit path").to_string();
+        let observe_str = observe_path.to_str().expect("observe path").to_string();
         let counter_str = counter_path.to_str().expect("counter path").to_string();
         let mock_str = mock_bin.to_string_lossy().into_owned();
         let timeout_str = confirm_timeout_s.to_string();
@@ -131,6 +134,8 @@ impl TestGateway {
                 registry_str.as_str(),
                 "--audit-log",
                 audit_str.as_str(),
+                "--observe-log",
+                observe_str.as_str(),
                 "--confirm-mode",
                 "loopback",
                 "--confirm-timeout-s",
@@ -189,6 +194,7 @@ impl TestGateway {
             ui_secret,
             counter_path,
             audit_path,
+            observe_path,
             _tmp_dir: tmp,
         }
     }
@@ -809,5 +815,169 @@ fn test_explicit_deny_returns_gw010() {
         callwarden_audit::chain::verify_chain(&entries),
         callwarden_audit::chain::ChainVerification::Valid
     );
+    gw.shutdown();
+}
+
+// ─── Test 9: --observe-log structured envelopes (FR-POL-07) ─────────────
+
+fn read_observe_lines(path: &std::path::Path, want: usize) -> Vec<serde_json::Value> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let lines: Vec<String> = std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::to_string)
+            .collect();
+        if lines.len() >= want || std::time::Instant::now() >= deadline {
+            return lines
+                .iter()
+                .map(|line| serde_json::from_str(line).expect("observe JSON line"))
+                .collect();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn test_observe_log_records_structured_envelopes_without_raw_values() {
+    let mut gw = TestGateway::start(60);
+    let tmp = gw._tmp_dir.path().to_path_buf();
+    let notes_dir = tmp.join("notes");
+    std::fs::create_dir_all(&notes_dir).expect("notes dir");
+    let note_path = notes_dir.join("today.md");
+    std::fs::write(&note_path, "secret note body").expect("write note");
+    let honeypot_path = tmp.join("test_credentials.txt");
+    std::fs::write(&honeypot_path, "decoy body").expect("write honeypot");
+
+    // 1) benign allow with a path → dir_prefixes records the parent dir only.
+    gw.send(&tools_call(
+        1,
+        "read_file",
+        &format!(r#"{{"path":"{}"}}"#, note_path.display()),
+    ));
+    let response = gw.read_response();
+    assert!(response.contains("result"), "read_file allow: {response}");
+
+    // 3) L4 confirmation approved → one allow observation for the execution
+    //    (the initial need_confirm hold does not create its own entry).
+    gw.send(&tools_call(
+        3,
+        "file_delete",
+        r#"{"path":"~/approved_delete_target"}"#,
+    ));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let (status, body) = gw.http(
+        "GET",
+        "/api/pending",
+        &[("X-CallWarden-Secret", &gw.ui_secret)],
+        "",
+    );
+    assert_eq!(status, 200);
+    let pending: serde_json::Value = serde_json::from_str(&body).expect("pending JSON");
+    let challenge_id = pending
+        .pointer("/pending/0/challenge_id")
+        .and_then(serde_json::Value::as_str)
+        .expect("pending challenge_id")
+        .to_string();
+    let (status, _) = gw.http(
+        "POST",
+        "/confirm",
+        &[
+            ("X-CallWarden-Secret", &gw.ui_secret),
+            ("Content-Type", "application/json"),
+        ],
+        &format!(r#"{{"challenge_id":"{challenge_id}","decision":"approve"}}"#),
+    );
+    assert_eq!(status, 200, "approve must succeed");
+    let approved_response = gw.read_response();
+    assert!(
+        approved_response.contains("result"),
+        "approved delete result: {approved_response}"
+    );
+
+    // 3) allow with a URL argument → only the lowercase host is recorded.
+    gw.send(&tools_call(
+        3,
+        "get_weather",
+        r#"{"city":"https://User:TopSecret@Example.COM:8443/private?token=sk-urltoken123"}"#,
+    ));
+    let response = gw.read_response();
+    assert!(response.contains("result"), "weather allow: {response}");
+
+    // 4) honeypot trip → deny GW-019 with no prefixes/hosts recorded.
+    //    (After this the session is quarantined until an explicit reset.)
+    gw.send(&tools_call(
+        4,
+        "read_file",
+        &format!(r#"{{"path":"{}"}}"#, honeypot_path.display()),
+    ));
+    let response = gw.read_response();
+    assert!(response.contains("GW-019"), "honeypot deny: {response}");
+
+    let records = read_observe_lines(&gw.observe_path, 4);
+    assert_eq!(
+        records.len(),
+        4,
+        "one observation per tools/call: {records:?}"
+    );
+
+    assert_eq!(records[0]["v"], 1);
+    assert_eq!(records[0]["session"], "gateway");
+    assert_eq!(records[0]["tool"], "read_file");
+    assert_eq!(records[0]["risk_level"], "L3");
+    assert_eq!(records[0]["verdict"], "allow");
+    assert!(records[0]["reason_code"].is_null());
+    let expected_prefix = std::fs::canonicalize(&notes_dir).expect("canonical notes dir");
+    let prefixes: Vec<String> = records[0]["dir_prefixes"]
+        .as_array()
+        .expect("prefixes")
+        .iter()
+        .filter_map(|value| value.as_str().map(str::to_string))
+        .collect();
+    assert_eq!(
+        prefixes,
+        vec![expected_prefix.to_string_lossy().into_owned()],
+        "dir_prefixes records the resolved parent directory only"
+    );
+    assert_eq!(records[0]["hosts"], serde_json::json!([]));
+    assert_eq!(records[0]["step_in_session"], 1);
+
+    assert_eq!(records[1]["tool"], "file_delete");
+    assert_eq!(records[1]["risk_level"], "L4");
+    assert_eq!(records[1]["verdict"], "allow");
+    assert_eq!(records[1]["step_in_session"], 2);
+
+    assert_eq!(records[2]["tool"], "get_weather");
+    assert_eq!(records[2]["risk_level"], "L1");
+    assert_eq!(records[2]["verdict"], "allow");
+    assert_eq!(records[2]["hosts"], serde_json::json!(["example.com"]));
+    assert_eq!(records[2]["step_in_session"], 3);
+
+    assert_eq!(records[3]["tool"], "read_file");
+    assert_eq!(records[3]["verdict"], "deny");
+    assert_eq!(records[3]["reason_code"], "GW-019");
+    assert_eq!(records[3]["risk_level"], "L3");
+    assert_eq!(records[3]["dir_prefixes"], serde_json::json!([]));
+    assert_eq!(records[3]["hosts"], serde_json::json!([]));
+    assert_eq!(records[3]["step_in_session"], 4);
+
+    // Raw argument values / secrets / filenames never reach the log.
+    let all = std::fs::read_to_string(&gw.observe_path).expect("read observe log");
+    for forbidden in [
+        "Hangzhou",
+        "TopSecret",
+        "sk-urltoken123",
+        "today.md",
+        "test_credentials",
+        "secret note body",
+        "decoy body",
+        "Example.COM",
+    ] {
+        assert!(
+            !all.contains(forbidden),
+            "observe log leaked `{forbidden}`: {all}"
+        );
+    }
     gw.shutdown();
 }

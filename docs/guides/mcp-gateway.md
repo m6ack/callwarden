@@ -9,7 +9,7 @@ go to **stderr**.
 
 ```text
 callwarden-gateway --policy <path> --registry <path> \
-  [--audit-log <path>] [--confirm-mode loopback|cli] \
+  [--audit-log <path>] [--observe-log <path>] [--confirm-mode loopback|cli] \
   [--confirm-timeout-s <n>] [--fsync batch|always] [--lang en|zh] \
   [--principal <id>] [--max-holds <n>] \
   -- <downstream_cmd> [downstream_args...]
@@ -20,6 +20,7 @@ callwarden-gateway --policy <path> --registry <path> \
 | `--policy <path>` | `policy.json` | `policy-v1` document, strictly validated (schema + bottom lines) at startup |
 | `--registry <path>` | `registry.json` | `{"active":[capability-v1...],"disabled":[...]}` |
 | `--audit-log <path>` | none | JSONL hash-chain file; omitted = no persistence |
+| `--observe-log <path>` | none | Privacy-preserving structured observation JSONL for `warden learn` (tool/verdict/dir prefixes/hosts only) |
 | `--confirm-mode <mode>` | `loopback` | `loopback` (127.0.0.1 web card) or `cli` (stderr card + tty `y/N`) |
 | `--confirm-timeout-s <n>` | `60` | Confirmation hold window |
 | `--fsync <mode>` | `batch` | `batch` (default, meets latency budget) or `always` (sync_data per entry) |

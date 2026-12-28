@@ -29,6 +29,9 @@ pub struct GatewayConfig {
     pub policy_path: PathBuf,
     pub registry_path: PathBuf,
     pub audit_log: Option<PathBuf>,
+    /// Optional privacy-preserving observation JSONL for `warden learn`
+    /// (FR-POL-07); contains structural envelopes only, never raw args.
+    pub observe_log: Option<PathBuf>,
     pub confirm_mode: ConfirmMode,
     pub confirm_timeout_s: u64,
     pub fsync: FsyncMode,
@@ -51,6 +54,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
     let mut policy_path = None;
     let mut registry_path = None;
     let mut audit_log = None;
+    let mut observe_log = None;
     let mut confirm_mode = ConfirmMode::Loopback;
     let mut confirm_timeout_s = 60u64;
     let mut fsync = FsyncMode::Batch;
@@ -72,7 +76,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
             "--help" | "-h" => return Err(ArgError::Help),
             "--version" | "-V" => return Err(ArgError::Version),
             "--" => past_separator = true,
-            "--policy" | "--registry" | "--audit-log" => {
+            "--policy" | "--registry" | "--audit-log" | "--observe-log" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(ArgError::Invalid(format!("{arg} requires a value")));
                 };
@@ -80,6 +84,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
                 match arg.as_str() {
                     "--policy" => policy_path = Some(path),
                     "--registry" => registry_path = Some(path),
+                    "--observe-log" => observe_log = Some(path),
                     _ => audit_log = Some(path),
                 }
                 i += 1;
@@ -174,6 +179,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         policy_path: policy_path.unwrap_or_else(|| PathBuf::from("policy.json")),
         registry_path: registry_path.unwrap_or_else(|| PathBuf::from("registry.json")),
         audit_log,
+        observe_log,
         confirm_mode,
         confirm_timeout_s,
         fsync,
@@ -195,6 +201,8 @@ FLAGS:\n\
     --policy <path>            Policy document (policy-v1 JSON). [default: policy.json]\n\
     --registry <path>          Capability registry (capability-v1 entries). [default: registry.json]\n\
     --audit-log <path>         JSONL audit chain file (omit = no persistence)\n\
+    --observe-log <path>       Structured observation JSONL for `warden learn`\n\
+                               (tool/verdict/dir prefixes/hosts only, no raw args)\n\
     --confirm-mode <mode>      loopback (default) | cli\n\
     --confirm-timeout-s <n>    Confirmation window seconds [default: 60]\n\
     --fsync <mode>             batch (default) | always\n\

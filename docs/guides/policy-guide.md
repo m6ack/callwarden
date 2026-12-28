@@ -176,3 +176,86 @@ policy/registry or unsupported arguments exit 1 / 2.
 Audit note: every policy hash is recorded in the audit chain (`policy_hash`);
 `warden replay --audit-log ... --policy ...` reports the entries that no longer
 match the current policy hash and the exact change boundaries.
+
+## 4. Observation-driven least privilege: `warden learn` & `warden lock`
+
+Hand-writing a tight policy is the hardest part of getting started. The
+gateway can instead record a **privacy-preserving observation log** and
+`warden learn` turns it into a least-privilege `policy-v1` draft.
+
+1. **Record observations** — add `--observe-log <path>` to the gateway. One
+   JSONL line per tool call records only the structural envelope: tool,
+   registry risk level, verdict, reason code, the resolved **parent
+   directory prefixes**, lowercase URL **hosts** (no userinfo/path/query)
+   and the per-session step. Raw argument values, file contents and secrets
+   are never written.
+
+   ```console
+   $ callwarden-gateway --policy .callwarden/policy.json \
+       --registry .callwarden/registry.json \
+       --audit-log .callwarden/audit.jsonl \
+       --observe-log .callwarden/observe.jsonl \
+       --confirm-mode loopback -- <your-mcp-server-cmd>
+   ```
+
+2. **Synthesize a draft** — `warden learn` accepts only `allow` /
+   `allow_flagged` observations that did not trip a honeypot (`GW-019`).
+   Denied, need-confirm and honeypot records are counted in the summary and
+   **never become permissions**:
+
+   ```console
+   $ warden learn --observe-log .callwarden/observe.jsonl \
+       --registry .callwarden/registry.json \
+       --out .callwarden/learned-policy.json
+   ```
+
+   What the generated draft contains:
+
+   - **one precise rule per actually observed tool** (all broad risk-level
+     allow rules from the default policy are removed);
+   - for path-taking tools, `match.resource` globs built from the observed
+     parent directories (e.g. `/workspace/notes/**`) — reading files outside
+     those trees is denied (`GW-021`);
+   - for observed **L4** tools, a paired `allow` + `confirm` rule
+     (`confirm.timeout_s` inherited from the base policy or 60 s, never
+     below 10 s) — the L4 human-confirmation floor is never weakened;
+   - **tightened budgets**: `max_steps_per_session` from the maximum
+     observed session step and `per_tool_rate_per_min` from the busiest
+     60-second window, each `× --headroom` (default `1.5`, ceiling),
+     floored by `--min-steps` (default `10`) and always
+     `min(base, learned)` — budgets can only tighten, never widen;
+   - inherited `defaults` (`unknown_param_fields: reject`, L4 floor),
+     `honeypots`, `taint` and only the observed `command_allowlists`;
+   - the result is validated with `parse_and_validate_policy` before it is
+     written — an invalid draft is never saved.
+
+   Options: `--base-policy <path>` (default: the bundled
+   `personal-assistant-v1`), `--policy-id <id>` (default:
+   `<base-id>-learned`), `--headroom`, `--min-steps`, `--json`.
+
+3. **Lock it in** — review the diff, confirm, and let `warden lock` back up
+   the live policy first:
+
+   ```console
+   $ warden lock --draft .callwarden/learned-policy.json \
+       --policy .callwarden/policy.json
+   # shows policy_id / revision / rule / tool / budget changes, asks [y/N]
+   # (answer y, or pass --yes for non-interactive scripts)
+   # -> writes backups/policy.<ts>.<sha256-prefix>.json first,
+   #    atomically replaces the live policy and re-validates it,
+   #    then prints the exact rollback command
+   ```
+
+   An invalid draft or a declined prompt leaves the live policy and backup
+   directory untouched.
+
+4. **Roll back if needed**:
+
+   ```console
+   $ warden policy rollback --policy .callwarden/policy.json \
+       --from .callwarden/backups/policy.<ts>.<sha256-prefix>.json
+   ```
+
+If you already have a hand-tuned base policy (custom honeypots, budgets or
+command allowlists), pass it with `--base-policy`; `learn` inherits its
+guard floors and only tightens what it observes.
