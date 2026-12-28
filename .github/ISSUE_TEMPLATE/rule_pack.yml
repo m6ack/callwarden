@@ -1,0 +1,32 @@
+name: Rule pack proposal
+description: Propose an OPTIONAL community rule pack (injection/obfuscation patterns) — never part of the shipped gate
+labels: ["area:scan-rules", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Per the v1.2.3 scope decision, CallWarden ships only high-signal base
+        normalization and a compact core rule set. Community packs (t2s,
+        homoglyph, substitution, split-letter, domain-specific injection
+        patterns) are OPTIONAL add-ons and must prove they keep the shipped
+        gate's false-block rate intact.
+  - type: textarea
+    id: patterns
+    attributes:
+      label: Patterns / transformations covered
+      description: What the pack detects, with example strings (sanitized)
+    validations:
+      required: true
+  - type: textarea
+    id: corpus
+    attributes:
+      label: False-positive evidence
+      description: Run the pack over a benign corpus (chat, note-taking, weather queries in EN/ZH) and report zero-fire evidence
+    validations:
+      required: true
+  - type: checkboxes
+    id: license
+    attributes:
+      label: Licensing
+      options:
+        - label: The pack is Apache-2.0 / CC0 compatible and includes attribution

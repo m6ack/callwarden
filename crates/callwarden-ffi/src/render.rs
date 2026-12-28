@@ -70,7 +70,24 @@ pub fn render_human_summary(
         Language::En => (entry.en.as_str(), entry.how_to_fix_en.as_str()),
         Language::Zh => (entry.zh.as_str(), entry.how_to_fix_zh.as_str()),
     };
-    let sentence = sanitize_for_human(&interpolate(sentence_tpl, reason.params.as_ref()));
+    // Fallback fill: templates like “需要人工确认（{risk_level})” reference
+    // facts the core carries in `summary_facts` even when `reason.params`
+    // omits them — inject {risk_level}/{tool} from summary_facts so no
+    // naked `{...}` placeholder ever reaches a human (FR-CONF-08).
+    let mut effective = reason.params.clone().unwrap_or_default();
+    effective
+        .entry(String::from("risk_level"))
+        .or_insert_with(|| {
+            decision
+                .summary_facts
+                .risk_level
+                .map(|r| ReasonParam::Str(format!("{r:?}")))
+                .unwrap_or(ReasonParam::Str(String::from("N/A")))
+        });
+    effective
+        .entry(String::from("tool"))
+        .or_insert_with(|| ReasonParam::Str(sanitize_for_human(&decision.summary_facts.tool)));
+    let sentence = sanitize_for_human(&interpolate(sentence_tpl, Some(&effective)));
     let how_to_fix = sanitize_for_human(fix_tpl);
     let mut out = sentence;
     if decision.verdict.requires_reason() || decision.verdict == Verdict::AllowFlagged {

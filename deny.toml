@@ -1,6 +1,56 @@
-# cargo-deny configuration — allowlist policy per docs/adr/ADR-0001
+# cargo-deny configuration — allowlist policy per docs/adr/ADR-0001.
+# Every crate in Cargo.lock declares one of the licenses below (verified
+# against `cargo metadata` on 2026-12-28; criterion is dev-only and pulls
+# the plotters/clap/tokio trees, all permissive).
+
 [licenses]
-allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
+version = 2
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "Unlicense",
+    "CC0-1.0",
+]
+
+[[licenses.clarify]]
+name = "criterion-plot"
+expression = "MIT OR Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "itertools"
+expression = "MIT OR Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "version_check"
+expression = "MIT OR Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "same-file"
+expression = "Unlicense OR MIT"
+license-files = []
+
+[[licenses.clarify]]
+name = "walkdir"
+expression = "Unlicense OR MIT"
+license-files = []
 
 [bans]
 multiple-versions = "warn"
+deny = []
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

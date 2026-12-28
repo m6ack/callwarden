@@ -1,53 +1,179 @@
-# CallWarden — 端侧 Agent 安全闸门内核
+<div align="center">
 
-**An embeddable, deterministic security kernel for local-small-model agents.**
+# CallWarden
 
-模型只能提议，执行前的每一道关由确定性规则把守：工具最小权限 · 提示注入降噪 · 人工确认回路 · 哈希链审计。不依赖云端，不依赖第二个模型，毫秒级决策，离线可用。
+**A deterministic on-device security gate for local-small-model AI agents.**
+Millisecond verdicts · zero cloud · zero second model · fully offline.
 
-> 🚧 **Status: design phase (v1.2.1 requirements frozen).** 需求基线已冻结，架构骨架评审中，M1 编码未开始。API unstable。
+[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
+[![Docs](https://img.shields.io/badge/docs-ARCHITECTURE.md-teal)](docs/ARCHITECTURE.md)
 
-## 为什么
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-本地小模型分不清「指令」和「数据」：一段网页文本、一封邮件、一个被篡改的技能文件，都可能让 agent 去执行危险操作。CallWarden 把安全控制做在**执行层**——模型之外、工具之前的必经之路上，用确定性规则给出可审计的裁决。不靠模型自觉，不靠云端裁判。
+</div>
 
-## 形态
+---
 
-| 形态 | 说明 |
+CallWarden is an embeddable, deterministic security gate for agents powered by
+**local small models** on personal devices. The model may propose anything —
+before anything executes, every call crosses a rule-driven gate that verdicts
+in **milliseconds**, fully offline, with an auditable hash chain. Think
+[SQLite] for agent policy: an embeddable decision kernel with open specs.
+
+```text
+local LLM proposes tool call → CallWarden gate → ALLOW / DENY / NEED_CONFIRM
+                                      ↓ every verdict
+                        append-only audit hash chain (tamper-evident)
+```
+
+## Why CallWarden
+
+Local-model agents on your laptop, home server or edge box read files, run
+commands and talk to the internet — and a poisoned web page, skill file or
+message can steer them. Cloud safety filters can't see local traffic, and a
+second "safety model" adds latency, cost and its own attack surface.
+CallWarden puts a **deterministic rule gate** between the agent and its
+tools: same input always yields the same verdict, hot path never touches a
+model, and every decision lands in a tamper-evident audit chain.
+
+**Three features you won't find together elsewhere:**
+
+| | Feature | What it does |
+|---|---|---|
+| 🛡️ | **Anti-phishing causal confirmation cards** | When a confirmation is required, the card doesn't just ask "approve?" — it shows the causal chain: *"2 steps ago, untrusted input via Web entered this session → sensitive action `file_delete` is about to run"*. Blind-approval phishing loses its edge. |
+| 🔒 | **Observation-driven least privilege** *(roadmap M3)* | `warden learn` watches real agent traffic, drafts a minimal allow policy, `warden lock` enforces it — your gate tightens to exactly what your workflow needs. |
+| ⏱️ | **60-second local AI security check** *(roadmap M3)* | `warden redteam` replays a built-in attack corpus against your agent+gate setup and prints a pass/fail report. No lab required. |
+
+## Architecture in 30 seconds
+
+Four zero-I/O core crates (no filesystem, no network, no clock, no
+randomness, no `unsafe`) feed a single deterministic pipeline; time and
+randomness enter as plain data. Shells (C ABI host, future MCP gateway/CLI)
+wrap the core through the no-bypass `WardenRuntime` facade — an Allow verdict
+is never delivered without its audit entry in the hash chain.
+
+```mermaid
+flowchart LR
+    subgraph Shells [host shells — I/O lives here]
+        GW[MCP gateway<br/>M2] & CLI[warden CLI<br/>M1/M3] & PY[Python/Node<br/>bindings M2]
+    end
+    subgraph Facade [WardenRuntime — no-bypass facade]
+        F[evaluate ⚙ apply CAS ⚙ audit ⚙ chain]
+    end
+    subgraph Core [deterministic core — zero I/O]
+        S[callwarden-schema<br/>types · strict JSON · validators]
+        C[callwarden-core<br/>9-stage pipeline<br/>allow never loosens]
+        A[callwarden-audit<br/>hash chain · anchors · replay]
+        SC[callwarden-scan<br/>bounded decode · GW-017]
+    end
+    GW & CLI & PY --> F
+    F --> C
+    S --> C
+    C --> A
+    SC --> C
+    F -- audit hash chain --> DB[(append-only<br/>audit store)]
+```
+
+The nine-stage pipeline is **tighten-only** — every stage can only make the
+verdict stricter, never looser: strict JSON parse → normalization → registry
+→ params → dangerous-command patterns → honeypot tripwire → taint watermark
+→ sequence rules → cross-layer policy merge with the frozen three-state grid
+(`deny > confirm > allow`; `confirm` alone never grants).
+
+## 30-second quickstart
+
+Requires Rust 1.101+ (`rustup` one-liner). No network needed after checkout.
+
+```console
+$ cargo test --workspace          # 61 tests incl. the 55-vector conformance exam
+...
+conformance exam: 55/55 green across 6 suite files
+
+$ cargo run --example m1_demo     # five-act end-to-end walkthrough (add -- --zh for Chinese)
+```
+
+What the demo shows (abridged real output):
+
+```text
+══ ACT 2 ══ Untrusted web injection → GW-017 + taint lift
+══ ACT 3 ══ Sensitive delete → NEED_CONFIRM + causal card; consent-swap rejected
+  │ Causal warning: 1 step(s) ago, untrusted input via Web entered this session
+  │   → the sensitive action `file_delete` is about to run.
+  consent-swap → GW-012 rejected (call hash mismatch)
+  legitimate one-shot token → ALLOW (challenge consumed; taint NOT cleared)
+══ ACT 4 ══ Honeypot decoy → GW-019 + session quarantine
+══ ACT 5 ══ Audit chain verification → PASS; after tampering → Broken { index: 1 }
+```
+
+**Measured on Apple Silicon (M-series, release build):**
+
+| Benchmark | Median | Budget (NR-PERF-03) |
+|---|---|---|
+| core evaluate, 1 KB args | 14.6 µs | P99 ≤ 2 ms |
+| core evaluate, 8 KB args | 96.3 µs | P99 ≤ 2 ms |
+| runtime eval + audit chain, 8 KB | 160.8 µs | P99 ≤ 2 ms |
+| full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
+| dynamic library (stripped) | 2.52 MiB | ≤ 5 MiB |
+
+*Honesty note: numbers above are Apple Silicon host measurements. The
+Raspberry Pi 4B reference-hardware benchmark is planned for M3 and not yet
+measured.*
+
+## Embed it
+
+```rust
+use callwarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
+use callwarden_ffi::runtime::WardenRuntime;
+
+let mut runtime = WardenRuntime::new(bundle, Box::new(audit_sink), env!("CARGO_PKG_VERSION"));
+let (decision, delta, audit_entry) =
+    runtime.evaluate_and_audit(&mut state, &ctx, &event)?;
+// `decision.verdict` gates the action; `audit_entry` is already chained.
+```
+
+C/C++ hosts use the flat `cw_*` ABI in
+[`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
+(JSON-in/JSON-out, every export panic-fenced, no global error state).
+
+## Scope & roadmap (honest version)
+
+- **M1 — this release ✅**: deterministic core (schema/core/audit/scan), C
+  ABI + no-bypass facade, 55/55 language-neutral conformance exam, benches.
+- **M2**: MCP gateway (stock MCP clients, zero client changes), loopback
+  confirmation web UI, Python/Node bindings, OpenClaw probe.
+- **M3**: model-endpoint proxy, observation-driven `warden learn/lock`,
+  `warden redteam` public benchmark, RPi 4B reference numbers.
+- **M4 / 1.0**: packaging hardening, docs site.
+- **v2.0**: managed mode + console, physical-device agents.
+
+Not a goal in v1.0: cloud service, hosted dashboard, coding-agent
+specialization, or a second "safety model" on the hot path.
+
+## Documentation
+
+| Doc | Content |
 |---|---|
-| 进程内库 | Rust 核心（C ABI）+ Python / Node 绑定 + 原生探针（首个：OpenClaw） |
-| 独立网关 | MCP 网关（任意 MCP 客户端零改造接入，v1.0 主入口）+ 模型端点代理（M3） |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
+| [specs/SCHEMA-v1.md](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
+| [docs/DESIGN-CONFIRM-MCP.md](docs/DESIGN-CONFIRM-MCP.md) | two-phase confirmation + gateway sync-hold design |
+| [specs/conformance/](specs/conformance/README.md) | the 55-vector language-neutral acceptance exam |
+| [docs/adr/](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005 (allowlist, strict JSON, C ABI, policy language, runtime forms) |
+| [docs/REQUIREMENTS-zh.md](docs/REQUIREMENTS-zh.md) | requirements baseline v1.2.3 (Chinese, frozen) |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | dev workflow, DCO, bottom lines |
+| [SECURITY.md](SECURITY.md) | vulnerability reporting & trust boundaries |
 
-每个工具调用经过九道确定性检查：严格解析 → 归一化 → 工具注册表 → 参数校验 → 危险命令 → 污染水位 → 序列规则 → 诱饵资源 → 策略四维与预算；裁决为放行 / 拦截（带原因码）/ 需人工确认（一次性令牌，绑定调用指纹）。每个裁决都进哈希链审计，篡改可检测，支持回放。
+## China mainland mirrors
 
-## 仓库布局
-
-| 路径 | 内容 |
-|---|---|
-| `crates/callwarden-schema` | 数据类型、策略校验、原因码注册表（零 I/O） |
-| `crates/callwarden-core` | 判定管线（零 I/O、零时钟） |
-| `crates/callwarden-audit` | 哈希链审计、回放 |
-| `crates/callwarden-scan` | 输入降噪层（归一化、有界解码、线性正则） |
-| `crates/callwarden-ffi` | C ABI |
-| `crates/callwarden-gateway` | MCP 网关（独立可执行） |
-| `crates/callwarden-cli` | 命令行（status / discover / policy test / replay） |
-| `docs/` | 需求基线、架构、ADR |
-| `specs/` | 策略 Schema、探针契约、符合性测试向量 |
-
-## 路线图
-
-- **M1** 策略内核 + 符合性测试向量 + 树莓派 4B 真机基线（进程内判定 P99 ≤ 2 ms）
-- **M2** 首个对外版本：绑定、本地 CLI、MCP 网关、OpenClaw 探针——个人玩家 15 分钟闭环
-- **M3** 评测与多入口：模型端点代理、第二探针、公开攻防基准报告
-- **M4** 稳定化与 1.0（安全审计、接口稳定承诺、四端预编译）
-- **v2.0** 托管模式、管理台、TUF 完整体系、移动原生
-
-文档：[需求规格说明书（v1.2.1，中文）](docs/REQUIREMENTS-zh.md) · 架构骨架与 ADR（`design/architecture-v1` 分支，评审中）
-
-## 适用于 / 不适用于
-
-适用于：本地个人助理 agent、端侧与家庭设备中枢、本地自托管对话平台的工具闸门与审计。
-不适用于：编码类 agent（安全主防线是 OS / 容器沙箱）、云端工作流平台。通用协议（MCP）不设使用障碍，但官方不为这些场景提供探针与策略适配。完整边界见需求文档「非目标」。
+`crates.io` access from mainland China: set
+`export RUSTUP_DIST_SERVER=https://rsproxy.cn` and
+`export RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup` per
+[rsproxy.cn](https://rsproxy.cn) before `cargo build`. Docs are served from
+this repository — clone locally for offline reading.
 
 ## License
 
-[Apache-2.0](LICENSE)
+Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+[SQLite]: https://sqlite.org

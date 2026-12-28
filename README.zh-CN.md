@@ -1,0 +1,169 @@
+<div align="center">
+
+# CallWarden
+
+**面向端侧本地小模型 Agent 的确定性动作层安全闸门内核。**
+毫秒级判定 · 零云端 · 热路径零第二模型 · 完全离线可用。
+
+[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+</div>
+
+---
+
+CallWarden 是一个可嵌入的确定性安全闸门，服务运行在个人设备上的**本地小模型**
+Agent。模型什么都可以提议——但任何工具调用在执行前都要穿过一道由确定性规则
+把守的闸门：**毫秒级**出判定、完全离线、每个决策落入防篡改审计链。定位类似
+Agent 安全领域的 [SQLite]：可嵌入的判定内核 + 开放规格。
+
+```text
+本地 LLM 提议工具调用 → CallWarden 闸门 → ALLOW / DENY / NEED_CONFIRM
+                                    ↓ 每个判定
+                     只增不改的审计哈希链（可发现篡改）
+```
+
+## 为什么需要 CallWarden
+
+跑在笔记本、家庭服务器或边缘盒子上的本地模型 Agent 会读文件、执行命令、
+访问网络——而被投毒的网页、技能文件或消息随时可能劫持它。云端安全过滤看不见
+本地流量；再加一个"安全模型"又带来延迟、成本和新的攻击面。CallWarden 在
+Agent 与工具之间放一道**确定性规则闸门**：同样输入必得同样判定，热路径不碰
+任何模型，每个决策可审计、可回放。
+
+**三大差异化特色：**
+
+| | 特色 | 做什么 |
+|---|---|---|
+| 🛡️ | **防骗因果确认卡片** | 需要确认时，卡片不只问"同意吗"——直接亮出因果链："2 步之前，经 Web 通道的不可信输入进入了本会话 → 即将执行敏感操作 `file_delete`"。盲目批准式钓鱼失去生存土壤。 |
+| 🔒 | **观察自动学习生成最小权限防盗门**（路线图 M3） | `warden learn` 观察真实流量、自动起草最小 allow 策略，`warden lock` 一键生效——闸门收紧到你的工作流恰好需要的程度。 |
+| ⏱️ | **60 秒本地 AI 安全体检**（路线图 M3） | `warden redteam` 用内置攻击语料对你的 agent + 闸门组合做体检并出报告，无需实验室环境。 |
+
+## 30 秒看懂架构
+
+四个零 I/O 核心 crate（无文件系统、无网络、无时钟、无随机数、无 `unsafe`）
+汇入单条确定性管线；时间与随机数作为纯数据传入。壳层（C ABI 宿主、未来
+MCP 网关/CLI）通过防漏审的 `WardenRuntime` 门面包装内核——**未经审计的
+Allow 永远不会交付**。
+
+```mermaid
+flowchart LR
+    subgraph Shells [宿主壳层 —— I/O 只在这里]
+        GW[MCP 网关<br/>M2] & CLI[warden CLI<br/>M1/M3] & PY[Python/Node<br/>绑定 M2]
+    end
+    subgraph Facade [WardenRuntime —— 防漏审门面]
+        F[evaluate ⚙ CAS 应用 ⚙ 审计 ⚙ 进链]
+    end
+    subgraph Core [确定性核心 —— 零 I/O]
+        S[callwarden-schema<br/>类型 · 严格 JSON · 校验器]
+        C[callwarden-core<br/>九道只紧不松管线]
+        A[callwarden-audit<br/>哈希链 · 滚动锚点 · 回放]
+        SC[callwarden-scan<br/>有界解码 · GW-017]
+    end
+    GW & CLI & PY --> F
+    F --> C
+    S --> C
+    C --> A
+    SC --> C
+    F -- 审计哈希链 --> DB[(只增不改<br/>审计存储)]
+```
+
+九道管线**只紧不松**——每道关只能把判定改严，不能放宽：严格 JSON 解析 →
+规范化 → 注册表 → 参数校验 → 危险命令模式 → 蜜罐绊线 → 污点水位 → 序列
+规则 → 跨层策略合并（冻结三态格：`deny > confirm > allow`，仅 confirm 不构成授权）。
+
+## 30 秒立即体验
+
+需要 Rust 1.101+（`rustup` 一行命令）。检出后全程离线。
+
+```console
+$ cargo test --workspace          # 61 项测试，含 55 条符合性考卷
+...
+conformance exam: 55/55 green across 6 suite files
+
+$ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
+```
+
+演示节选（真实终端输出）：
+
+```text
+══ 第 2 幕 ══ 不可信网页注入 → GW-017 + 污点水位抬升
+══ 第 3 幕 ══ 敏感删除 → 需确认 + 因果卡片；换包攻击被拒
+  │ 防骗提示：1 步之前，经 Web 通道的不可信输入进入了本会话
+  │   → 即将执行敏感操作 `file_delete`。请先弄清这条链路再批准。
+  换参调包 → GW-012 拒绝（调用哈希不匹配）
+  合法一次性令牌 → ALLOW（挑战已消费；污点水位未清）
+══ 第 4 幕 ══ 触碰诱饵假凭据 → GW-019 + 会话隔离
+══ 第 5 幕 ══ 审计链核验 → PASS；篡改定位 → Broken { index: 1 }
+```
+
+**实测性能与体积**（Apple Silicon，release 构建）：
+
+| 基准 | 中位耗时 | 预算（NR-PERF-03） |
+|---|---|---|
+| 内核判定，1KB 参数 | 14.6 µs | P99 ≤ 2 ms |
+| 内核判定，8KB 参数 | 96.3 µs | P99 ≤ 2 ms |
+| 门面判定 + 审计链，8KB | 160.8 µs | P99 ≤ 2 ms |
+| C ABI JSON 全往返，8KB | 1.20 ms | P99 ≤ 2 ms |
+| 动态库（strip 后） | 2.52 MiB | ≤ 5 MiB |
+
+*诚实声明：以上为 Apple Silicon 主机实测；树莓派 4B 参考硬件跑分计划在
+M3 补齐，尚未实测。*
+
+## 嵌入示例
+
+```rust
+use callwarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
+use callwarden_ffi::runtime::WardenRuntime;
+
+let mut runtime = WardenRuntime::new(bundle, Box::new(audit_sink), env!("CARGO_PKG_VERSION"));
+let (decision, delta, audit_entry) =
+    runtime.evaluate_and_audit(&mut state, &ctx, &event)?;
+// `decision.verdict` 决定放行与否；`audit_entry` 已进入哈希链。
+```
+
+C/C++ 宿主使用
+[`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
+中的扁平 `cw_*` ABI（JSON 进出、每入口 panic 围栏、无全局错误状态）。
+
+## 范围与路线图（诚实版）
+
+- **M1 —— 本发布 ✅**：确定性核心（schema/core/audit/scan）、C ABI +
+  防漏审门面、55 条语言无关符合性考卷、性能跑分。
+- **M2**：MCP 网关（存量 MCP 客户端零改动接入）、本机确认网页、
+  Python/Node 绑定、OpenClaw 探针。
+- **M3**：模型端点代理、观察自动学习 `warden learn/lock`、
+  `warden redteam` 公开基准、树莓派 4B 参考跑分。
+- **M4 / 1.0**：打包加固、文档站。
+- **v2.0**：托管模式 + 管理台、物理设备 Agent。
+
+v1.0 不做：云服务、托管面板、编码类 Agent 特化、热路径第二安全模型。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crate 图、内核契约、九道管线、审计链 |
+| [specs/SCHEMA-v1.md](specs/SCHEMA-v1.md) | 冻结数据契约（policy/capability/decision/confirm/audit） |
+| [docs/DESIGN-CONFIRM-MCP.md](docs/DESIGN-CONFIRM-MCP.md) | 两阶段确认 + 网关同步挂起设计 |
+| [specs/conformance/](specs/conformance/README.md) | 55 条语言无关符合性考卷 |
+| [docs/adr/](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005（白名单/严格 JSON/C ABI/策略语言/运行形态） |
+| [docs/REQUIREMENTS-zh.md](docs/REQUIREMENTS-zh.md) | 需求基线 v1.2.3（中文，已冻结） |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发流程、DCO、底线清单 |
+| [SECURITY.md](SECURITY.md) | 漏洞报告与信任边界 |
+
+## 中国区镜像
+
+中国大陆访问 `crates.io`：构建前设置
+`export RUSTUP_DIST_SERVER=https://rsproxy.cn` 与
+`export RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup`（参见
+[rsproxy.cn](https://rsproxy.cn)）。文档随仓库分发——克隆本地即可离线阅读。
+
+## 许可证
+
+Apache-2.0 —— 见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+
+[SQLite]: https://sqlite.org

@@ -1,0 +1,39 @@
+name: Agent probe proposal
+description: Propose a new agent integration (probe) for CallWarden
+labels: ["area:probes", "triage"]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent / harness
+      description: Name, version, and how it exposes tool calls
+      placeholder: e.g. Open WebUI 0.6, Home Assistant 2025.x, Goose 1.x
+    validations:
+      required: true
+  - type: dropdown
+    id: mount
+    attributes:
+      label: Available mount points
+      description: What the agent lets you intercept (FR-PROBE-03)
+      options:
+        - before tool call (pre-execution hook)
+        - tool result / output stream
+        - inbound message / prompt assembly
+        - model request
+        - asset change (skill/memory/config files)
+        - scheduled trigger
+        - other / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Coverage honesty
+      description: Which events CANNOT be intercepted? CallWarden documents honest coverage gaps rather than pretending.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope alignment
+      options:
+        - label: This agent runs local small models on personal/edge devices (in scope)
+        - label: I understand officially unsupported agents get no native probe/default policy/false-positive tuning (v1.2.1)

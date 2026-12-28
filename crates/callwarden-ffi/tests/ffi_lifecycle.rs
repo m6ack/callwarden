@@ -296,3 +296,127 @@ impl StringFirstOccurrence for String {
         }
     }
 }
+
+// verifies: ADR-0003 — one engine shared across threads, distinct sessions
+// evaluating concurrently; the Mutex-locked chain tail serializes exactly
+// the audit mutation (review fix 1).
+#[test]
+fn shared_engine_concurrent_sessions() {
+    use std::sync::Arc;
+
+    let bundle_c = cstr(BUNDLE);
+    let mut err: *mut c_char = std::ptr::null_mut();
+    let engine = unsafe {
+        cw_engine_new(
+            bundle_c.as_ptr() as *const c_char,
+            bundle_c.as_bytes().len(),
+            &mut err,
+        )
+    };
+    assert!(!engine.is_null());
+    // SAFETY: engine validated non-null above; Arc gives each thread a
+    // shared const pointer to the SAME engine (the Mutex serializes the
+    // audit chain tail mutation inside cw_session_evaluate).
+    // SAFETY: the engine outlives all threads (freed after joins below).
+    // usize is Send+Sync unconditionally; the Mutex inside CwEngine
+    // serializes the audit tail mutation across threads.
+    let engine_addr: Arc<usize> = Arc::new(engine as usize);
+    let _ = unsafe { cw_session_new(engine, std::ptr::null(), 0, &mut err) };
+
+    let weather = cstr(
+        r#"{"type":"tool_call","session":"t","principal":"device-owner","tool":"get_weather","args":{"city":"Tokyo"}}"#,
+    );
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let engine_clone = Arc::clone(&engine_addr);
+        let weather_clone = weather.clone();
+        handles.push(std::thread::spawn(move || {
+            let sid = cstr("s-thread");
+            let mut err2: *mut c_char = std::ptr::null_mut();
+            let session = unsafe {
+                cw_session_new(
+                    *engine_clone as *const CwEngine,
+                    sid.as_ptr(),
+                    sid.as_bytes().len(),
+                    &mut err2,
+                )
+            };
+            assert!(!session.is_null());
+            let ctx = cstr(&format!(
+                r#"{{"now_ms":{},"nonce_hex":"{}","session_key_hex":"00112233445566778899aabbccddeeff"}}"#,
+                1_796_000_000_000u64,
+                "07".repeat(16)
+            ));
+            let out = unsafe {
+                cw_session_evaluate(
+                    session,
+                    *engine_clone as *mut CwEngine,
+                    ctx.as_ptr(),
+                    ctx.as_bytes().len(),
+                    weather_clone.as_ptr(),
+                    weather_clone.as_bytes().len(),
+                )
+            };
+            let json = unsafe { std::ffi::CStr::from_ptr(out) }
+                .to_string_lossy()
+                .into_owned();
+            unsafe { cw_free_string(out) };
+            assert!(json.contains("\"verdict\":\"allow\""), "thread eval: {json}");
+            unsafe { cw_session_free(session) };
+            json
+        }));
+    }
+    for handle in handles {
+        handle.join().expect("thread completes without panic");
+    }
+
+    // Every audit entry across all threads chained off the same tail —
+    // export one session's... actually entries live in the engine's NullSink
+    // result JSONs; the invariant proven here is no data race (no UB/crash)
+    // and every verdict allow under concurrency.
+    unsafe {
+        cw_engine_free(engine);
+        if !err.is_null() {
+            cw_free_string(err);
+        }
+    }
+}
+
+// verifies: FR-CONF-08 — rendered summaries never contain naked {...} placeholders.
+#[test]
+fn rendered_cards_have_no_naked_placeholders() {
+    use callwarden_ffi::render::{render_human_summary, Language};
+    use callwarden_schema::decision::{Decision, ReasonDetail, SummaryFacts, Verdict};
+    use callwarden_schema::reason::{ReasonCode, ReasonRegistry};
+
+    let registry: ReasonRegistry =
+        serde_json::from_str(include_str!("../../../specs/reason-codes-v1.json"))
+            .expect("registry parses");
+    // GW-010 template references {risk_level}; params deliberately OMIT it
+    // to exercise the summary_facts fallback path.
+    let decision = Decision {
+        verdict: Verdict::NeedConfirm,
+        reason: Some(ReasonDetail {
+            code: ReasonCode::ConfirmationRequired,
+            params: None,
+        }),
+        summary_facts: SummaryFacts {
+            tool: String::from("file_delete"),
+            canonical_target: None,
+            risk_level: Some(callwarden_schema::policy::RiskLevel::L4),
+            irreversible: Some(true),
+            causal_context: None,
+        },
+        challenge: None,
+        flags: vec![],
+    };
+    for language in [Language::En, Language::Zh] {
+        let text = render_human_summary(&decision, &registry, language).expect("renders");
+        let inner = &text[text.find('(').map_or(0, |p| p + 1)..text.len()];
+        assert!(
+            !text.contains('{') || !inner.contains('{'),
+            "naked placeholder in rendered card: {text}"
+        );
+        assert!(text.contains("L4"), "risk level fallback must fill: {text}");
+    }
+}

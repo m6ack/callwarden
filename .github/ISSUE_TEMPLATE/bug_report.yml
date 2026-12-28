@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a reproducible problem with the gate, scanner, audit chain or ABI
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Security vulnerabilities must NOT go here —
+        use a private [security advisory](https://github.com/m6ack/callwarden/security/advisories/new) instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - callwarden-schema (types / strict JSON / validators)
+        - callwarden-core (nine-stage pipeline)
+        - callwarden-audit (hash chain / replay)
+        - callwarden-scan (decode / rules / output scanner)
+        - callwarden-ffi (C ABI / WardenRuntime / renderer)
+        - conformance vectors
+        - docs / build / CI
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Minimal steps, input JSON and expected vs actual verdict (a conformance-vector-shaped snippet is ideal)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: v0.1.0-m1 or commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (Apple Silicon)
+        - Linux x86_64
+        - Linux aarch64
+        - Windows x86_64
+        - Raspberry Pi 4B / other aarch64 SBC
+        - other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-flight
+      options:
+        - label: I ran `cargo test --workspace` and the conformance exam is 55/55 on my checkout
+        - label: This is not a security vulnerability (those go to security advisories)

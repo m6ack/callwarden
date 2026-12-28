@@ -17,6 +17,7 @@
 
 use std::ffi::{c_char, CString};
 use std::panic::catch_unwind;
+use std::sync::Mutex;
 
 use callwarden_schema::audit::AuditEntry;
 use callwarden_schema::decision::Decision;
@@ -28,10 +29,13 @@ use callwarden_schema::WardenError;
 use crate::runtime::WardenRuntime;
 
 /// Opaque engine handle: validated bundle + runtime (owns the audit chain
-/// tail). Evaluation legitimately advances the chain tail, which is why
-/// evaluate re-casts through `*mut CwEngine` internally.
+/// tail). The runtime sits behind a `Mutex` so one engine can be shared
+/// across threads (`CwEngine: Send + Sync`, per ADR-0003): every
+/// evaluation legitimately advances the shared audit chain tail, and the
+/// lock serializes exactly that mutation. Lock poisoning is mapped to
+/// `GW-015` — never a panic across the boundary.
 pub struct CwEngine {
-    pub runtime: WardenRuntime,
+    pub runtime: Mutex<WardenRuntime>,
 }
 
 /// Opaque session handle: session-scoped state snapshot.
@@ -44,9 +48,11 @@ pub struct CwSession {
 // ---------------------------------------------------------------------------
 
 fn error_json(code: u32, reason: ReasonCode, message: &str) -> String {
-    let safe_message = message.replace('\\', "\\\\").replace('"', "\\\"");
+    // serde_json encodes newlines/control characters safely — a hostile
+    // message can never break the returned JSON envelope.
+    let safe_message = serde_json::to_string(message).unwrap_or_else(|_| String::from("\"\""));
     format!(
-        "{{\"ok\":false,\"error\":{{\"code\":{},\"reason_code\":\"{}\",\"message\":\"{}\"}}}}",
+        "{{\"ok\":false,\"error\":{{\"code\":{},\"reason_code\":\"{}\",\"message\":{}}}}}",
         code,
         reason.as_str(),
         safe_message
@@ -120,16 +126,18 @@ fn build_bundle_from_bytes(bytes: &[u8]) -> Result<CompiledBundle, WardenError> 
         .get("registry")
         .cloned()
         .unwrap_or(serde_json::Value::Null);
-    let active: Vec<callwarden_schema::capability::Capability> = registry_fixture
-        .get("active")
-        .and_then(|v| v.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|c| serde_json::from_value(c.clone()).ok())
-                .collect()
-        })
-        .unwrap_or_default();
+    // Fail-closed: every active entry must parse AND validate — an
+    // illegal manifest is rejected outright, never silently dropped
+    // (bottom line 3 posture on the registry surface).
+    let mut active = Vec::new();
+    if let Some(items) = registry_fixture.get("active").and_then(|v| v.as_array()) {
+        for c in items {
+            let bytes = serde_json::to_vec(c).map_err(|e| {
+                WardenError::CapabilityInvalid(format!("capability serialize: {e}"))
+            })?;
+            active.push(callwarden_schema::parse_and_validate_capability(&bytes)?);
+        }
+    }
     if active.is_empty() {
         return Err(WardenError::CapabilityInvalid(String::from(
             "bundle registry requires at least one active capability",
@@ -200,7 +208,9 @@ pub unsafe extern "C" fn cw_engine_new(
                 // WardenRuntime preserves the no-bypass chain bookkeeping.
                 let runtime =
                     WardenRuntime::new(bundle, Box::new(NullSink), env!("CARGO_PKG_VERSION"));
-                Ok(CwEngine { runtime })
+                Ok(CwEngine {
+                    runtime: Mutex::new(runtime),
+                })
             })()
         })
         .unwrap_or_else(|_| Err(String::from("panic contained in cw_engine_new")))
@@ -323,7 +333,7 @@ pub unsafe extern "C" fn cw_session_free(session: *mut CwSession) {
 #[no_mangle]
 pub unsafe extern "C" fn cw_session_evaluate(
     session: *mut CwSession,
-    engine: *mut CwEngine,
+    engine: *const CwEngine,
     ctx_json: *const c_char,
     ctx_len: usize,
     event_json: *const c_char,
@@ -357,7 +367,15 @@ pub unsafe extern "C" fn cw_session_evaluate(
                 // SAFETY: both addresses were validated non-null above
                 // (inside this fn's outer unsafe block).
                 let session_ref: &mut CwSession = &mut *(session_addr as *mut CwSession);
-                let runtime = &mut (*(engine_addr as *mut CwEngine)).runtime;
+                let engine_ref = &*(engine_addr as *const CwEngine);
+                // A poisoned lock means a prior evaluation panicked while
+                // holding the chain tail — fail closed with GW-015.
+                let mut runtime = match engine_ref.runtime.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => {
+                        return Err(internal_error("engine runtime lock poisoned — fail closed"))
+                    }
+                };
                 let state = &mut session_ref.state;
                 match runtime.evaluate_and_audit(state, &ctx, &event) {
                     Ok((decision, _delta, entry)) => Ok(ok_result_json(&decision, &entry)),
