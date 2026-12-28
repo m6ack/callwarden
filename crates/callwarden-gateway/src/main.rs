@@ -6,6 +6,9 @@ use std::io::Write;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("proxy") {
+        std::process::exit(callwarden_gateway::proxy::run(&args[1..]));
+    }
     match callwarden_gateway::config::parse_args(&args) {
         Err(callwarden_gateway::config::ArgError::Help) => {
             println!("{}", callwarden_gateway::config::help_text());
