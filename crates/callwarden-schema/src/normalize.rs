@@ -100,3 +100,38 @@ fn is_path_field(key: &str) -> bool {
         "path" | "file" | "dir" | "directory" | "resolved" | "target"
     )
 }
+
+/// Strict variant of [`normalize_value`] used at the kernel entry: like
+/// [`normalize_value`], but a **key collision after NFC normalization**
+/// (e.g. `e` + combining acute and `é` normalizing to the same key) is
+/// rejected instead of silently last-wins — returning
+/// [`crate::WardenError::StrictParse`] so the call is denied (`GW-003`).
+pub fn normalize_value_strict(val: &Value) -> Result<Value, crate::WardenError> {
+    match val {
+        Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(normalize_value_strict(item)?);
+            }
+            Ok(Value::Array(out))
+        }
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                let key = normalize_string(k);
+                let value = if is_path_field(&key) {
+                    normalize_value_deep_path(v)
+                } else {
+                    normalize_value_strict(v)?
+                };
+                if out.insert(key.clone(), value).is_some() {
+                    return Err(crate::WardenError::StrictParse(format!(
+                        "duplicate key `{key}` after Unicode NFC normalization"
+                    )));
+                }
+            }
+            Ok(Value::Object(out))
+        }
+        other => Ok(normalize_value(other)),
+    }
+}

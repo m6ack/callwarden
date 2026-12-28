@@ -232,8 +232,12 @@ pub enum Event {
     ResetTaint {
         session: String,
         principal: String,
-        /// Explicit reset is a confirmed operation (FR-TAINT-06).
-        confirm_token: ConfirmToken,
+        /// Explicit reset is a confirmed operation (FR-TAINT-06). `None`
+        /// is the request phase: the kernel replies `need_confirm` and
+        /// issues a challenge for the reset op; `Some(token)` is the
+        /// confirmed phase that clears the watermark.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm_token: Option<ConfirmToken>,
     },
     SessionBegin {
         session: String,

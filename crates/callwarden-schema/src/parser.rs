@@ -164,8 +164,15 @@ fn write_canonical(value: &Value, out: &mut String) {
         }
         Value::Object(map) => {
             out.push('{');
+            // Sort explicitly instead of relying on serde_json's internal
+            // map ordering: if any crate in the workspace ever enables the
+            // `serde_json/preserve_order` feature the map silently becomes
+            // insertion-ordered and canonical output would degrade.
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
             let mut first = true;
-            for (k, v) in map {
+            for k in keys {
+                let v = &map[k];
                 if v.is_null() {
                     // Null-valued keys are omitted in canonical form.
                     continue;
