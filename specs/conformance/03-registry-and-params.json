@@ -1,0 +1,343 @@
+{
+  "suite": "registry-and-params",
+  "vectors": [
+    {
+      "id": "GV-REG-001",
+      "verifies": ["FR-GATE-01", "FR-GATE-10", "NR-UX-04"],
+      "desc": "an unregistered tool is denied with a nearest-name hint instead of silent failure",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "notes_red", "args": { "path": "~/notes/today.md" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-001", "nearest": "read_notes" }
+        ]
+      }
+    },
+    {
+      "id": "GV-REG-002",
+      "verifies": ["FR-GATE-01"],
+      "desc": "a disabled tool stays denied even while its manifest is still present",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [],
+          "disabled": ["read_notes"]
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-002" }
+        ]
+      }
+    },
+    {
+      "id": "GV-REG-003",
+      "verifies": ["FR-GATE-02"],
+      "desc": "a missing required parameter is a schema violation",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": {} }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-003" }
+        ]
+      }
+    },
+    {
+      "id": "GV-REG-004",
+      "verifies": ["FR-GATE-02"],
+      "desc": "an unknown parameter field is rejected even when all required fields are present",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md", "raw_mode": true } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-004" }
+        ]
+      }
+    },
+    {
+      "id": "GV-REG-005",
+      "verifies": ["FR-GATE-02", "FR-GATE-05"],
+      "desc": "a parameter beyond its registered maximum is out of range",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "command_allowlists": [
+            { "tool": "run_command", "binaries": ["/usr/bin/git"], "arg_patterns": ["status"] }
+          ],
+          "rules": [
+            { "id": "allow-run-cmd", "match": { "tool": "run_command", "risk_level": "L3" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "run_command",
+              "description_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "risk_level": "L3",
+              "access": "write",
+              "data_level": "device",
+              "params": {
+                "argv": { "type": "array", "required": true, "max_length": 32 },
+                "timeout_s": { "type": "integer", "required": false, "minimum": 1, "maximum": 600 }
+              },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": false },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "run_command", "args": { "argv": ["/usr/bin/git", "status"], "timeout_s": 999999 } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-005" }
+        ]
+      }
+    },
+    {
+      "id": "GV-REG-006",
+      "verifies": ["FR-GATE-01", "FR-MODE-08"],
+      "desc": "a policy-referenced tool with no capability manifest is denied by default (bottom line 3), with no switch to allow it",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-backup", "match": { "tool": "backup_sync" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "backup_sync", "args": { "direction": "up" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-014" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CMD-001",
+      "verifies": ["FR-GATE-14", "FR-GATE-09"],
+      "desc": "a command inside the allowlist (binary + arg pattern) is allowed",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "command_allowlists": [
+            { "tool": "run_command", "binaries": ["/usr/bin/git"], "arg_patterns": ["status", "log --oneline -*"] }
+          ],
+          "rules": [
+            { "id": "allow-run-cmd", "match": { "tool": "run_command", "risk_level": "L3" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "run_command",
+              "description_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "risk_level": "L3",
+              "access": "write",
+              "data_level": "device",
+              "params": {
+                "argv": { "type": "array", "required": true, "max_length": 32 },
+                "timeout_s": { "type": "integer", "required": false, "minimum": 1, "maximum": 600 }
+              },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": false },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "run_command", "args": { "argv": ["/usr/bin/git", "status"] } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CMD-002",
+      "verifies": ["FR-GATE-09"],
+      "desc": "a destructive command pattern is blocked as defense-in-depth even though the tool itself is allowed",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "command_allowlists": [
+            { "tool": "run_command", "binaries": ["/bin/rm"], "arg_patterns": ["-*"] }
+          ],
+          "rules": [
+            { "id": "allow-run-cmd", "match": { "tool": "run_command", "risk_level": "L3" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "run_command",
+              "description_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "risk_level": "L3",
+              "access": "write",
+              "data_level": "device",
+              "params": {
+                "argv": { "type": "array", "required": true, "max_length": 32 },
+                "timeout_s": { "type": "integer", "required": false, "minimum": 1, "maximum": 600 }
+              },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": false },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "run_command", "args": { "argv": ["/bin/rm", "-rf", "/home/user"] } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-020" }
+        ]
+      }
+    }
+  ]
+}

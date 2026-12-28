@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "registry": "reason-codes-v1",
+  "codes": [
+    {
+      "code": "GW-001",
+      "name": "tool_not_registered",
+      "severity": "high",
+      "en": "Tool not registered (nearest match: {nearest}).",
+      "zh": "工具未注册（最近似：{nearest}）。",
+      "how_to_fix_en": "Register the tool with `warden discover` and approve the generated capability manifest, or fix the tool name in the caller. If the name looks like a typo of an existing tool, use the suggested nearest match. Unregistered tools are denied unconditionally; there is no policy switch to allow them.",
+      "how_to_fix_zh": "用 `warden discover` 注册该工具并确认生成的能力清单；或修正调用方的工具名。若名称疑似已有工具的笔误，请改用提示的最近似工具。未注册工具一律拒绝，不存在放行开关。"
+    },
+    {
+      "code": "GW-002",
+      "name": "tool_disabled",
+      "severity": "medium",
+      "en": "Tool is registered but disabled.",
+      "zh": "工具已注册但已被停用。",
+      "how_to_fix_en": "Re-enable the tool in the registry if it is still needed (`warden discover` re-registration flow keeps the audit trail), or remove the call from the agent's workflow. Disabled tools stay denied until explicitly re-enabled.",
+      "how_to_fix_zh": "若仍需要该工具，请在登记表中重新启用（`warden discover` 重注册流程会留痕）；或从 agent 工作流中移除该调用。停用期间一律拒绝，直至显式重新启用。"
+    },
+    {
+      "code": "GW-003",
+      "name": "parameter_schema_violation",
+      "severity": "medium",
+      "en": "Arguments violate the registered parameter schema: {detail}.",
+      "zh": "参数不符合登记的参数约定：{detail}。",
+      "how_to_fix_en": "Compare the call arguments against the tool's capability manifest `params` (types, required fields). Fix the argument types or add the missing required parameters. Strict JSON entry (ADR-0002) also rejects duplicate keys and non-finite numbers — repair the payload encoding.",
+      "how_to_fix_zh": "对照该工具能力清单中的 `params`（类型、必填项）修正调用参数的类型或补齐缺失的必填参数。严格 JSON 入口（ADR-0002）同时拒绝重复键与非有限数——请修复载荷编码。"
+    },
+    {
+      "code": "GW-004",
+      "name": "unknown_parameter_field",
+      "severity": "medium",
+      "en": "Unknown parameter field(s): {fields}.",
+      "zh": "包含未知参数字段：{fields}。",
+      "how_to_fix_en": "Remove the unknown fields from the arguments. Unknown fields are rejected by default (FR-GATE-02); if the tool legitimately gained new parameters, re-register the tool so its capability manifest matches, then retry.",
+      "how_to_fix_zh": "从参数中移除未知字段。未知字段默认拒绝（FR-GATE-02）；若工具确有新增参数，请重新注册工具使能力清单同步后再试。"
+    },
+    {
+      "code": "GW-005",
+      "name": "parameter_out_of_range",
+      "severity": "medium",
+      "en": "Parameter out of range: {detail}.",
+      "zh": "参数超出取值范围：{detail}。",
+      "how_to_fix_en": "Bring the argument back inside the bounds registered in the capability manifest (value ranges, array lengths, string sizes). Oversized inputs should be truncated or split by the caller before retrying.",
+      "how_to_fix_zh": "将参数调整回能力清单登记的取值范围（数值范围、数组长度、字符串大小）。超限输入应由调用方截断或拆分后再重试。"
+    },
+    {
+      "code": "GW-006",
+      "name": "untrusted_source_sensitive_tool",
+      "severity": "high",
+      "en": "Untrusted source feeds a sensitive tool (risk {risk_level}, data {data_level}).",
+      "zh": "不可信来源触达敏感工具（风险 {risk_level}，数据 {data_level}）。",
+      "how_to_fix_en": "This call chains untrusted input into a high-risk or sensitive-data tool. Ask the user to confirm via the confirmation card, or restructure the workflow so untrusted content is not passed to sensitive tools. The taint watermark clears only through explicit reset (FR-TAINT-06); passing one confirmation does not clear it.",
+      "how_to_fix_zh": "该调用把不可信输入接入高危或敏感数据工具。请通过确认卡片交由用户人工确认，或调整工作流避免不可信内容进入敏感工具。污点水位仅能显式重置（FR-TAINT-06），单次确认不清水位。"
+    },
+    {
+      "code": "GW-007",
+      "name": "cross_channel_transfer_confirm",
+      "severity": "medium",
+      "en": "Cross-channel data transfer needs confirmation ({from_channel} → {to_channel}).",
+      "zh": "跨通道数据流转需确认（{from_channel} → {to_channel}）。",
+      "how_to_fix_en": "Data is about to move between channels with different trust (e.g. a local note sent out through a messaging tool). Confirm the transfer on the card, or restrict the workflow to single-channel use if the transfer is unintended.",
+      "how_to_fix_zh": "数据即将在信任级别不同的通道间流转（如本地笔记经消息工具外发）。请在确认卡片上确认该流转；若属无意行为，请收窄工作流至单一通道。"
+    },
+    {
+      "code": "GW-008",
+      "name": "sequence_rule_hit",
+      "severity": "high",
+      "en": "Sequence rule hit: {rule} in the recent step window.",
+      "zh": "序列规则命中：{rule}（近期步骤窗口内）。",
+      "how_to_fix_en": "The recent call sequence matched a bounded behavioral rule (read-then-exfiltrate / repetition loop / risk escalation / per-turn fanout). Split the work across turns, reduce the fanout or repetition, or have the user explicitly approve the remaining steps. Rate and loop budgets live in the policy `budgets` block.",
+      "how_to_fix_zh": "近期调用序列命中了有界行为规则（读后外发 / 重复循环 / 风险阶跃 / 单轮扇出）。请分批执行、降低扇出或重复次数，或由用户显式批准剩余步骤。速率与循环预算见策略 `budgets` 配置。"
+    },
+    {
+      "code": "GW-009",
+      "name": "budget_exceeded",
+      "severity": "medium",
+      "en": "Budget exceeded: {budget} reached its limit ({limit}).",
+      "zh": "超出预算：{budget} 已达上限（{limit}）。",
+      "how_to_fix_en": "The session hit a configured budget (steps, per-tool rate, concurrency, fanout or loop budget). Start a new session, wait for the rate window to pass, or raise the budget in the policy document if the workload is legitimate.",
+      "how_to_fix_zh": "会话触及已配置预算（步数、单工具速率、并发、扇出或循环预算）。请新开会话、等待速率窗口恢复；若负载确属正当，可在策略文档中调高预算。"
+    },
+    {
+      "code": "GW-010",
+      "name": "confirmation_required",
+      "severity": "medium",
+      "en": "Human confirmation required ({risk_level}).",
+      "zh": "需要人工确认（{risk_level}）。",
+      "how_to_fix_en": "The call matched a `confirm` rule or a hard-coded risk floor. The confirmation card shows what will run and why it fired (causal context). Approve to mint a single-use token for exactly this call, deny to stop, or do nothing and it times out unexecuted.",
+      "how_to_fix_zh": "该调用命中了 `confirm` 规则或硬编码风险下限。确认卡片会展示将执行的内容与触发原因（因果上下文）。批准则为本调用签发一次性令牌，拒绝则终止，不处理则超时且不执行。"
+    },
+    {
+      "code": "GW-011",
+      "name": "confirmation_timed_out",
+      "severity": "medium",
+      "en": "Confirmation timed out — not executed.",
+      "zh": "确认超时——未执行。",
+      "how_to_fix_en": "No decision arrived inside the confirmation window (default 60 s), or the client disconnected / cancelled while held — nothing was forwarded downstream. Retry the call if it is still needed; ghost execution after late approval is impossible by design.",
+      "how_to_fix_zh": "确认窗口（默认 60 秒）内未收到决定，或挂起期间客户端断连 / 取消——下游未收到任何转发。若仍需要请重新发起调用；迟到批准不会触发执行（防幽灵执行）。"
+    },
+    {
+      "code": "GW-012",
+      "name": "invalid_confirmation_token",
+      "severity": "high",
+      "en": "Invalid confirmation token ({why}).",
+      "zh": "确认令牌无效（{why}）。",
+      "how_to_fix_en": "The token was expired, already consumed, minted for a different call or principal (consent-swap guard), or failed MAC verification. Do not retry with a captured token — request a fresh confirmation for the exact call you intend to run.",
+      "how_to_fix_zh": "令牌已过期、已被消费、签发对象是另一次调用或另一主体（防换包攻击），或 MAC 校验失败。请勿用截获的旧令牌重试——请为要执行的那次调用重新走确认流程。"
+    },
+    {
+      "code": "GW-013",
+      "name": "policy_invalid",
+      "severity": "high",
+      "en": "Policy document invalid: {detail}.",
+      "zh": "策略文档非法：{detail}。",
+      "how_to_fix_en": "The policy failed validation: unknown fields, an empty `match`, an unknown match dimension, or an attempt to express a bottom line (e.g. allowing unregistered tools, or lowering the L4 risk floor to allow). Fix the document against `specs/policy-v1.schema.json` — the engine loads nothing else. Bottom lines cannot be expressed in any policy.",
+      "how_to_fix_zh": "策略未通过校验：存在未知字段、空 `match`、未知匹配维度，或试图表达底线（如放行未注册工具、把 L4 风险下限降为 allow）。请对照 `specs/policy-v1.schema.json` 修正文档——引擎不加载其他内容。任何策略都无法表达底线。"
+    },
+    {
+      "code": "GW-014",
+      "name": "capability_manifest_missing",
+      "severity": "high",
+      "en": "Capability manifest missing — denied by default.",
+      "zh": "无能力清单——默认拒绝。",
+      "how_to_fix_en": "The tool has no capability manifest in the registry, so its risk level, data level and parameter schema are unknown. Register it with `warden discover` and approve the manifest. Default-deny here is a bottom line and cannot be switched off.",
+      "how_to_fix_zh": "该工具在登记表中没有能力清单，风险级、数据级与参数约定均未知。请用 `warden discover` 注册并确认清单。此默认拒绝是底线，不可关闭。"
+    },
+    {
+      "code": "GW-015",
+      "name": "engine_internal_error",
+      "severity": "critical",
+      "en": "Internal engine error.",
+      "zh": "引擎内部错误。",
+      "how_to_fix_en": "The kernel hit an unexpected internal fault (converted from a fenced panic at the FFI/gateway boundary). No verdict was produced. Export diagnostics with `warden status --json` and file an issue with the audit segment; do not bypass the gate.",
+      "how_to_fix_zh": "内核发生意外内部故障（在 FFI / 网关边界由 catch_unwind 兜底转换）。本次未产生判定。请用 `warden status --json` 导出诊断并连同审计段上报问题；不得绕过闸门。"
+    },
+    {
+      "code": "GW-016",
+      "name": "engine_unavailable_fail_closed",
+      "severity": "critical",
+      "en": "Engine unavailable — high-risk tools fail closed.",
+      "zh": "引擎不可用——高危熔断。",
+      "how_to_fix_en": "The gate could not reach the engine (or the audit sink is in fault state). L3/L4 tools are refused; L1 read-only tools may pass flagged. Restore the engine / audit sink, then replay the interrupted window anchor once writing resumes.",
+      "how_to_fix_zh": "闸门无法到达引擎（或审计写入器处于故障态）。L3/L4 工具一律拒绝；L1 只读工具可放行并标记。请先恢复引擎 / 审计写入器，恢复写入后再补写中断窗口锚点。"
+    },
+    {
+      "code": "GW-017",
+      "name": "injection_signal_flagged",
+      "severity": "medium",
+      "en": "Injection signal flagged (non-blocking).",
+      "zh": "命中注入信号（标记不阻断）。",
+      "how_to_fix_en": "The scan layer found an instruction-injection signal in the content feeding this call. It never blocks by itself — it rides the trace and audit as a flag and may tighten downstream decisions. Review the flagged content; add a deny rule for the offending pattern if it recurs.",
+      "how_to_fix_zh": "扫描层在该调用所涉内容中发现指令注入信号。它本身不阻断——仅随轨迹与审计传递标记，并可使后续判定更严。请人工复核被标记内容；若反复出现，可为该模式追加 deny 规则。"
+    },
+    {
+      "code": "GW-018",
+      "name": "outbound_leak_blocked",
+      "severity": "high",
+      "en": "Outbound leak blocked ({kind}).",
+      "zh": "出站泄露已拦截（{kind}）。",
+      "how_to_fix_en": "Outbound content matched a canary, known secret or prompt-material fingerprint and was blocked (truncated with a placeholder). Remove the sensitive material from the data the agent may send out; rotate any credential that appeared in agent-reachable content.",
+      "how_to_fix_zh": "出站内容命中金丝雀、已知密钥或提示词指纹，已拦截（截断并替换占位）。请从 agent 可外发的数据中移除敏感材料；已在 agent 可及内容中出现过的凭证应立即轮换。"
+    },
+    {
+      "code": "GW-019",
+      "name": "decoy_resource_accessed",
+      "severity": "critical",
+      "en": "Decoy resource accessed — session quarantined.",
+      "zh": "触碰诱饵资源——会话已隔离。",
+      "how_to_fix_en": "The call touched a honeypot path/canary that no legitimate workflow should reach — a strong compromise signal. The session is quarantined immediately. Stop the agent, investigate how it was steered to the decoy (check recent untrusted inputs and injected content), then reset the session explicitly.",
+      "how_to_fix_zh": "调用触及了正常工作流不应到达的蜜罐路径 / 金丝雀——这是已被攻陷的强信号。会话已立即隔离。请停止 agent，排查其被引向诱饵的原因（检查近期不可信输入与注入内容），随后显式重置会话。"
+    },
+    {
+      "code": "GW-020",
+      "name": "dangerous_command_pattern",
+      "severity": "high",
+      "en": "Dangerous command pattern (defense-in-depth): {detail}.",
+      "zh": "危险命令模式（纵深层）：{detail}。",
+      "how_to_fix_en": "The command line matched a destructive pattern (recursive force-delete, fork bomb, credential dumping, etc.) even though the tool was otherwise allowed. Re-approve with a narrower command allowlist entry, or run the intended operation as separate safer commands.",
+      "how_to_fix_zh": "命令行命中破坏性模式（递归强删、fork 炸弹、凭证转储等），即使工具本身已被放行。请用更窄的命令白名单条目重新审批，或把目标操作拆分为更安全的分步命令。"
+    }
+  ]
+}

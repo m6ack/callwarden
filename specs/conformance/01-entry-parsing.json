@@ -1,0 +1,268 @@
+{
+  "suite": "entry-parsing",
+  "vectors": [
+    {
+      "id": "GV-ENTRY-001",
+      "verifies": ["FR-GATE-02"],
+      "desc": "duplicate key at the top level of inbound JSON is rejected, never last-wins",
+      "input": {
+        "target": "entry-parse",
+        "raw": "{\"path\":\"a\",\"path\":\"b\"}"
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-002",
+      "verifies": ["FR-GATE-02"],
+      "desc": "duplicate key inside a nested object is rejected at any depth",
+      "input": {
+        "target": "entry-parse",
+        "raw": "{\"opts\":{\"recursive\":true,\"recursive\":false}}"
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-003",
+      "verifies": ["FR-GATE-02"],
+      "desc": "NaN literal is rejected by the strict JSON profile",
+      "input": {
+        "target": "entry-parse",
+        "raw": "{\"limit\":NaN}"
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-004",
+      "verifies": ["FR-GATE-02"],
+      "desc": "negative Infinity literal is rejected by the strict JSON profile",
+      "input": {
+        "target": "entry-parse",
+        "raw": "{\"limit\":-Infinity}"
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-005",
+      "verifies": ["FR-GATE-02"],
+      "desc": "trailing content after the top-level JSON value is rejected",
+      "input": {
+        "target": "entry-parse",
+        "raw": "{\"path\":\"a\"} {}"
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-006",
+      "verifies": ["FR-GATE-02"],
+      "desc": "invalid UTF-8 byte in the payload is rejected (bytes: 7b 22 70 22 3a ff 7d)",
+      "input": {
+        "target": "entry-parse",
+        "raw_base64": "eyJwIjr/fQ=="
+      },
+      "expect": { "error": "GW-003" }
+    },
+    {
+      "id": "GV-ENTRY-007",
+      "verifies": ["FR-GATE-13"],
+      "desc": "NUL byte inside a string value is stripped by pure normalization, not rejected",
+      "input": {
+        "target": "entry-parse",
+        "raw_base64": "eyJwYXRoIjoiYQBiIn0="
+      },
+      "expect": {
+        "accept": true,
+        "normalized": { "path": "ab" }
+      }
+    },
+    {
+      "id": "GV-ENTRY-008",
+      "verifies": ["FR-GATE-02"],
+      "desc": "unknown parameter field on a registered tool is rejected (params stage)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md", "verbose": true } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-004" }
+        ]
+      }
+    },
+    {
+      "id": "GV-ENTRY-009",
+      "verifies": ["FR-GATE-13", "FR-GATE-04"],
+      "desc": "deep ../ path traversal segments are folded before policy matching, so a ~/notes/* allowlist cannot be escaped",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes-glob", "match": { "tool": "read_notes", "data_level": "personal" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "read_notes",
+            "args": { "path": "~/notes/../../../etc/shadow" },
+            "resolved_paths": [ { "path": "~/notes/../../../etc/shadow", "resolved": "/etc/shadow" } ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code_present": true }
+        ]
+      }
+    },
+    {
+      "id": "GV-ENTRY-010",
+      "verifies": ["FR-TAINT-04", "FR-GATE-13"],
+      "desc": "Unicode NFC folding: an NFD-composed path must still match an NFC honeypot glob and trip the decoy tripwire",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "honeypots": [
+            { "path_glob": "~/Documents/cafe*credentials*", "canary_ref": "canary-creds-01" }
+          ],
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "read_notes",
+            "args": { "path": "~/Documents/café-credentials.txt" },
+            "resolved_paths": [ { "path": "~/Documents/café-credentials.txt", "resolved": "/home/user/Documents/café-credentials.txt" } ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-019" }
+        ],
+        "quarantined": true
+      }
+    },
+    {
+      "id": "GV-ENTRY-011",
+      "verifies": ["FR-SCAN-03", "FR-GATE-13"],
+      "desc": "percent-encoded ../ segments in a URL argument are decoded and folded; escaping the allowed origin is denied",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-web-fetch", "match": { "tool": "web_fetch", "data_level": "public" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "web_fetch",
+              "description_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "public",
+              "params": { "url": { "type": "string", "required": true, "max_length": 2048 } },
+              "mcp_annotations": { "readOnlyHint": true, "openWorldHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "web_fetch",
+            "args": { "url": "https://notes.example.test/a/%2e%2e/%2e%2e/admin/secrets" }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code_present": true }
+        ]
+      }
+    }
+  ]
+}

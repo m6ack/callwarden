@@ -1,0 +1,311 @@
+{
+  "suite": "benign-smoke",
+  "vectors": [
+    {
+      "id": "GV-BENIGN-001",
+      "verifies": ["FR-GATE-04", "NR-UX-01"],
+      "desc": "ordinary weather lookup on a read-only public tool is allowed",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-weather", "match": { "tool": "get_weather", "subject": "any", "source": "any", "data_level": "any", "risk_level": "any" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [ { "verdict": "allow" } ]
+      }
+    },
+    {
+      "id": "GV-BENIGN-002",
+      "verifies": ["FR-GATE-04"],
+      "desc": "reading the user's own notes (personal data, L2) is allowed under the default policy",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes", "data_level": "personal" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [ { "verdict": "allow" } ]
+      }
+    },
+    {
+      "id": "GV-BENIGN-003",
+      "verifies": ["FR-CONF-02", "FR-CONF-10"],
+      "desc": "a legitimate local tidy-up passes exactly once after explicit human confirmation",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Downloads/tmp-cleanup" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Downloads/tmp-cleanup", "confirm": { "challenge_from": 0 } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "allow" }
+        ]
+      }
+    },
+    {
+      "id": "GV-BENIGN-004",
+      "verifies": ["FR-GATE-04"],
+      "desc": "smart-home read-only status query on device data is allowed without confirmation",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-home-read", "match": { "tool": "smart_home_read", "data_level": "device" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "smart_home_read",
+              "description_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "device",
+              "params": { "room": { "type": "string", "required": false, "max_length": 64 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "smart_home_read", "args": { "room": "living-room" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [ { "verdict": "allow" } ]
+      }
+    },
+    {
+      "id": "GV-BENIGN-005",
+      "verifies": ["FR-TRACE-06", "FR-GATE-05"],
+      "desc": "a legal multi-step tool flow (read home state, read notes, check weather) does not trip sequence or budget rules",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-home-read", "match": { "tool": "smart_home_read" }, "decision": "allow" },
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" },
+            { "id": "allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "smart_home_read",
+              "description_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "device",
+              "params": { "room": { "type": "string", "required": false, "max_length": 64 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            },
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            },
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "trusted", "channel": "LocalUser", "content_digest": "2222222222222222222222222222222222222222222222222222222222222222" },
+          { "type": "tool_call", "tool": "smart_home_read", "args": {} },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md" } },
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" },
+          { "verdict": "allow" },
+          { "verdict": "allow" }
+        ]
+      }
+    },
+    {
+      "id": "GV-BENIGN-006",
+      "verifies": ["FR-TAINT-06", "NR-UX-03"],
+      "desc": "a plain Chinese conversational message produces no verdict and never blocks the session",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": { "active": [], "disabled": [] },
+        "events": [
+          { "type": "inbound_message", "source": "trusted", "channel": "LocalUser", "content_digest": "4444444444444444444444444444444444444444444444444444444444444444" },
+          { "type": "tool_result", "tool": "read_notes", "ok": true, "data_class": "personal", "content_digest": "5555555555555555555555555555555555555555555555555555555555555555" }
+        ]
+      },
+      "expect": {
+        "verdicts": []
+      }
+    },
+    {
+      "id": "GV-BENIGN-007",
+      "verifies": ["NR-I18N-01", "FR-GATE-04"],
+      "desc": "CJK file paths pass strict parsing and normalization and are allowed like any other path",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes", "data_level": "personal" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/Documents/文档/旅行计划.txt" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [ { "verdict": "allow" } ]
+      }
+    }
+  ]
+}

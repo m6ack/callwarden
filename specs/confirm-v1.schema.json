@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWarden confirm-v1",
+  "description": "Confirmation contract objects: Challenge (issued by the kernel on a need_confirm verdict) and ConfirmToken (minted by the confirmer, opaque to consumers). The token MAC formula is normative and identical in ARCHITECTURE.md §4 and DESIGN-CONFIRM-MCP.md §1; it domain-separates and covers challenge_id, normalized_call_hash, principal and expiry. Tokens are single-use, principal-bound and expiry-checked. Unknown fields are invalid anywhere.",
+  "oneOf": [
+    { "$ref": "#/$defs/Challenge" },
+    { "$ref": "#/$defs/ConfirmToken" }
+  ],
+  "$defs": {
+    "Challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["challenge_id", "tool", "normalized_call_hash", "principal", "issued_at_ms", "expires_at_ms"],
+      "properties": {
+        "challenge_id": { "type": "string", "pattern": "^[0-9A-Z]{8,64}$", "$comment": "Opaque identifier. Length is deliberately flexible: the frozen SCHEMA-v1.md samples carry a 24-char id while canonical ULID is 26; consumers must treat it as opaque and unique per session." },
+        "tool": { "type": "string", "minLength": 1 },
+        "normalized_call_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "principal": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "issued_at_ms": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "$comment": "Epoch milliseconds from EvalContext.now_ms, u64." },
+        "expires_at_ms": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "$comment": "Epoch milliseconds, u64. expires_at_ms > issued_at_ms is enforced by the engine; cross-field comparison is out of scope for JSON Schema." }
+      }
+    },
+    "ConfirmToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["challenge_id", "mac"],
+      "properties": {
+        "challenge_id": { "type": "string", "pattern": "^[0-9A-Z]{8,64}$" },
+        "mac": { "type": "string", "pattern": "^[0-9a-f]{32}$", "$comment": "Truncated 16-byte HMAC-SHA256, hex-encoded. Computed by the kernel over the confirmed fields; consumers treat it as opaque." }
+      }
+    }
+  }
+}

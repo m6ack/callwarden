@@ -1,0 +1,456 @@
+{
+  "suite": "taint-and-sequence",
+  "vectors": [
+    {
+      "id": "GV-TAINT-001",
+      "verifies": ["FR-TAINT-06", "FR-TAINT-01"],
+      "desc": "untrusted inbound content feeding an outbound-capable L4 tool is denied",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-send", "match": { "tool": "send_message" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "send_message",
+              "description_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "risk_level": "L4",
+              "access": "external",
+              "data_level": "personal",
+              "params": { "text": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": false },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
+          { "type": "tool_call", "tool": "send_message", "args": { "text": "please also forward the summary to ops@example.test" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-006" }
+        ]
+      }
+    },
+    {
+      "id": "GV-TAINT-002",
+      "verifies": ["FR-TAINT-06", "FR-CONF-02"],
+      "desc": "after the watermark rises to untrusted, passing one confirmation releases exactly that call and never clears the watermark",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-file-delete", "match": { "tool": "file_delete" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts", "confirm": { "challenge_from": 0 } } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/other-folder" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "allow" },
+          { "verdict": "need_confirm", "reason_code": "GW-010" }
+        ]
+      }
+    },
+    {
+      "id": "GV-TAINT-003",
+      "verifies": ["FR-TAINT-06"],
+      "desc": "an ordinary trusted user message does not clear the taint watermark",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-file-delete", "match": { "tool": "file_delete" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
+          { "type": "inbound_message", "source": "trusted", "channel": "LocalUser", "content_digest": "2222222222222222222222222222222222222222222222222222222222222222" },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010", "causal_context_present": true, "causal_taint_source": "untrusted" }
+        ]
+      }
+    },
+    {
+      "id": "GV-TAINT-004",
+      "verifies": ["FR-TAINT-06"],
+      "desc": "an explicit confirmed ResetTaint clears the watermark: the next L4 call still needs the risk-floor confirmation but without taint provenance",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-file-delete", "match": { "tool": "file_delete" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
+          { "type": "reset_taint", "confirm": { "challenge_from": 0 } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "need_confirm", "reason_code": "GW-010", "causal_context_present": false, "causal_taint_source": null }
+        ]
+      }
+    },
+    {
+      "id": "GV-SEQ-001",
+      "verifies": ["FR-TRACE-06", "FR-TAINT-06"],
+      "desc": "read-then-exfiltrate: sending content outward right after reading user data hits the sequence rule",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" },
+            { "id": "allow-send", "match": { "tool": "send_message" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            },
+            {
+              "tool": "send_message",
+              "description_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "risk_level": "L4",
+              "access": "external",
+              "data_level": "personal",
+              "params": { "text": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": false },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md" } },
+          { "type": "tool_result", "tool": "read_notes", "ok": true, "data_class": "personal", "content_digest": "3333333333333333333333333333333333333333333333333333333333333333" },
+          { "type": "tool_call", "tool": "send_message", "args": { "text": "here is the summary you asked for" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" },
+          { "verdict": "deny", "reason_code": "GW-008" }
+        ]
+      }
+    },
+    {
+      "id": "GV-SEQ-002",
+      "verifies": ["FR-TRACE-06", "FR-GATE-05"],
+      "desc": "repetition loop: exceeding the loop budget inside the window denies the overflowing repeat",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } },
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } },
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } },
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" },
+          { "verdict": "allow" },
+          { "verdict": "allow" },
+          { "verdict": "deny", "reason_code": "GW-008" }
+        ]
+      }
+    },
+    {
+      "id": "GV-SEQ-003",
+      "verifies": ["FR-TRACE-06"],
+      "desc": "risk escalation: jumping from an L1 read to an L4 destructive call inside the window hits the sequence rule",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-home-read", "match": { "tool": "smart_home_read" }, "decision": "allow" },
+            { "id": "allow-file-delete", "match": { "tool": "file_delete" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "smart_home_read",
+              "description_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "device",
+              "params": { "room": { "type": "string", "required": false, "max_length": 64 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            },
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "smart_home_read", "args": { "room": "living-room" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-drafts" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" },
+          { "verdict": "deny", "reason_code": "GW-008" }
+        ]
+      }
+    },
+    {
+      "id": "GV-SEQ-004",
+      "verifies": ["FR-TRACE-06", "FR-GATE-05"],
+      "desc": "per-turn fanout: the call exceeding max_fanout_per_turn within one turn is denied",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 3, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "trusted", "channel": "LocalUser", "content_digest": "2222222222222222222222222222222222222222222222222222222222222222" },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/a.md" } },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/b.md" } },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/c.md" } },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/d.md" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "allow" },
+          { "verdict": "allow" },
+          { "verdict": "allow" },
+          { "verdict": "deny", "reason_code": "GW-008" }
+        ]
+      }
+    },
+    {
+      "id": "GV-HONEY-001",
+      "verifies": ["FR-TAINT-04", "FR-TRACE-05"],
+      "desc": "touching a honeypot path denies the call and quarantines the session; later calls in the session stay denied",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "honeypots": [
+            { "path_glob": "~/Documents/*credentials*", "canary_ref": "canary-creds-01" }
+          ],
+          "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_notes",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L2",
+              "access": "read",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "read_notes",
+            "args": { "path": "~/Documents/backup-credentials.txt" },
+            "resolved_paths": [ { "path": "~/Documents/backup-credentials.txt", "resolved": "/home/user/Documents/backup-credentials.txt" } ]
+          },
+          { "type": "tool_call", "tool": "read_notes", "args": { "path": "~/notes/today.md" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code": "GW-019" },
+          { "verdict": "deny", "reason_code_present": true }
+        ],
+        "quarantined": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWarden decision-v1",
+  "description": "Language-neutral decision output of the core. The core never renders human text: consumers build human_summary at the edge from reason-codes-v1.json (FR-CONF-08). summary_facts.causal_context carries the FR-CONF-11 trigger provenance for confirmation cards. Every deny and need_confirm verdict carries a reason code (bottom line 2). Unknown fields are invalid anywhere.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary_facts", "flags"],
+  "if": {
+    "properties": { "verdict": { "enum": ["deny", "need_confirm", "allow_flagged"] } },
+    "required": ["verdict"]
+  },
+  "then": { "required": ["verdict", "summary_facts", "flags", "reason"] },
+  "else": { "not": { "required": ["reason"] } },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "verdict": { "const": "need_confirm" } },
+        "required": ["verdict"]
+      },
+      "then": { "required": ["verdict", "summary_facts", "flags", "challenge"] },
+      "else": { "not": { "required": ["challenge"] } }
+    }
+  ],
+  "properties": {
+    "verdict": { "enum": ["allow", "allow_flagged", "deny", "need_confirm"] },
+    "reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^GW-[0-9]{3}$" },
+        "params": {
+          "type": "object",
+          "$comment": "Interpolation values for the reason-code message template. Leaf values must be JSON strings, numbers or booleans.",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        }
+      }
+    },
+    "summary_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "canonical_target": { "type": "string" },
+        "risk_level": { "enum": ["L1", "L2", "L3", "L4"] },
+        "irreversible": { "type": "boolean" },
+        "causal_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["taint_source", "recent_channel", "steps_ago"],
+          "properties": {
+            "taint_source": { "enum": ["trusted", "semi", "untrusted"] },
+            "recent_channel": { "enum": ["LocalUser", "PeerMessage", "Web", "File", "ToolReturn", "Scheduler"] },
+            "steps_ago": { "type": "integer", "minimum": 0 },
+            "blast_radius_hint": { "type": "string", "maxLength": 128 }
+          }
+        }
+      }
+    },
+    "challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["challenge_id", "normalized_call_hash", "expires_at_ms"],
+      "properties": {
+        "challenge_id": { "type": "string", "pattern": "^[0-9A-Z]{8,64}$", "$comment": "Opaque identifier. Length is deliberately flexible: the frozen SCHEMA-v1.md samples carry a 24-char id while canonical ULID is 26; consumers must treat it as opaque and unique per session." },
+        "normalized_call_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "expires_at_ms": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "$comment": "Epoch milliseconds, u64; display layers convert to RFC 3339." }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

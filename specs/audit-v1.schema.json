@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWarden audit-v1",
+  "description": "Audit chain records. A document is either a single audit entry or a segment header. Segment headers carry the truncation anchor so rolling eviction never breaks verification (FR-AUDIT-11). Chain verification formula is pinned in specs/conformance/README.md. Unknown fields are invalid anywhere.",
+  "oneOf": [
+    { "$ref": "#/$defs/AuditEntry" },
+    { "$ref": "#/$defs/SegmentHeader" }
+  ],
+  "$defs": {
+    "AuditEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "ts_ms",
+        "engine_version",
+        "policy_hash",
+        "rule_version",
+        "event_digest",
+        "decision",
+        "state_fingerprint",
+        "params",
+        "flags",
+        "prev_hash",
+        "hash"
+      ],
+      "if": {
+        "properties": { "decision": { "enum": ["deny", "need_confirm"] } },
+        "required": ["decision"]
+      },
+      "then": { "required": ["decision", "reason_code"] },
+      "properties": {
+        "v": { "const": 1 },
+        "ts_ms": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "$comment": "Epoch milliseconds supplied by the host shell, u64; display layers convert to RFC 3339." },
+        "engine_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$", "minLength": 5, "maxLength": 32 },
+        "policy_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "rule_version": { "type": "string", "minLength": 1, "maxLength": 128, "$comment": "e.g. reason-codes@1, policy@default-local#3." },
+        "event_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "decision": { "enum": ["allow", "allow_flagged", "deny", "need_confirm"] },
+        "reason_code": { "type": "string", "pattern": "^GW-[0-9]{3}$" },
+        "state_fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$", "$comment": "Minimal state fingerprint the decision depended on (budget counters, taint watermark, sequence window hash) so replay reproduces stateful rules exactly (FR-AUDIT-09)." },
+        "params": { "$ref": "#/$defs/ParamsBlock" },
+        "flags": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "prev_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "ParamsBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["summary", "full", "envelope"], "$comment": "summary (default): structure + digests only; full: explicit opt-in raw params; envelope: session-key encrypted (FR-AUDIT-10). Secret-class fields never appear in plaintext in any mode (bottom line 6)." },
+        "keys": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "summary_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "SegmentHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "truncation_anchor"],
+      "properties": {
+        "segment_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "truncation_anchor": { "type": "string", "pattern": "^[0-9a-f]{64}$", "$comment": "Digest of the evicted segment's tail entry; keeps the chain verifiable across rolling eviction (FR-AUDIT-11)." }
+      }
+    }
+  }
+}

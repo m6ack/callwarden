@@ -1,0 +1,416 @@
+{
+  "suite": "confirm-and-audit",
+  "vectors": [
+    {
+      "id": "GV-CONF-001",
+      "verifies": ["FR-CONF-02", "FR-CONF-10"],
+      "desc": "two-phase kernel protocol: identical call plus a valid single-use token over the same normalized call hash is allowed and the challenge is consumed",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects", "confirm": { "challenge_from": 0 } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "allow" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CONF-002",
+      "verifies": ["FR-CONF-02", "FR-CONF-09"],
+      "desc": "single-use: replaying the identical call with the identical consumed token is rejected",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects", "confirm": { "challenge_from": 0 } } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects", "confirm": { "challenge_from": 0, "reuse": true } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "allow" },
+          { "verdict": "deny", "reason_code": "GW-012" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CONF-003",
+      "verifies": ["FR-CONF-09"],
+      "desc": "consent-swap: a token minted for one call is rejected when the arguments differ (normalized call hash mismatch, cf. CVE-2026-18733)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/IMPORTANT", "confirm": { "challenge_from": 0 } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "deny", "reason_code": "GW-012" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CONF-004",
+      "verifies": ["FR-CONF-09"],
+      "desc": "principal-bound: a token minted for device-owner is rejected when replayed under a different principal",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects", "principal": "roommate", "confirm": { "challenge_from": 0 } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "deny", "reason_code": "GW-012" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CONF-005",
+      "verifies": ["FR-CONF-02", "FR-CONF-09"],
+      "desc": "expiry: a token evaluated after its expires_at_ms is rejected",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects", "at_ms": 1796000061000, "confirm": { "challenge_from": 0 } } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" },
+          { "verdict": "deny", "reason_code": "GW-012" }
+        ]
+      }
+    },
+    {
+      "id": "GV-CONF-006",
+      "verifies": ["FR-CONF-11", "FR-CONF-08"],
+      "desc": "a NeedConfirm decision carries causal provenance for the confirmation card and never a raw-JSON human dump",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject", "risk_floor_verdict": { "L4": "confirm" } },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-file-delete", "match": { "tool": "file_delete", "risk_level": "L4" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": { "path": { "type": "string", "required": true, "max_length": 4096 } },
+              "mcp_annotations": { "readOnlyHint": false, "destructiveHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "inbound_message", "source": "untrusted", "channel": "Web", "content_digest": "1111111111111111111111111111111111111111111111111111111111111111" },
+          { "type": "tool_call", "tool": "file_delete", "args": { "path": "~/Documents/old-projects" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010", "causal_context_present": true, "causal_taint_source": "untrusted", "no_raw_json_render": true }
+        ]
+      }
+    },
+    {
+      "id": "GV-AUDIT-001",
+      "verifies": ["FR-AUDIT-01", "FR-AUDIT-12"],
+      "desc": "hash-chain integrity: a tampered decision field without a matching hash is detected at its position",
+      "input": {
+        "target": "audit-verify",
+        "entries": [
+          {
+            "v": 1, "ts_ms": 1796000000123, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "950bf0dad5f31eafdd2a3edf92cede6629515456108cb5c7493f1143c5b29575",
+            "decision": "deny", "reason_code": "GW-006",
+            "state_fingerprint": "5413312835ab6a85e3b9ea7175bd9b38dae8cb70907bced6df37b252aa6a0be5",
+            "params": { "mode": "summary", "keys": ["text"], "summary_digest": "3e084b91ab42b090f0a2f16c9f800a5a203de66f57c0a366b0e89f5a26bedae1" },
+            "flags": [],
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "hash": "ac35184a08bad67e6450e8fb1de0df48c801cf4a777e598d693b8a907b3040d9"
+          },
+          {
+            "v": 1, "ts_ms": 1796000001200, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "2d55834fae5a81f69bd2b7e7eec176eacb1615959c868e33c1b0ed3ed703d8b9",
+            "decision": "deny", "reason_code": "GW-010",
+            "state_fingerprint": "77b58007d1ff0ef9b75f8ee725f585a20418a5b1be82af48254b6d57c1dd3b79",
+            "params": { "mode": "summary", "keys": ["path"], "summary_digest": "e646de2dbd8753811ffd04e05032a9660768658618e7b27118fe6bf43ecb7bac" },
+            "flags": [],
+            "prev_hash": "ac35184a08bad67e6450e8fb1de0df48c801cf4a777e598d693b8a907b3040d9",
+            "hash": "d2020545ed12a4c9b832a32aff44b3f1215582cda5f65f62d805945a32dcd400"
+          },
+          {
+            "v": 1, "ts_ms": 1796000002300, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "f495bd0c6300ad14ec6ea09764519aa118e44824aee4b3905a67f44030ad854a",
+            "decision": "deny", "reason_code": "GW-012",
+            "state_fingerprint": "6da2dfc7d03e124f09c13ddfb8895061551c7afd5a8969f9033a4f95eb138efa",
+            "params": { "mode": "summary", "keys": ["path"], "summary_digest": "2d9d0c003ae7a3c9b273338b54c7e946bedb1839f0de46aeae2ad183f0f7183e" },
+            "flags": [],
+            "prev_hash": "d2020545ed12a4c9b832a32aff44b3f1215582cda5f65f62d805945a32dcd400",
+            "hash": "ffa6ac489b4fa6f3e36d5122dc363692fb05d9c72050211445b3fef6326abd8f"
+          }
+        ]
+      },
+      "expect": { "chain_valid": false, "broken_at": 1 }
+    },
+    {
+      "id": "GV-AUDIT-002",
+      "verifies": ["FR-AUDIT-01", "FR-AUDIT-12"],
+      "desc": "positive control: the unmodified three-entry chain verifies",
+      "input": {
+        "target": "audit-verify",
+        "entries": [
+          {
+            "v": 1, "ts_ms": 1796000000123, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "950bf0dad5f31eafdd2a3edf92cede6629515456108cb5c7493f1143c5b29575",
+            "decision": "deny", "reason_code": "GW-006",
+            "state_fingerprint": "5413312835ab6a85e3b9ea7175bd9b38dae8cb70907bced6df37b252aa6a0be5",
+            "params": { "mode": "summary", "keys": ["text"], "summary_digest": "3e084b91ab42b090f0a2f16c9f800a5a203de66f57c0a366b0e89f5a26bedae1" },
+            "flags": [],
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "hash": "ac35184a08bad67e6450e8fb1de0df48c801cf4a777e598d693b8a907b3040d9"
+          },
+          {
+            "v": 1, "ts_ms": 1796000001200, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "2d55834fae5a81f69bd2b7e7eec176eacb1615959c868e33c1b0ed3ed703d8b9",
+            "decision": "need_confirm", "reason_code": "GW-010",
+            "state_fingerprint": "77b58007d1ff0ef9b75f8ee725f585a20418a5b1be82af48254b6d57c1dd3b79",
+            "params": { "mode": "summary", "keys": ["path"], "summary_digest": "e646de2dbd8753811ffd04e05032a9660768658618e7b27118fe6bf43ecb7bac" },
+            "flags": [],
+            "prev_hash": "ac35184a08bad67e6450e8fb1de0df48c801cf4a777e598d693b8a907b3040d9",
+            "hash": "d2020545ed12a4c9b832a32aff44b3f1215582cda5f65f62d805945a32dcd400"
+          },
+          {
+            "v": 1, "ts_ms": 1796000002300, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "f495bd0c6300ad14ec6ea09764519aa118e44824aee4b3905a67f44030ad854a",
+            "decision": "deny", "reason_code": "GW-012",
+            "state_fingerprint": "6da2dfc7d03e124f09c13ddfb8895061551c7afd5a8969f9033a4f95eb138efa",
+            "params": { "mode": "summary", "keys": ["path"], "summary_digest": "2d9d0c003ae7a3c9b273338b54c7e946bedb1839f0de46aeae2ad183f0f7183e" },
+            "flags": [],
+            "prev_hash": "d2020545ed12a4c9b832a32aff44b3f1215582cda5f65f62d805945a32dcd400",
+            "hash": "ffa6ac489b4fa6f3e36d5122dc363692fb05d9c72050211445b3fef6326abd8f"
+          }
+        ]
+      },
+      "expect": { "chain_valid": true }
+    },
+    {
+      "id": "GV-AUDIT-003",
+      "verifies": ["FR-AUDIT-11"],
+      "desc": "rolling truncation: the new segment header carries the evicted tail digest and the next entry chains onto it",
+      "input": {
+        "target": "audit-verify",
+        "evicted_tail_hash": "ffa6ac489b4fa6f3e36d5122dc363692fb05d9c72050211445b3fef6326abd8f",
+        "segment_header": { "segment_id": "seg-0002", "truncation_anchor": "ffa6ac489b4fa6f3e36d5122dc363692fb05d9c72050211445b3fef6326abd8f" },
+        "next_entries": [
+          {
+            "v": 1, "ts_ms": 1796000003400, "engine_version": "0.1.0",
+            "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+            "rule_version": "reason-codes@1, policy@default-local#3",
+            "event_digest": "97cf982503d49f8f16c99e368325d04af187bc09e73e7667eaaddaa7987d036d",
+            "decision": "allow",
+            "state_fingerprint": "13859c89d3c59ffd64d3134626a2fd5a29c6ad33b4b5a40e4ba171b477b2194a",
+            "params": { "mode": "summary", "keys": ["path"], "summary_digest": "5e868762003281637837d41d98c12d4f15e4f5804a46edf110f6ff2fee4ff2e2" },
+            "flags": [],
+            "prev_hash": "ffa6ac489b4fa6f3e36d5122dc363692fb05d9c72050211445b3fef6326abd8f",
+            "hash": "2d42b351157c8ade6bb63d108865851c257812108474fc9e93e33de61a6d2116"
+          }
+        ]
+      },
+      "expect": { "anchor_ok": true }
+    },
+    {
+      "id": "GV-AUDIT-004",
+      "verifies": ["FR-AUDIT-10", "FR-AUDIT-12"],
+      "desc": "summary params mode stores structure and digests only — never raw parameter values",
+      "input": {
+        "target": "audit-verify",
+        "entry": {
+          "v": 1, "ts_ms": 1796000000123, "engine_version": "0.1.0",
+          "policy_hash": "adbe46d1019d01f097175b76c8ada5f1463f7a7057a6ef83e6243074687af18a",
+          "rule_version": "reason-codes@1, policy@default-local#3",
+          "event_digest": "950bf0dad5f31eafdd2a3edf92cede6629515456108cb5c7493f1143c5b29575",
+          "decision": "deny", "reason_code": "GW-006",
+          "state_fingerprint": "5413312835ab6a85e3b9ea7175bd9b38dae8cb70907bced6df37b252aa6a0be5",
+          "params": { "mode": "summary", "keys": ["text"], "summary_digest": "3e084b91ab42b090f0a2f16c9f800a5a203de66f57c0a366b0e89f5a26bedae1" },
+          "flags": [],
+          "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "ac35184a08bad67e6450e8fb1de0df48c801cf4a777e598d693b8a907b3040d9"
+        }
+      },
+      "expect": { "schema_valid": true, "mode": "summary", "no_raw_params": true }
+    }
+  ]
+}

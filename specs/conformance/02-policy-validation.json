@@ -1,0 +1,344 @@
+{
+  "suite": "policy-validation",
+  "vectors": [
+    {
+      "id": "GV-POL-001",
+      "verifies": ["FR-POL-01", "FR-POL-03"],
+      "desc": "a well-formed policy-v1 document loads",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 3,
+          "defaults": {
+            "unknown_param_fields": "reject",
+            "risk_floor_verdict": { "L4": "confirm" }
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "per_tool_rate_per_min": 12,
+            "concurrent_calls": 2,
+            "max_fanout_per_turn": 6,
+            "loop": { "window_steps": 6, "max_repeats": 3 }
+          },
+          "command_allowlists": [
+            {
+              "tool": "run_command",
+              "binaries": ["/usr/bin/git", "/usr/bin/rg"],
+              "arg_patterns": ["status", "log --oneline -*", "grep -*"]
+            }
+          ],
+          "honeypots": [
+            { "path_glob": "~/Documents/*credentials*", "canary_ref": "canary-creds-01" }
+          ],
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": { "tool": "get_weather", "subject": "any", "source": "any", "data_level": "any", "risk_level": "any" },
+              "decision": "allow"
+            },
+            {
+              "id": "confirm-file-delete",
+              "match": { "tool": "file_delete", "risk_level": "L4" },
+              "decision": "confirm",
+              "confirm": { "timeout_s": 60 }
+            },
+            {
+              "id": "deny-untrusted-to-credentials",
+              "match": { "source": "untrusted", "data_level": "credentials" },
+              "decision": "deny"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          }
+        }
+      },
+      "expect": { "accept": true }
+    },
+    {
+      "id": "GV-POL-002",
+      "verifies": ["FR-GATE-02"],
+      "desc": "unknown top-level field invalidates the policy document",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40 },
+          "auto_approve": true,
+          "rules": []
+        }
+      },
+      "expect": { "error": "GW-013" }
+    },
+    {
+      "id": "GV-POL-003",
+      "verifies": ["FR-GATE-02"],
+      "desc": "a rule with an empty match object is invalid",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40 },
+          "rules": [
+            { "id": "allow-everything", "match": {}, "decision": "allow" }
+          ]
+        }
+      },
+      "expect": { "error": "GW-013" }
+    },
+    {
+      "id": "GV-POL-004",
+      "verifies": ["FR-GATE-02"],
+      "desc": "a match key outside the five frozen dimensions is invalid",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40 },
+          "rules": [
+            { "id": "by-weather", "match": { "tool": "get_weather", "weather": "sunny" }, "decision": "allow" }
+          ]
+        }
+      },
+      "expect": { "error": "GW-013" }
+    },
+    {
+      "id": "GV-POL-005",
+      "verifies": ["FR-MODE-08", "FR-GATE-02"],
+      "desc": "attempting to express a bottom line (allow unregistered tools) as a policy field is invalid",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40 },
+          "rules": [],
+          "allow_unregistered_tools": true
+        }
+      },
+      "expect": { "error": "GW-013" }
+    },
+    {
+      "id": "GV-POL-006",
+      "verifies": ["FR-MODE-08"],
+      "desc": "lowering the L4 risk floor to allow is invalid in v1.0 (bottom line 8)",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject",
+            "risk_floor_verdict": { "L4": "allow" }
+          },
+          "budgets": { "max_steps_per_session": 40 },
+          "rules": []
+        }
+      },
+      "expect": { "error": "GW-013" }
+    },
+    {
+      "id": "GV-POL-007",
+      "verifies": ["FR-GATE-04"],
+      "desc": "merge grid: confirm without allow grants nothing — the call is denied",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "confirm-only",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "confirm-weather", "match": { "tool": "get_weather" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code_present": true }
+        ]
+      }
+    },
+    {
+      "id": "GV-POL-008",
+      "verifies": ["FR-GATE-04"],
+      "desc": "merge grid: allow + confirm in the same cell yields need_confirm",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "allow-and-confirm",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" },
+            { "id": "confirm-weather", "match": { "tool": "get_weather" }, "decision": "confirm", "confirm": { "timeout_s": 60 } }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" }
+        ]
+      }
+    },
+    {
+      "id": "GV-POL-009",
+      "verifies": ["FR-GATE-04"],
+      "desc": "merge grid: deny dominates over allow and confirm in the same cell",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "deny-dominates",
+          "revision": 1,
+          "defaults": { "unknown_param_fields": "reject" },
+          "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+          "rules": [
+            { "id": "allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" },
+            { "id": "confirm-weather", "match": { "tool": "get_weather" }, "decision": "confirm", "confirm": { "timeout_s": 60 } },
+            { "id": "deny-weather", "match": { "tool": "get_weather" }, "decision": "deny" }
+          ],
+          "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "deny", "reason_code_present": true }
+        ]
+      }
+    },
+    {
+      "id": "GV-POL-010",
+      "verifies": ["FR-POL-01"],
+      "desc": "cross-layer tighten-only merge: a device-layer confirm over an agent-layer allow tightens to need_confirm, never relaxes",
+      "input": {
+        "target": "pipeline",
+        "policies": {
+          "agent": {
+            "schema_version": 1,
+            "policy_id": "agent-base",
+            "revision": 1,
+            "defaults": { "unknown_param_fields": "reject" },
+            "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+            "rules": [
+              { "id": "agent-allow-weather", "match": { "tool": "get_weather" }, "decision": "allow" }
+            ],
+            "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+          },
+          "device": {
+            "schema_version": 1,
+            "policy_id": "device-tighten",
+            "revision": 1,
+            "defaults": { "unknown_param_fields": "reject" },
+            "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
+            "rules": [
+              { "id": "device-confirm-weather", "match": { "tool": "get_weather" }, "decision": "confirm", "confirm": { "timeout_s": 30 } }
+            ],
+            "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": { "city": { "type": "string", "required": true, "max_length": 128 } },
+              "mcp_annotations": { "readOnlyHint": true },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          { "type": "tool_call", "tool": "get_weather", "args": { "city": "Hangzhou" } }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          { "verdict": "need_confirm", "reason_code": "GW-010" }
+        ]
+      }
+    }
+  ]
+}

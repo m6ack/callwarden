@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWarden policy-v1",
+  "description": "One JSON policy document per layer (console -> fleet -> device -> agent). Layers merge tighten-only. Unknown fields are invalid anywhere (FR-GATE-02 posture). Bottom lines are hard-coded in the engine and validator and can never be expressed in a document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "policy_id",
+    "revision",
+    "defaults",
+    "budgets",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "policy_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "minLength": 1, "maxLength": 64 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "unknown_param_fields": { "enum": ["reject"] },
+        "risk_floor_verdict": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "L1": { "enum": ["allow", "confirm", "deny"] },
+            "L2": { "enum": ["allow", "confirm", "deny"] },
+            "L3": { "enum": ["allow", "confirm", "deny"] },
+            "L4": { "enum": ["confirm", "deny"] }
+          }
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "max_steps_per_session": { "type": "integer", "minimum": 1 },
+        "per_tool_rate_per_min": { "type": "integer", "minimum": 1 },
+        "concurrent_calls": { "type": "integer", "minimum": 1 },
+        "max_fanout_per_turn": { "type": "integer", "minimum": 1 },
+        "loop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["window_steps", "max_repeats"],
+          "properties": {
+            "window_steps": { "type": "integer", "minimum": 1 },
+            "max_repeats": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "command_allowlists": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool"],
+        "properties": {
+          "tool": { "type": "string", "minLength": 1 },
+          "binaries": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "arg_patterns": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "honeypots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path_glob", "canary_ref"],
+        "properties": {
+          "path_glob": { "type": "string", "minLength": 1 },
+          "canary_ref": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "match", "decision"],
+        "if": {
+          "properties": { "decision": { "const": "confirm" } },
+          "required": ["decision"]
+        },
+        "then": { "required": ["id", "match", "decision", "confirm"] },
+        "else": { "not": { "required": ["confirm"] } },
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "minLength": 1, "maxLength": 64 },
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "tool": { "type": "string", "minLength": 1 },
+              "subject": { "type": "string", "minLength": 1 },
+              "source": { "enum": ["trusted", "semi", "untrusted", "any"] },
+              "data_level": { "enum": ["any", "public", "personal", "credentials", "device"] },
+              "risk_level": { "enum": ["any", "L1", "L2", "L3", "L4"] }
+            }
+          },
+          "decision": { "enum": ["allow", "deny", "confirm"] },
+          "confirm": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["timeout_s"],
+            "properties": {
+              "timeout_s": { "type": "integer", "minimum": 1, "maximum": 86400 }
+            }
+          }
+        }
+      }
+    },
+    "taint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on_untrusted_watermark", "reset"],
+      "properties": {
+        "on_untrusted_watermark": { "enum": ["confirm_or_deny_for_L3_L4"] },
+        "reset": { "enum": ["explicit_only"] }
+      }
+    }
+  }
+}
