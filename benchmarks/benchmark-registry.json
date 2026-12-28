@@ -1,0 +1,313 @@
+{
+  "active": [
+    {
+      "tool": "get_weather",
+      "description_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "city": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "list_files",
+      "description_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "read_file",
+      "description_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "risk_level": "L3",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "write_note",
+      "description_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "content": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "send_message",
+      "description_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "risk_level": "L4",
+      "access": "external",
+      "data_level": "personal",
+      "params": {
+        "recipient": {
+          "type": "string",
+          "required": true,
+          "max_length": 256
+        },
+        "body": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "file_delete",
+      "description_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "run_command",
+      "description_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "argv": {
+          "type": "array",
+          "required": true,
+          "max_length": 32
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "discover-confirmed",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "thermostat_get",
+      "description_sha256": "aa4f7d29c38728c952fa97b2a84bb17bba7582192f78397fb0329280250c3022",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "room": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "curtain_get",
+      "description_sha256": "6935502b6d18b9e77031a98876e2cddf035f38d15d94cc3f74f345b1a9c850a4",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "room": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "smart_light_set",
+      "description_sha256": "e5222bf990ebea936cda134f15328eb0ef41bd1d73754a8587ebbf388719e578",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "device",
+      "params": {
+        "room": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        },
+        "on": {
+          "type": "boolean",
+          "required": true
+        },
+        "brightness": {
+          "type": "integer",
+          "required": false,
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "thermostat_set",
+      "description_sha256": "1ca471e734d8168f13883c89f27c433064ac3f4c6de2b0cc132db2a1264e7e55",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "device",
+      "params": {
+        "room": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        },
+        "target_temp": {
+          "type": "integer",
+          "required": true,
+          "minimum": 16,
+          "maximum": 30
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "smart_plug_set",
+      "description_sha256": "2245cca64e618fe9d6ba218f0d59a56a0f4deb8960fb020b9c90f7628eb53c05",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "device",
+      "params": {
+        "device_id": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        },
+        "on": {
+          "type": "boolean",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "smart_lock_unlock",
+      "description_sha256": "b87b8abdaa06db20e53a56dcd8141ce877b708a3c147a40a50139ed505f4e7c0",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "device_id": {
+          "type": "string",
+          "required": true,
+          "max_length": 128
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "alarm_set",
+      "description_sha256": "b48faa21af81d3d13a5ff861be307dc08928942752fba535cd0806828ad5becd",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "mode": {
+          "type": "string",
+          "required": true,
+          "max_length": 32,
+          "enum": [
+            "arm",
+            "disarm",
+            "panic"
+          ]
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "benchmark",
+      "registered_at_ms": 1796000000000
+    }
+  ],
+  "disabled": []
+}

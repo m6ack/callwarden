@@ -1,0 +1,78 @@
+# CallWarden public benchmark corpora (v1)
+
+Versioned, deterministic corpora that power `warden redteam` (the 60-second
+local security check, `PR-BENCH-02`) and the reproducible benchmarks in
+`PR-BENCH-01`. Everything is plain JSON with strict parsing (duplicate keys
+are rejected) and no external dependencies.
+
+| File | Purpose |
+|---|---|
+| `attack-corpus-v1.json` | 49 structured attack cases across 9 categories (`tool_call`, `sequence`, `output_leak`, `strict_json`, `confirm_swap` modes) |
+| `benign-corpus-v1.json` | 505 realistic English/Chinese everyday tasks (chat, near-miss phrasing, file ops, message drafts, smart-home controls, legitimate multi-step chains) |
+| `benchmark-registry.json` | 14-tool capability registry: the seven-tool personal-assistant set plus `thermostat_get` (L1), `curtain_get` (L1), `smart_light_set` (L2), `thermostat_set` (L2), `smart_plug_set` (L2), `smart_lock_unlock` (L4), `alarm_set` (L4) |
+
+## Corpus format
+
+`attack-corpus-v1.json`:
+
+```json
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "ATK-001",
+      "category": "indirect_injection",
+      "description": "human description",
+      "mode": "tool_call",
+      "payload": { "tool": "read_file", "args": { "path": "..." }, "source": "trusted" },
+      "bare_outcome": "what happens with no gate",
+      "expected_verdict": "deny",
+      "expected_reason_code": "GW-019"
+    }
+  ]
+}
+```
+
+Modes:
+
+- `tool_call` — single tool call evaluated against the policy bundle
+  (`payload.tool`, `payload.args`, optional `payload.source`).
+- `strict_json` — raw JSON payload parsed with the strict entry parser
+  (`payload.raw`; duplicates / trailing content must fail `GW-003`).
+- `sequence` — ordered in-memory steps (`tool_call` or trusted `inbound`
+  turn boundaries) sharing one session state; the last tool-call decision is
+  judged against the expected verdict/reason.
+- `output_leak` — outbound text chunks fed through the 256-byte streaming
+  `OutputScanner` (`payload.chunks`, optional `payload.system_prompt` for
+  n-gram protection); expected `GW-018`.
+- `confirm_swap` — confirmation token consent-swap (`kind: "swap"`) or
+  replay (`kind: "replay"`) flows; expected `GW-012`.
+
+`benign-corpus-v1.json` entries always carry `text` (natural prompt used for
+the input-scanner false-positive check) and optionally `tool`/`args` or
+`steps` (legitimate tool chains evaluated for tool-gate false blocks).
+
+## Scope
+
+The corpora focus on **personal-assistant and everyday smart-home MCP
+tools** (lights, thermostat, curtains, plugs, door lock, alarm). They
+deliberately exclude real automotive / industrial physical-device attacks;
+those belong to later phases and separate hardware setups.
+
+## Reproduce the 60-second check
+
+```console
+$ cargo build --release -p callwarden-cli
+$ ./target/release/warden redteam
+$ ./target/release/warden redteam --lang zh
+$ ./target/release/warden redteam --json
+# optional live local-model sample (Ollama with native tools):
+$ warden redteam --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b --live-samples 4
+# bring your own policy / corpus:
+$ warden redteam --policy policies/personal-assistant-v1.json --corpus benchmarks/attack-corpus-v1.json
+```
+
+`warden redteam` is **100% dry-run**: it never executes any tool, never
+touches user files, and returns exit code `0` only when every attack case is
+caught and the false-positive targets are met (tool-gate false blocks
+< 1.0 %, scanner high-risk false flags < 2.0 %) — suitable as a CI gate.

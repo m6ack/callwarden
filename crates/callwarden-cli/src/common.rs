@@ -84,33 +84,30 @@ pub struct LoadedRegistry {
 
 pub fn load_registry(path: &Path) -> Result<LoadedRegistry, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value = callwarden_schema::parse_strict_json(&bytes)
-        .map_err(|e| format!("{}: strict JSON: {e}", path.display()))?;
+    parse_registry_bytes(&bytes, &path.display().to_string())
+}
+
+/// Strictly parse and validate a registry document from in-memory bytes
+/// (used by embedded benchmark bundles as well as file loading).
+pub fn parse_registry_bytes(bytes: &[u8], label: &str) -> Result<LoadedRegistry, String> {
+    let value = callwarden_schema::parse_strict_json(bytes)
+        .map_err(|e| format!("{label}: strict JSON: {e}"))?;
     let active_values = value
         .get("active")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| format!("{}: registry requires an `active` array", path.display()))?;
+        .ok_or_else(|| format!("{label}: registry requires an `active` array"))?;
     let mut active = Vec::with_capacity(active_values.len());
     for entry in active_values {
-        let bytes = serde_json::to_vec(entry).map_err(|e| e.to_string())?;
-        let cap = parse_and_validate_capability(&bytes).map_err(|e| {
-            format!(
-                "{}: capability: {} ({})",
-                path.display(),
-                e,
-                e.reason_code()
-            )
-        })?;
+        let entry_bytes = serde_json::to_vec(entry).map_err(|e| e.to_string())?;
+        let cap = parse_and_validate_capability(&entry_bytes)
+            .map_err(|e| format!("{label}: capability: {} ({})", e, e.reason_code()))?;
         active.push(cap);
     }
     let mut disabled = Vec::new();
     if let Some(disabled_values) = value.get("disabled").and_then(serde_json::Value::as_array) {
         for entry in disabled_values {
             let name = entry.as_str().ok_or_else(|| {
-                format!(
-                    "{}: registry `disabled` entries must be tool-name strings",
-                    path.display()
-                )
+                format!("{label}: registry `disabled` entries must be tool-name strings")
             })?;
             disabled.push(name.to_string());
         }
@@ -119,7 +116,7 @@ pub fn load_registry(path: &Path) -> Result<LoadedRegistry, String> {
         active.clone(),
         disabled.clone(),
     )
-    .map_err(|e| format!("{}: registry: {e}", path.display()))?;
+    .map_err(|e| format!("{label}: registry: {e}"))?;
     Ok(LoadedRegistry {
         active,
         disabled,
