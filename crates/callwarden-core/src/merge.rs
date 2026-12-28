@@ -193,10 +193,13 @@ pub fn rule_matches(m: &RuleMatch, view: &CallView<'_>, decision: RuleDecision) 
             // No target parameters: a resource-scoped rule cannot match.
             return false;
         }
+        // NFC-consistent with the honeypot tripwire: normalize the glob
+        // before matching (candidates are pre-normalized facts).
+        let glob = callwarden_schema::normalize_string(resource);
         let hits = view
             .resource_candidates
             .iter()
-            .filter(|c| glob_match(resource, c))
+            .filter(|c| glob_match(&glob, c))
             .count();
         match decision {
             RuleDecision::Allow => hits == view.resource_candidates.len(),

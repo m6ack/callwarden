@@ -29,10 +29,30 @@ dependencies = [
 [[package]]
 name = "callwarden-audit"
 version = "0.1.0"
+dependencies = [
+ "callwarden-schema",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
 
 [[package]]
 name = "callwarden-cli"
 version = "0.1.0"
+
+[[package]]
+name = "callwarden-conformance"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "callwarden-audit",
+ "callwarden-core",
+ "callwarden-schema",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "callwarden-core"
@@ -58,6 +78,15 @@ version = "0.1.0"
 [[package]]
 name = "callwarden-scan"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "callwarden-schema",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+]
 
 [[package]]
 name = "callwarden-schema"
@@ -115,6 +144,12 @@ dependencies = [
  "typenum",
  "version_check",
 ]
+
+[[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hmac"

@@ -120,6 +120,10 @@ pub struct ResolvedPath {
 pub struct ScanFinding {
     /// Scan rule identifier that fired.
     pub rule: String,
+    /// Governed reason code when the finding maps to one (e.g. `GW-017`
+    /// injection signal); absent for raw scan evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<crate::reason::ReasonCode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }

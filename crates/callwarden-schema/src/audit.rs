@@ -21,6 +21,17 @@ pub enum AuditMode {
     Envelope,
 }
 
+impl AuditMode {
+    /// Stable lowercase string form (exam assertions and CLI output).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AuditMode::Summary => "summary",
+            AuditMode::Full => "full",
+            AuditMode::Envelope => "envelope",
+        }
+    }
+}
+
 /// The `params` block: structure and digests by default — never raw
 /// parameter values in `summary` mode.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

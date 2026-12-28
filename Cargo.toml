@@ -17,6 +17,6 @@ unicode-normalization = "0.1"
 sha2 = "0.10"
 hmac = "0.12"
 regex = "1"
-
-# dev-only (conformance harnesses; not part of the runtime allowlist surface)
+hex = "0.4"
 base64 = "0.22"
+

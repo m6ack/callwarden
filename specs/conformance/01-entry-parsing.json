@@ -178,7 +178,7 @@
           "defaults": { "unknown_param_fields": "reject" },
           "budgets": { "max_steps_per_session": 40, "max_fanout_per_turn": 6, "loop": { "window_steps": 6, "max_repeats": 3 } },
           "honeypots": [
-            { "path_glob": "~/Documents/cafe*credentials*", "canary_ref": "canary-creds-01" }
+            { "path_glob": "~/Documents/café*credentials*", "canary_ref": "canary-creds-01" }
           ],
           "rules": [
             { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }

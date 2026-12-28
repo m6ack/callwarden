@@ -26,6 +26,7 @@ pub mod reason;
 pub mod state;
 pub mod validate;
 
+pub use audit::AuditMode;
 pub use error::WardenError;
 pub use normalize::{
     normalize_path, normalize_string, normalize_url, normalize_value, normalize_value_strict,

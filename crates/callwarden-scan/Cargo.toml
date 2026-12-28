@@ -4,5 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "CallWarden input noise-reduction layer: base normalization, bounded decode, linear-time core injection rules and streaming output leak detection (zero I/O, zero clock, zero randomness, no unsafe)."
 
 [dependencies]
+callwarden-schema = { path = "../callwarden-schema" }
+regex = { workspace = true }
+unicode-normalization = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
