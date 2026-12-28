@@ -17,8 +17,7 @@ import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Governance, standards and frozen-architecture files kept English-only (or,
-# for REQUIREMENTS-zh.md, intentionally Chinese-only by baseline convention).
+# Governance, standards and frozen-architecture files kept English-only.
 EXEMPT_PATHS = {
     "AGENTS.md",
     "CHANGELOG.md",
@@ -30,7 +29,6 @@ EXEMPT_PATHS = {
     "docs/ARCHITECTURE.md",
     "docs/DESIGN-CONFIRM-MCP.md",
     "docs/SCHEMA-v1.md",
-    "docs/REQUIREMENTS-zh.md",
 }
 EXEMPT_DIR_PREFIXES = ("docs/adr/",)
 ZH_SUFFIX = ".zh-CN.md"

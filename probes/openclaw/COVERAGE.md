@@ -16,9 +16,9 @@ matrix required for every agent probe (`FR-PROBE-01`).
 | Skill & memory integrity baseline | `snapshotIntegrity(paths)` / `verifyIntegrity()` | SHA-256 baseline of `skills/`, `MEMORY.md`, `memory/` (or any configured `integrityDirs`) with normalized relative paths; drift is reported as `added` / `deleted` / `modified` and surfaces a blocking repair guidance (`FR-TRACE-02`). / 技能与记忆文件哈希基线，发现新增、删除、内容篡改三类漂移并给出修复指引。 | ✅ v0.1 (startup + on-demand) |
 | Audit chain | `warden eval-pipe --audit-log <path>` | Every gate decision is appended to the JSONL hash chain; `warden replay` verifies the chain and reports the first broken index. / 每个判定落入哈希链，可由 `warden replay` 核验。 | ✅ v0.1 |
 
-## 2. Not covered yet / 未覆盖与后续里程碑
+## 2. Not covered yet / 未覆盖与后续计划
 
-| Surface | Why not covered | Planned milestone |
+| Surface | Why not covered | Planned coverage |
 |---|---|---|
 | Scheduled-task / cron / background triggers | OpenClaw lifecycle hooks currently expose tool-call and result events only; a task fired outside those hooks is invisible to this probe. This mount point is not delivered in v1.0 (`FR-TRACE-03` remains an open gap). / 定时任务触发不经当前钩子，探针看不到；v1.0 未交付该挂载点（`FR-TRACE-03` 仍是未补齐缺口）。 | v1.x (not in v1.0) |
 | Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled (not in v1.0) |

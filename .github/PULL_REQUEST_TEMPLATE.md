@@ -8,7 +8,7 @@ Title: conventional commit style, e.g. "feat(core): enforce per-turn fanout acro
 
 ## Requirement traceability
 
-- Verifies: FR-___ / NR-___ (list IDs; the docs/REQUIREMENTS baseline is the source of truth)
+- Verifies: behavior/contract references (e.g. conformance GV-* ids or contract sections in `specs/SCHEMA-v1.md` / `docs/ARCHITECTURE.md`)
 - Conformance vectors added/updated: list GV-* ids, or "n/a (no contract change)"
 
 ## Architectural bottom lines

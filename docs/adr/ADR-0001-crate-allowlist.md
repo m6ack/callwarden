@@ -1,6 +1,6 @@
 # ADR-0001: Third-party crate allowlist
 
-**Status:** Accepted (design phase) · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-05/06, FR-POL-06
+**Status:** Accepted · **Refs:** NR-SEC-03, NR-SEC-04, FR-SCAN-05/06, FR-POL-06
 
 ## Context
 
@@ -25,7 +25,7 @@ Maintain a **two-tier closed allowlist**, enforced by `cargo-deny` (deny everyth
 | Digest encoding | `hex` | audit fields |
 | FFI | `libc` (ffi only) | C ABI surface |
 
-**Tier 2 — I/O shell binaries (`gateway`, `cli`, `proxy`):** these need an HTTP stack / async runtime and a CLI parser (e.g. `tokio`, `hyper`, `clap`). Shell dependencies are reviewed independently per addition (same ADR + supply-chain note process) but are **forbidden in Tier-1 crates** — the zero-I/O iron rule keeps the security core clean even if shells grow.
+**Tier 2 — I/O shell binaries (`gateway`, `cli`):** shell dependencies are reviewed independently per addition (same ADR + supply-chain note process) and are **forbidden in Tier-1 crates** — the zero-I/O iron rule keeps the security core clean even if shells grow. Both v1.0 shells are implemented with the Rust standard library only (plus `getrandom` for OS entropy in the gateway), so the shipped runtime tree remains minimal.
 
 **Tier-2 supply-chain notes (per NR-SEC-04 — hand-rolled randomness is a security defect, so OS entropy is mandatory):**
 

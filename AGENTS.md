@@ -1,25 +1,25 @@
 # AGENTS.md — Engineering Conventions for Coding Agents & Contributors
 
 > This is a **public repository** — every line may be read by anyone. Zero secrets, zero real-user data, zero employer or internal-system references. Examples use synthetic scenarios only (`example.com`, `demo-user`).
-> Requirements of record: [`docs/REQUIREMENTS-zh.md`](docs/REQUIREMENTS-zh.md) (**frozen v1.2.5**, Chinese; English edition pending). Requirements changes go through the revision process recorded in that document — never edit requirement text ad hoc.
+> Normative contracts live in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`specs/SCHEMA-v1.md`](specs/SCHEMA-v1.md) and [`docs/STABILITY.md`](docs/STABILITY.md). Never change a frozen contract ad hoc; schema or ABI changes require an ADR and a compatibility review.
 
 ## What this repo is
 
-**CallWarden** — an embeddable, deterministic on-device security kernel for agents whose brain is a local small model. The model may only *propose*; every tool call passes deterministic gates before execution. v1.0 scope: Rust policy kernel (C ABI) + Python/Node bindings + MCP gateway (primary entry) + OpenClaw probe + local-mode CLI + public small-model benchmark. Managed mode, console, full TUF and mobile-native adaptation belong to the **v2.0 roadmap**.
+**CallWarden** — an embeddable, deterministic on-device security kernel for agents whose brain is a local small model. The model may only *propose*; every tool call passes deterministic gates before execution.
 
-Design is two-layer: `docs/ARCHITECTURE.md` + `specs/` contracts are frozen before M1 coding; milestone-local design is written just before its milestone. Architecture docs currently live on the `design/architecture-v1` branch pending adversarial review.
+v1.0 ships the Rust policy kernel with a C ABI, zero-dependency Python/Node bindings, the `callwarden-gateway` MCP stdio gateway with loopback anti-phishing confirmation cards, the `callwarden-gateway proxy` model-endpoint proxy, the `warden` local CLI (`init`, `discover`, `policy`, `status`, `replay`, `learn`, `lock`, `redteam`, `eval-pipe`), OpenClaw and Open WebUI native probes, and public attack/benign benchmark corpora. Managed mode, console, full TUF key hierarchy and mobile-native adaptation belong to the **v2.0 roadmap**.
 
 ## Crate dependency rules (hard)
 
 Crates: `crates/callwarden-{schema,core,audit,scan,ffi,gateway,cli}`.
 
-- `schema`, `core`, `audit`, `scan` **must not** do I/O: no filesystem, no network, no system clock, no randomness. Host interaction only via injected traits (`Clock`, `Rng`, `AuditSink`) defined in `callwarden-schema` (NR-PORT-04).
+- `schema`, `core`, `audit`, `scan` **must not** do I/O: no filesystem, no network, no subprocesses, no system clock, no randomness. Host interaction only through injected seams (`AuditSink`, host-supplied `EvalContext` pure values and state snapshots).
 - No `unsafe` outside `callwarden-ffi`. No `unwrap()`/`expect()` in shipped crates (tests may).
-- Dependencies are allowlist-only (ADR-0001): anything new needs an ADR and green `cargo-deny`. **Hand-rolled cryptography is forbidden** (NR-SEC-04).
-- Regex: the `regex` crate only — linear time, RE2-style subset; no backtracking, no lookaround, no backreferences (FR-SCAN-06, NR-SEC-01).
+- Dependencies are allowlist-only (ADR-0001): anything new needs an ADR and green `cargo-deny`. **Hand-rolled cryptography is forbidden.**
+- Regex: the `regex` crate only — linear time, RE2-style subset; no backtracking, no lookaround, no backreferences.
 - JSON at any entry boundary is strict: duplicate keys, non-finite numbers, invalid UTF-8 are illegal (ADR-0002).
 
-## Non-negotiable invariants (bottom lines, REQUIREMENTS §4.13)
+## Non-negotiable invariants (bottom lines)
 
 1. Every decision is appended to the audit chain.
 2. Every denial/confirmation carries a reason code.
@@ -34,8 +34,8 @@ Crates: `crates/callwarden-{schema,core,audit,scan,ffi,gateway,cli}`.
 
 1. **Plan first** — write the approach, files touched, and tests before any code; get it approved.
 2. **Implement against conformance vectors** — `specs/conformance/*.json` are the acceptance exam; a vector that is red when it should be green blocks hand-off.
-3. **Red-team the diff** — a zero-context reviewer session receives only the diff + requirement slice + the invariant list above, and tries to break it.
-4. **Fix, commit, close the session.** Every test cites what it verifies: `// verifies: FR-GATE-12`.
+3. **Red-team the diff** — a zero-context reviewer session receives only the diff + relevant contract slice + the invariant list above, and tries to break it.
+4. **Fix, commit, close the session.** Cite the behavior a test verifies (`// verifies: ...`) where practical.
 
 ## Verification (all must pass before any hand-off)
 
@@ -44,11 +44,13 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+python3 scripts/check_doc_parity.py
+python3 scripts/verify_v1_e2e.py   # requires release binaries
 ```
 
-CI enforces the same set on every push.
+CI enforces these checks on every push.
 
 ## Language & docs
 
-- Code and comments: **English only** (NR-DOC-02).
-- Docs: Chinese/English paired; core pages enforced by CI, full coverage from M4 (NR-DOC-01).
+- Code and comments: **English only**.
+- User-facing documentation: Chinese/English pairs, enforced by `scripts/check_doc_parity.py` in CI (for example `README.md` ↔ `README.zh-CN.md`, `docs/*.md` ↔ `docs/*.zh-CN.md`, and `docs/guides/*.md` ↔ `docs/guides/*.zh-CN.md`).

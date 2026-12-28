@@ -1,6 +1,6 @@
-# Design: Confirmation Loop (kernel two-phase + MCP gateway sync-hold)
+# Design: Confirmation Loop (Kernel Two-Phase + MCP Gateway Sync-Hold)
 
-> **Status:** Frozen (v1.0 M1 baseline). Normative base: FR-CONF-01～11, FR-GATE-13, bottom lines 2/5, FR-PROBE-06/11; REQUIREMENTS **v1.2.3**. This document locks the M1 kernel contract that M2's gateway and confirmer consume, and specifies the gateway-side flow at the level needed to validate that contract (per the two-layer design rule: gateway internals stay deferable).
+> **Status:** v1.0.0 design reference. This document describes the confirmation contract shipped in v1.0.0: the kernel's stateless two-phase protocol and the `callwarden-gateway` MCP sync-hold flow with its built-in loopback confirmer. Normative byte-level contracts live in [`specs/SCHEMA-v1.md`](../specs/SCHEMA-v1.md) §4 and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) §4; compatibility promises are in [`docs/STABILITY.md`](STABILITY.md).
 
 ## 1. Kernel protocol: stateless two-phase (all embedders)
 
@@ -33,7 +33,7 @@ mac = HMAC-SHA256(session_key,
 - **Single-use & expiry:** consumption is a `StateDelta` transition; expired challenges are pruned lazily at the next `evaluate` by comparing `expires_at_ms` with `EvalContext.now_ms`. Expired/used/foreign tokens → `GW-012`.
 - **No auto-reset coupling:** passing one confirmation does not clear the taint watermark (FR-TAINT-06); the released verdict applies to that call only.
 
-## 2. MCP gateway: synchronous hold (M2, consumes this contract)
+## 2. MCP gateway: synchronous hold
 
 Problem: existing MCP clients (Claude Desktop, Open WebUI, OpenClaw's MCP mode) cannot speak the two-phase protocol and must not be modified (FR-CONF-10).
 
@@ -135,7 +135,7 @@ sequenceDiagram
 - **Hold-slot DoS:** bounded slots + rate protection; flooding rejects fast with audit entries.
 - **What is NOT defended:** a user who blindly approves everything; an agent running outside the gateway/probe forms (FR-GATE-13 honesty).
 
-## 7. Decided conclusions (formerly open questions — closed during the design review)
+## 7. Decided design choices
 
 1. **16-byte truncated HMAC is retained**, with the domain-separated formula over `challenge_id ‖ call_hash ‖ principal ‖ expires_at` and constant-time verification (§1).
 2. **Per-session confirmation serialization is retained**: concurrent confirm-needing calls in one session are fast-rejected or bounded-queued per policy — never overlapping holds (deterministic replay).

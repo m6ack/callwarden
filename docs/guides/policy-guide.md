@@ -125,7 +125,7 @@ $ warden policy test ... --tool file_delete --args '{"path":"/tmp/old.txt"}'
 # Verdict: NEED CONFIRM, Reason code: GW-010
 
 $ warden policy test ... --tool file_delete --args '{"path":"/tmp/old.txt"}' --tainted --lang zh
-# 裁决: 需人工确认 ... 防骗因果警报: 防骗提示：3 步之前，经 Web 通道的不可信输入进入了本会话 ...
+# 判定: 需人工确认 ... 防骗因果警报: 防骗提示：3 步之前，经 Web 通道的不可信输入进入了本会话 ...
 
 $ warden policy test ... --tool read_file --args '{"path":"/home/alice/project/.env"}'
 # Verdict: DENY, Reason code: GW-019

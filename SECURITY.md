@@ -43,7 +43,7 @@ before deploying:
 - Append-only, tamper-evident audit hash chain with rolling truncation
   anchors (FR-AUDIT-01/11).
 
-**The eight non-disableable bottom lines** (REQUIREMENTS §4.13) apply in
+**The eight non-disableable bottom lines** (documented in `AGENTS.md` and `docs/ARCHITECTURE.md`) apply in
 every configuration — no policy document, environment flag, or API call can
 turn them off. The most operationally important: every decision enters the
 audit chain (1); every deny/confirm carries a reason code (2); tools without

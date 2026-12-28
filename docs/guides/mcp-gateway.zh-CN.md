@@ -19,7 +19,7 @@ callwarden-gateway --policy <路径> --registry <路径> \
 | `--policy <路径>` | `policy.json` | `policy-v1` 策略文档；启动时严格校验（Schema + 8 条底线） |
 | `--registry <路径>` | `registry.json` | `{"active":[capability-v1...],"disabled":[...]}` |
 | `--audit-log <路径>` | 无 | JSONL 审计哈希链文件；省略 = 不持久化 |
-| `--observe-log <路径>` | 无 | 供 `warden learn` 使用的无敏结构化观察日志（仅工具/裁决/目录前缀/host，绝不写原始参数） |
+| `--observe-log <路径>` | 无 | 供 `warden learn` 使用的无敏结构化观察日志（仅工具/判定/目录前缀/host，绝不写原始参数） |
 | `--confirm-mode <模式>` | `loopback` | `loopback`（127.0.0.1 网页卡片）或 `cli`（stderr 卡片 + 终端 `y/N`） |
 | `--confirm-timeout-s <秒>` | `60` | 确认挂起窗口 |
 | `--fsync <模式>` | `batch` | `batch`（默认，满足延迟预算）或 `always`（每条 `sync_data`） |

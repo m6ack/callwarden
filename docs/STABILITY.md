@@ -48,9 +48,9 @@ remove or change the meaning of existing ones.
   Termux experimental build steps may change as host APIs evolve. Probe
   behavior is documented per probe in `probes/*/COVERAGE.md`.
 - **Performance numbers & benchmarks** — latency, binary size and live model
-  numbers in [`docs/BENCHMARK-M3.md`](BENCHMARK-M3.md) are measurements on
+  numbers in [`docs/BENCHMARK.md`](BENCHMARK.md) are measurements on
   specific hardware, not contractual guarantees; budgets in
-  `docs/REQUIREMENTS-zh.md` (e.g. NR-PERF-03) remain the targets.
+  the published performance budgets (e.g. NR-PERF-03) remain the targets.
 
 ## Security support
 

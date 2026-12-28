@@ -105,9 +105,9 @@ honestly discloses (FR-PROBE-01):
 
 1. **Covered mount points** — which host lifecycle hooks are wired, what
    canonical `Event`s they emit, and what they do not observe.
-2. **Not covered / later milestones** — explicit list of surfaces outside the
-   probe (e.g. scheduled-task hooks, model-endpoint prompt inspection) with
-   the milestone that will cover them.
+2. **Not covered / future plans** — explicit list of surfaces outside the
+   probe (e.g. scheduled-task hooks, model-endpoint prompt inspection) and
+   where coverage is planned.
 3. **Trust boundary** — the FR-GATE-13 statement: in-process hooks are
    bypassable by an agent with uncontrolled local shell or arbitrary code
    execution; for a hard boundary point users at `callwarden-gateway` and/or

@@ -11,24 +11,25 @@ security gate for local-small-model agents into four-platform prebuilt
 releases with verified one-line installers, bilingual client integration
 guides, a reproducible public benchmark, and a formal stability policy.
 
-### Highlights (M1 → M4)
+### Highlights
 
-- **Deterministic core (M1)** — `callwarden-schema`, `callwarden-core`,
-  `callwarden-audit` and `callwarden-scan`: strict JSON entry parsing,
-  canonical hashing, tighten-only 9-stage decision pipeline, L4 confirmation
-  floor, taint watermark, honeypot tripwire, sequence rules, hash-chained
-  audit log, bounded output/injection scanner, frozen `policy-v1` /
-  `capability-v1` / `decision-v1` / `audit-v1` schemas with `GW-001..GW-021`
-  reason codes and the 55-vector language-neutral conformance exam.
-- **Host shells and probes (M2–M3)** — `callwarden-gateway` MCP stdio proxy
-  with loopback anti-phishing causal confirmation cards, `warden` CLI
-  (`init`, `discover`, `policy`, `status`, `replay`, `eval-pipe`, `learn`,
-  `lock`, `redteam`), zero-dependency Python/Node bindings, OpenClaw and
-  Open WebUI native probes, model-endpoint proxy (`callwarden-gateway
-  proxy`) with `GW-017` inbound flags and 256-byte streaming `GW-018` leak
-  guard, observation-driven least-privilege synthesis, and the public
-  49-attack / 505-benign benchmark corpora.
-- **1.0 distribution and documentation (M4)** —
+- **Core Engine** — `callwarden-schema`, `callwarden-core`, `callwarden-audit`
+  and `callwarden-scan`: strict JSON entry parsing, canonical hashing,
+  tighten-only 9-stage decision pipeline, L4 confirmation floor, taint
+  watermark, honeypot tripwire, sequence rules, hash-chained audit log,
+  bounded output/injection scanner, frozen `policy-v1` / `capability-v1` /
+  `decision-v1` / `audit-v1` schemas with `GW-001..GW-021` reason codes and
+  the 55-vector language-neutral conformance exam.
+- **Gateways & Probes** — `callwarden-gateway` MCP stdio proxy with loopback
+  anti-phishing causal confirmation cards; `callwarden-gateway proxy`
+  model-endpoint proxy with `GW-017` inbound flags and 256-byte streaming
+  `GW-018` leak guard; zero-dependency Python/Node bindings; OpenClaw and
+  Open WebUI native probes.
+- **CLI & Security Checks** — `warden` CLI (`init`, `discover`, `policy`,
+  `status`, `replay`, `eval-pipe`, `learn`, `lock`, `redteam`);
+  observation-driven least-privilege synthesis; public 49-attack / 505-benign
+  benchmark corpora and the 60-second dry-run security check.
+- **Distribution & Docs** —
   - `.github/workflows/release.yml`: tag/manual workflow building and
     archiving four targets (`aarch64-apple-darwin`,
     `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
@@ -71,21 +72,21 @@ guides, a reproducible public benchmark, and a formal stability policy.
 - `warden redteam`: 49/49 attacks intercepted, 0/300 benign tool false
   blocks, 0/505 scanner false flags, ~11 ms internal runtime on Apple
   Silicon; live `qwen2.5:7b` check and model-proxy latency delta are
-  published in `docs/BENCHMARK-M3.md` / `docs/BENCHMARK-M3.zh-CN.md`.
+  published in `docs/BENCHMARK.md` / `docs/BENCHMARK.zh-CN.md`.
 - Release artifact sizes on Apple Silicon: `callwarden-gateway` 3.84 MiB,
   `warden` 4.77 MiB, `libcallwarden_ffi.dylib` 3.35 MiB.
 - Honest known limitations (semantic paraphrase evasion, in-process probe
   cooperation boundary, no OS sandbox, model proxy not gating local tool
   execution, 256-byte tail-window latency trade-off, unmeasured Raspberry Pi
-  4B benchmark) are documented in `docs/BENCHMARK-M3.md` and each probe's
+  4B benchmark) are documented in `docs/BENCHMARK.md` and each probe's
   `COVERAGE.md`.
 
 ## [0.3.0-m3] - 2026-12-28
 
-Third milestone: observation-driven least privilege, a 256-byte streaming
+Release 0.3.0: observation-driven least privilege, a 256-byte streaming
 model-endpoint proxy, the 60-second `warden redteam` security check with
-public attack/benign corpora, a second native agent probe (Open WebUI), and
-the public M3 benchmark report.
+public attack/benign corpora, the second native agent probe (Open WebUI),
+and the public benchmark report.
 
 ### Added
 
@@ -118,18 +119,18 @@ the public M3 benchmark report.
   `guard_tool_call` over the Python `ctypes` binding, prompt/plugin
   integrity baselines, fail-closed `GW-016` when the engine is unavailable,
   bilingual coverage matrix and stdlib `unittest` suite.
-- Public M3 benchmark report: `docs/BENCHMARK-M3.md` and
-  `docs/BENCHMARK-M3.zh-CN.md` (offline full run, live `qwen2.5:7b` check,
+- Public benchmark report: `docs/BENCHMARK.md` and
+  `docs/BENCHMARK.zh-CN.md` (offline full run, live `qwen2.5:7b` check,
   proxy latency delta, and honest limitations).
 - CI now also runs the Open WebUI probe tests and
   `cargo run -q --bin warden -- redteam` on all three platforms.
 
 ## [0.2.0-m2] - 2026-12-28
 
-First personal-agent milestone: MCP gateway with anti-phishing loopback
-confirmation cards, local operations CLI, zero-dependency Python/Node
-bindings, OpenClaw probe, bilingual guides, a live local-model lab script
-and three-platform multi-language CI.
+Release 0.2.0: MCP gateway with anti-phishing loopback confirmation cards,
+local operations CLI, zero-dependency Python/Node bindings, OpenClaw probe,
+bilingual guides, a live local-model lab script and three-platform
+multi-language CI.
 
 ### Added
 
@@ -169,7 +170,7 @@ and three-platform multi-language CI.
 
 ## [0.1.0-m1] - 2026-12-28
 
-First public milestone: the deterministic security-gate core, complete and
+First public pre-release: the deterministic security-gate core, complete and
 gated by its own 55-vector language-neutral conformance exam.
 
 ### Added
@@ -217,5 +218,5 @@ gated by its own 55-vector language-neutral conformance exam.
 
 - Local personal-assistant and edge/device agents are the target surface;
   coding agents and cloud workflow platforms are explicit non-goals (v1.2.1).
-- M2 roadmap: MCP gateway, loopback confirmation UI, Python/Node bindings,
+- Next: MCP gateway, loopback confirmation UI, Python/Node bindings and the
   OpenClaw probe.

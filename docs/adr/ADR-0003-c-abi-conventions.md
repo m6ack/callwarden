@@ -1,10 +1,10 @@
 # ADR-0003: C ABI conventions
 
-**Status:** Accepted (design phase) · **Refs:** NR-PORT-01/02, NR-REL-03, NR-I18N-01
+**Status:** Accepted · **Refs:** NR-PORT-01/02, NR-REL-03, NR-I18N-01
 
 ## Context
 
-One Rust core serves Python/Node bindings and arbitrary FFI consumers. The ABI is a public interface frozen from M2 (NR-COMP-01) and cannot churn.
+One Rust core serves Python/Node bindings and arbitrary FFI consumers. The ABI is a public interface covered by the 1.x compatibility promise (NR-COMP-01, `docs/STABILITY.md`) and cannot churn.
 
 ## Decision
 
@@ -20,4 +20,4 @@ One Rust core serves Python/Node bindings and arbitrary FFI consumers. The ABI i
 - Bindings stay thin (≤15 LOC promise) — they marshal JSON and map codes; session state never round-trips through JSON on the hot path, keeping the Raspberry Pi 2 ms budget realistic.
 - Opaque handles mean hosts cannot inspect/forge internal state — a hardening benefit; export/import exists for backup, migration and replay tooling.
 - Session handles pin the ABI to a process lifetime; crashes lose in-handle state (mitigated by `session_export_json` checkpoints — same durability model as the gateway).
-- JSON marshalling costs for the Event/Decision pair are inside the M1/M2 performance budgets (measured, NR-PERF-03); if hot paths need a typed ABI later, that is an additive v2 surface, not a break.
+- JSON marshalling costs for the Event/Decision pair are inside the published performance budgets (measured, NR-PERF-03); if hot paths need a typed ABI later, that is an additive v2 surface, not a break.

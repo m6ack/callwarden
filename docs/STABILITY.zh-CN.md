@@ -38,9 +38,9 @@ CallWarden 的 `v1.x` 系列遵循 **[语义化版本 2.0.0](https://semver.org/
 - **探针内部实现与实验性平台** —— OpenClaw 与 Open WebUI 探针的内部辅助模块、
   覆盖边界，以及 Android/Termux 实验构建步骤可能随宿主 API 演进；各探针行为以
   `probes/*/COVERAGE.md` 为准。
-- **性能数字与基准结果** —— [`docs/BENCHMARK-M3.zh-CN.md`](BENCHMARK-M3.zh-CN.md)
+- **性能数字与基准结果** —— [`docs/BENCHMARK.zh-CN.md`](BENCHMARK.zh-CN.md)
   中的延迟、二进制体积与真模型数据是特定硬件上的实测值，不是契约保证；
-  `docs/REQUIREMENTS-zh.md` 中的预算（如 NR-PERF-03）仍是目标值。
+  已公布的性能预算（如 NR-PERF-03）仍是目标值。
 
 ## 安全支持
 

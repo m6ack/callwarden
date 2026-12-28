@@ -1,12 +1,12 @@
-# CallWarden Conformance Vectors (M1 acceptance exam)
+# CallWarden Conformance Vectors
 
-Language-independent JSON test vectors written **before** the M1 Rust implementation lands
-(PR-TEST-01). Every implementation of the frozen contracts (`specs/*.schema.json`,
-`specs/reason-codes-v1.json`, `SCHEMA-v1.md`) must pass **all** vectors in this directory.
-Until the engine exists, the expected outcome is all-red (pre-M1 gate).
+Language-independent JSON test vectors for the frozen contracts (`specs/*.schema.json`,
+`specs/reason-codes-v1.json`, `SCHEMA-v1.md`). Every implementation of those contracts
+must pass **all** vectors in this directory; the workspace runner asserts exactly 55
+executed and 55 passed.
 
-Normative bases: `docs/REQUIREMENTS-zh.md` v1.2.3, `specs/SCHEMA-v1.md` (frozen),
-`docs/ARCHITECTURE.md`, `docs/DESIGN-CONFIRM-MCP.md`, ADR-0002.
+Normative bases: `specs/SCHEMA-v1.md`, `docs/ARCHITECTURE.md`,
+`docs/DESIGN-CONFIRM-MCP.md`, `docs/STABILITY.md`, ADR-0002.
 
 ## File layout
 
@@ -39,8 +39,7 @@ Each file is one JSON object:
 ```
 
 - `id` — globally unique across all files, pattern `^GV-[A-Z0-9]+-[0-9]{3}$`.
-- `verifies` — requirement IDs from `docs/REQUIREMENTS-zh.md` v1.2.3 (FR-*/NR-*/PR-*).
-  Traceability matrix generation (PR-TEST-01) reads these.
+- `verifies` — contract/requirement identifiers (FR-*/NR-*/PR-*) used for traceability.
 - `desc` — English, one line.
 - `input` / `expect` — shapes depend on `input.target`, below. `expect` states the
   **observable outcome only**; it never prescribes internal design.
@@ -66,7 +65,7 @@ arrive pre-resolved; the kernel never does I/O).
 `input`: `{ "target": "policy-validate", "policy": { ... } }`
 `expect`: `{ "accept": true }` **or** `{ "error": "GW-013" }`.
 
-### `pipeline` — full evaluation pipeline (core conformance runner, workspace `tests/conformance/`)
+### `pipeline` — full evaluation pipeline (runner: `crates/callwarden-conformance`)
 
 ```json
 {
@@ -175,6 +174,6 @@ Vector `session_key_hex` is 16 bytes; HMAC accepts it directly.
 ## Runner placement (normative, SCHEMA-v1 §7)
 
 `callwarden-schema` unit tests execute `entry-parse` and `policy-validate` vectors only.
-The full-pipeline runner (`pipeline`, `audit-verify`) lives in the workspace integration
-tests (`tests/conformance/`, unpublished target) because it needs core + audit + scan
-together and `callwarden-schema` deliberately depends on none of them.
+The full-pipeline runner (`pipeline`, `audit-verify`) lives in `crates/callwarden-conformance`
+because it needs core + audit + scan together and `callwarden-schema` deliberately depends
+on none of them.

@@ -9,7 +9,6 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
 [![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
-[![Docs](https://img.shields.io/badge/docs-ARCHITECTURE.md-teal)](docs/ARCHITECTURE.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -20,7 +19,8 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 CallWarden is an embeddable, deterministic security gate for agents powered by
 **local small models** on personal devices. The model may propose anything —
 before anything executes, every call crosses a rule-driven gate that verdicts
-in **milliseconds**, fully offline, with an auditable hash chain. Think **SQLite** for agent policy: an embeddable decision kernel with open specs.
+in **milliseconds**, fully offline, with an auditable hash chain. Think
+**SQLite** for agent policy: an embeddable decision kernel with open specs.
 
 ```text
 local LLM proposes tool call → CallWarden gate → ALLOW / DENY / NEED_CONFIRM
@@ -35,30 +35,30 @@ commands and talk to the internet — and a poisoned web page, skill file or
 message can steer them. Cloud safety filters can't see local traffic, and a
 second "safety model" adds latency, cost and its own attack surface.
 CallWarden puts a **deterministic rule gate** between the agent and its
-tools: same input always yields the same verdict, hot path never touches a
-model, and every decision lands in a tamper-evident audit chain.
+tools: the same input always yields the same verdict, the hot path never
+touches a model, and every decision lands in a tamper-evident audit chain.
 
 **Three features you won't find together elsewhere:**
 
 | | Feature | What it does |
 |---|---|---|
 | 🛡️ | **Anti-phishing causal confirmation cards** | When a confirmation is required, the card doesn't just ask "approve?" — it shows the causal chain: *"2 steps ago, untrusted input via Web entered this session → sensitive action `file_delete` is about to run"*. Blind-approval phishing loses its edge. |
-| 🔒 | **Observation-driven least privilege** | `warden learn` watches real agent traffic, drafts a minimal allow policy, `warden lock` enforces it — your gate tightens to exactly what your workflow needs. |
-| ⏱️ | **60-second local AI security check** | `warden redteam` replays a built-in attack corpus against your agent+gate setup and prints a pass/fail report. No lab required. |
+| 🔒 | **Observation-driven least privilege** | `warden learn` watches real agent traffic, drafts a minimal allow policy, and `warden lock` enforces it — your gate tightens to exactly what your workflow needs, never learning from attacks or honeypots. |
+| ⏱️ | **60-second local AI security check** | `warden redteam` replays a built-in attack and benign corpus against your agent + gate setup and prints a pass/fail report. No lab required, 100% dry-run. |
 
 ## Architecture in 30 seconds
 
-Four zero-I/O core crates (no filesystem, no network, no clock, no
-randomness, no `unsafe`) feed a single deterministic pipeline; time and
-randomness enter as plain data. Shells (C ABI host, MCP gateway, `warden` CLI,
-Python/Node bindings) wrap the core through the no-bypass `WardenRuntime`
-facade — an Allow verdict is never delivered without its audit entry in the
-hash chain.
+Four zero-I/O core crates (no filesystem, no network, no clock, no randomness,
+no `unsafe`) feed a single deterministic pipeline; time and randomness enter
+as plain data. Shells — the C ABI host, MCP gateway, model-endpoint proxy,
+`warden` CLI, language bindings and native probes — wrap the core through the
+no-bypass `WardenRuntime` facade: an Allow verdict is never delivered without
+its audit entry in the hash chain.
 
 ```mermaid
 flowchart LR
     subgraph Shells [host shells — I/O lives here]
-        GW[MCP gateway<br/>M2] & PX[model proxy<br/>M3] & CLI[warden CLI<br/>M2/M3] & PY[Python/Node<br/>bindings M2/M3]
+        GW[MCP gateway] & PX[model-endpoint proxy] & CLI[warden CLI] & PY[Python / Node bindings] & PR[OpenClaw / Open WebUI probes]
     end
     subgraph Facade [WardenRuntime — no-bypass facade]
         F[evaluate ⚙ apply CAS ⚙ audit ⚙ chain]
@@ -67,9 +67,9 @@ flowchart LR
         S[callwarden-schema<br/>types · strict JSON · validators]
         C[callwarden-core<br/>9-stage pipeline<br/>allow never loosens]
         A[callwarden-audit<br/>hash chain · anchors · replay]
-        SC[callwarden-scan<br/>bounded decode · GW-017]
+        SC[callwarden-scan<br/>bounded decode · GW-017 / GW-018]
     end
-    GW & PX & CLI & PY --> F
+    GW & PX & CLI & PY & PR --> F
     F --> C
     S --> C
     C --> A
@@ -83,20 +83,20 @@ verdict stricter, never looser: strict JSON parse → normalization → registry
 → sequence rules → cross-layer policy merge with the frozen three-state grid
 (`deny > confirm > allow`; `confirm` alone never grants).
 
-## Install (v1.0.0)
+## Install
 
 Prebuilt packages for `aarch64-apple-darwin`, `x86_64-unknown-linux-gnu`,
 `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` are published on
 [GitHub Releases](https://github.com/m6ack/callwarden/releases) as
-`callwarden-<tag>-<target>.{tar.gz,zip}` together with `SHA256SUMS.txt`
-(containing `bin/warden`, `bin/callwarden-gateway`, the FFI shared library,
-default policies, `LICENSE` and `README.md`).
+`callwarden-<tag>-<target>.{tar.gz,zip}` together with `SHA256SUMS.txt`.
+Each archive contains `bin/warden`, `bin/callwarden-gateway`, the FFI shared
+library, default policies, `LICENSE` and `README.md`.
 
-One-line install (SHA-256 verification is mandatory — a missing or tampered
-artifact aborts before writing anything):
+One-line install (SHA-256 verification is mandatory — a missing entry or a
+single tampered byte aborts before anything is written):
 
 ```console
-# macOS arm64 / Linux x86_64 or arm64 (installs to ~/.local, override with --prefix)
+# macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local, override with --prefix)
 $ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.0.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
@@ -104,20 +104,21 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.0.0"
 ```
 
-For offline or air-gapped machines verify the downloaded archive yourself and
-use `--from-local <archive> --checksums SHA256SUMS.txt` (`scripts/install.sh`
-or `scripts/install.ps1 -FromLocal ... -Checksums ...`). To verify a release
-package manually: `sha256sum --ignore-missing -c SHA256SUMS.txt`.
+For offline or air-gapped machines, download the archive plus `SHA256SUMS.txt`
+and use `--from-local <archive> --checksums SHA256SUMS.txt` (`scripts/install.sh`
+or `scripts/install.ps1 -FromLocal ... -Checksums ...`). Manual verification:
+`sha256sum --ignore-missing -c SHA256SUMS.txt`.
 
-## 30-second quickstart (from source)
+### Build from source
 
-Requires Rust 1.101+ (`rustup` one-liner). No network needed after checkout.
+Requires Rust 1.101+ (`rustup` one-liner). No network is needed after checkout.
 
 ```console
 $ cargo test --workspace          # workspace tests incl. the 55-vector conformance exam
 ...
 conformance exam: 55/55 green across 6 suite files
 
+$ cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi
 $ cargo run --example m1_demo     # five-act end-to-end walkthrough (add -- --zh for Chinese)
 ```
 
@@ -134,19 +135,105 @@ What the demo shows (abridged real output):
 ══ ACT 5 ══ Audit chain verification → PASS; after tampering → Broken { index: 1 }
 ```
 
+## Core components
+
+### Kernel & C ABI
+
+| Component | Path | Responsibility |
+|---|---|---|
+| Core crates | [`crates/callwarden-{schema,core,audit,scan}/`](crates/) | shared types & strict JSON parsing, tighten-only 9-stage evaluation pipeline, hash-chain audit & replay, bounded input/output scanner |
+| C ABI & runtime facade | [`crates/callwarden-ffi/`](crates/callwarden-ffi/) | stable `cw_*` JSON-in/JSON-out ABI (panic-fenced, shared engine, session export/import) and the no-bypass `WardenRuntime` facade |
+| Frozen contracts | [`specs/`](specs/SCHEMA-v1.md) | JSON Schemas (`policy-v1`, `capability-v1`, `decision-v1`, `confirm-v1`, `audit-v1`), `GW-001..GW-021` reason-code registry and 55 language-neutral conformance vectors |
+| Default bundles | [`policies/`](policies/) | ready-to-run personal-assistant `policy-v1` (L4 confirmation floor, honeypots, taint watermark) and seven-tool example registry |
+
+### Gateways & model proxy
+
+| Component | Path | Responsibility |
+|---|---|---|
+| MCP gateway | [`crates/callwarden-gateway/`](crates/callwarden-gateway/) | transparent MCP stdio proxy, loopback anti-phishing causal confirmation card (`127.0.0.1`), ghost-execution guard, canonical payload re-serialization, JSONL audit chain, `--observe-log` |
+| Model-endpoint proxy | [`docs/guides/model-proxy.md`](docs/guides/model-proxy.md) | `callwarden-gateway proxy` for OpenAI-compatible (`/v1/chat/completions`) and Ollama (`/api/chat`) endpoints: `GW-017` inbound prompt flags, 256-byte streaming `GW-018` leak guard across SSE/NDJSON chunks, audit chain |
+
+### CLI & security checks
+
+| Component | Path | Responsibility |
+|---|---|---|
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `redteam` |
+| 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 49-attack corpus (9 categories) and 505-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
+| Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry |
+
+### Bindings, probes & distribution
+
+| Component | Path | Responsibility |
+|---|---|---|
+| Python binding | [`bindings/python/`](bindings/python/README.md) | zero-dependency stdlib `ctypes` binding over the `cw_*` ABI, ≤15-line quickstart |
+| Node binding | [`bindings/node/`](bindings/node/README.md) | zero-dependency ESM binding (default local `warden eval-pipe` transport, optional `koffi` FFI hook) |
+| Native probes | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) | OpenClaw lifecycle hooks and Open WebUI Python Filter plugin, each with an honest coverage matrix & trust boundary |
+| Distribution & docs | [`.github/workflows/release.yml`](.github/workflows/release.yml) · [`scripts/`](scripts/) | four-target release packaging with `SHA256SUMS.txt`, mandatory-verified installers, local packaging, EN/ZH documentation parity gate, six-scenario E2E verifier |
+| Stability policy | [`docs/STABILITY.md`](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` schemas, reason codes, C ABI, CLI/gateway interfaces and audit chain format |
+
+## Measured performance
+
 **Measured on Apple Silicon (M-series, release build):**
 
-| Benchmark | Median | Budget (NR-PERF-03) |
+| Benchmark | Median | Budget |
 |---|---|---|
 | core evaluate, 1 KB args | 14.6 µs | P99 ≤ 2 ms |
 | core evaluate, 8 KB args | 96.3 µs | P99 ≤ 2 ms |
 | runtime eval + audit chain, 8 KB | 160.8 µs | P99 ≤ 2 ms |
 | full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
-| dynamic library (stripped) | 3.35 MiB | ≤ 5 MiB |
+| `warden redteam` (49 attacks + 505 benign) | 11 ms | CI gate < 2 s |
+| `callwarden-gateway` binary | 3.84 MiB | ≤ 20 MiB |
+| `warden` binary | 4.77 MiB | ≤ 20 MiB |
+| `libcallwarden_ffi.dylib` (stripped) | 3.35 MiB | ≤ 5 MiB |
 
-*Honesty note: numbers above are Apple Silicon host measurements. The
-Raspberry Pi 4B reference-hardware benchmark is still not yet measured and
-remains an open honest gap; see [docs/BENCHMARK-M3.md](docs/BENCHMARK-M3.md).*
+Full-stack test suite: **104 Rust tests** (incl. the 55-vector conformance
+exam), **9 Python binding tests**, **9 Open WebUI probe tests**, **10 Node
+binding tests** and **6 OpenClaw probe tests** — all green.
+
+The public [benchmark report](docs/BENCHMARK.md) publishes reproducible
+offline results (49/49 attacks intercepted, 0/300 benign tool false blocks,
+0/505 scanner false flags), a live `qwen2.5:7b` check on an NVIDIA RTX 4060
+host, model-proxy latency measurements and an honest list of limitations.
+*Honesty note: the Raspberry Pi 4B reference-hardware benchmark is still not
+measured; all numbers above are from Apple Silicon / GPU hosts.*
+
+Start with the [15-minute quickstart](docs/guides/quickstart-15min.md), or
+run the full local six-scenario verification against release binaries:
+
+```console
+$ python3 scripts/verify_v1_e2e.py           # 6/6 PASS
+$ ./target/release/warden redteam            # add --lang zh for Chinese
+```
+
+Try the bare-vs-gated live model demo against an Ollama endpoint:
+
+```console
+$ python3 examples/m2_ollama_lab.py --mode both
+# point at your own endpoint / model:
+$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 CALLWARDEN_MODEL=qwen2.5:7b python3 examples/m2_ollama_lab.py
+# decide on the anti-phishing confirmation card yourself in a browser:
+$ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
+```
+
+## Client integration & documentation
+
+| Guide | What it covers |
+|---|---|
+| [Quickstart (15 min)](docs/guides/quickstart-15min.md) | end-to-end setup and first blocked call (EN · [中文](docs/guides/quickstart-15min.zh-CN.md)) |
+| [Agent integration](docs/guides/agent-integration.md) | copy-paste OpenClaw, Hermes Agent and Open WebUI configurations (EN · [中文](docs/guides/agent-integration.zh-CN.md)) |
+| [MCP gateway guide](docs/guides/mcp-gateway.md) | gateway deployment, client config, loopback security, CLI mode, troubleshooting (EN · [中文](docs/guides/mcp-gateway.zh-CN.md)) |
+| [Model proxy guide](docs/guides/model-proxy.md) | `callwarden-gateway proxy`: flags, endpoints, streaming leak guard, coverage boundary (EN · [中文](docs/guides/model-proxy.zh-CN.md)) |
+| [Policy guide](docs/guides/policy-guide.md) | default policy walkthrough, `policy test`, backup/rollback workflow (EN · [中文](docs/guides/policy-guide.zh-CN.md)) |
+| [Edge platforms](docs/guides/edge-platforms.md) | Raspberry Pi 4B ARM64 and experimental Android/Termux guidance (EN · [中文](docs/guides/edge-platforms.zh-CN.md)) |
+| [Benchmark report](docs/BENCHMARK.md) | reproducible attack/benign results, live small-model check, proxy latency, limitations (EN · [中文](docs/BENCHMARK.zh-CN.md)) |
+| [Stability policy](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` (EN · [中文](docs/STABILITY.zh-CN.md)) |
+| [Probe coverage](probes/openclaw/COVERAGE.md) · [Open WebUI coverage](probes/openwebui/COVERAGE.md) | coverage matrices, trust boundaries and four-entry comparison |
+| [Architecture](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
+| [Schemas](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
+| [Confirmation design](docs/DESIGN-CONFIRM-MCP.md) | two-phase confirmation + gateway sync-hold design |
+| [Conformance vectors](specs/conformance/README.md) | the 55-vector language-neutral acceptance exam |
+| [ADRs](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005 (allowlist, strict JSON, C ABI, policy language, runtime forms) |
+| [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) | dev workflow, DCO, community standards, vulnerability reporting & trust boundaries |
 
 ## Embed it
 
@@ -164,123 +251,41 @@ C/C++ hosts use the flat `cw_*` ABI in
 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
 (JSON-in/JSON-out, every export panic-fenced, no global error state).
 
-## Components (v1.0.0 ready)
-
-### M4 distribution & documentation
-
-| Component | Path | What it does |
-|---|---|---|
-| Release workflow | [`.github/workflows/release.yml`](.github/workflows/release.yml) | builds and archives four targets (`callwarden-<tag>-<target>.{tar.gz,zip}`), generates `SHA256SUMS.txt`, publishes GitHub Releases on tag pushes (manual dispatch only uploads artifacts) |
-| Installers & packaging | [`scripts/install.sh`](scripts/install.sh), [`scripts/install.ps1`](scripts/install.ps1), [`scripts/package-release.sh`](scripts/package-release.sh) | mandatory SHA-256 verified one-line/offline installers for Unix & Windows, plus local reproducible packaging |
-| Client & edge guides | [`docs/guides/agent-integration.md`](docs/guides/agent-integration.md), [`docs/guides/edge-platforms.md`](docs/guides/edge-platforms.md) | copy-paste OpenClaw / Hermes Agent / Open WebUI integration and Raspberry Pi 4B / Termux edge guidance (bilingual) |
-| Doc parity gate | [`scripts/check_doc_parity.py`](scripts/check_doc_parity.py) | CI-enforced EN/ZH pairing, orphan detection and heading-hierarchy validation |
-| Stability policy | [`docs/STABILITY.md`](docs/STABILITY.md) | SemVer 2.0.0 contract promises for `1.x` schemas, reason codes, C ABI, CLI/gateway and audit chain format |
-| v1 E2E verifier | [`scripts/verify_v1_e2e.py`](scripts/verify_v1_e2e.py) | six-scenario local verification against real release binaries (gateway, proxy, learn/lock, redteam, bindings/probes, package install & tamper rejection) |
-
-### M3 components (in v1.0.0)
-
-| Component | Path | What it does |
-|---|---|---|
-| Model-endpoint proxy | [`crates/callwarden-gateway/src/proxy.rs`](crates/callwarden-gateway/src/proxy.rs), [`docs/guides/model-proxy.md`](docs/guides/model-proxy.md) | pure-`std` HTTP/1.1 loopback proxy for OpenAI/Ollama endpoints: `GW-017` inbound prompt flags, 256-byte streaming `OutputScanner` leak guard (`GW-018`), audit chain |
-| Observation-driven least privilege | `callwarden-gateway --observe-log`, `warden learn` / `warden lock` | privacy-minimized observation log → minimal allow policy draft → diff, backup and atomic lock |
-| `warden redteam` + corpora | [`crates/callwarden-cli/src/redteam.rs`](crates/callwarden-cli/src/redteam.rs), [`benchmarks/`](benchmarks/README.md) | 100% dry-run 60-second security check over 49 attack + 505 benign cases; optional live Ollama sampling |
-| Open WebUI probe | [`probes/openwebui/`](probes/openwebui/COVERAGE.md) | zero-dependency Python Filter plugin: `inlet` injection/taint, `outlet` secret/canary redaction, `guard_tool_call` via Python binding, integrity baselines, fail-closed `GW-016` |
-| Public M3 benchmark report | [`docs/BENCHMARK-M3.md`](docs/BENCHMARK-M3.md) (· [中文](docs/BENCHMARK-M3.zh-CN.md)) | reproducible offline results, live `qwen2.5:7b` check, proxy latency delta, honest limitations |
-
-### M2 components (in v1.0.0)
-
-| Component | Path | What it does |
-|---|---|---|
-| MCP gateway | [`crates/callwarden-gateway/`](crates/callwarden-gateway/) | transparent MCP stdio proxy, loopback anti-phishing confirmation card, ghost-execution guard, JSONL audit chain |
-| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `learn`/`lock`, `redteam`, advanced `eval-pipe` |
-| Default bundles | [`policies/`](policies/) | ready-to-run personal-assistant `policy-v1` + seven-tool example capability registry |
-| Python binding | [`bindings/python/`](bindings/python/README.md) | zero-dependency `ctypes` binding over the frozen `cw_*` ABI, ≤15-line quickstart |
-| Node binding | [`bindings/node/`](bindings/node/README.md) | zero-dependency ESM binding (local `eval-pipe` transport, optional `koffi` FFI hook) |
-| OpenClaw probe | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) | `beforeToolCall` / `afterToolResult` hooks, skills/memory integrity baselines, honest coverage matrix |
-| Guides & governance | [`docs/guides/`](docs/guides/quickstart-15min.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | 15-minute quickstart, gateway/policy/model-proxy guides (EN/ZH), Contributor Covenant v2.1 |
-| Live model lab | [`examples/m2_ollama_lab.py`](examples/m2_ollama_lab.py) | zero-dependency Ollama tool-calling lab: bare vs gated scenes + live loopback causal card + audit verification |
-
-**v1.0.0 is ready.** Locally measured release artifacts on Apple Silicon:
-`callwarden-gateway` 3.84 MiB, `warden` 4.77 MiB, `libcallwarden_ffi.dylib`
-3.35 MiB. Full-stack test suite: 104 Rust tests (incl. the 55-vector
-conformance exam), 9 Python binding tests, 9 Open WebUI probe tests, 10 Node
-tests and 6 OpenClaw tests — all green. Start with the
-[15-minute quickstart](docs/guides/quickstart-15min.md), pick your client in
-the [agent integration guide](docs/guides/agent-integration.md), or run the
-full local six-scenario verification:
-
-```console
-$ cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi
-$ python3 scripts/verify_v1_e2e.py           # 6/6 PASS
-$ ./target/release/warden redteam            # add --lang zh for Chinese
-```
-
-Try the bare-vs-gated live lab against an Ollama model (measured on Apple
-Silicon with an Ollama endpoint serving `qwen2.5:7b`):
-
-```console
-$ cargo build --release -p callwarden-gateway -p callwarden-cli
-$ python3 examples/m2_ollama_lab.py --mode both
-# point at your own endpoint / model if Ollama is not on localhost:
-$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 CALLWARDEN_MODEL=qwen2.5:7b python3 examples/m2_ollama_lab.py
-# decide on the anti-phishing confirmation card yourself in a browser:
-$ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
-```
-
 ## Scope & roadmap (honest version)
 
-- **M1 — released ✅**: deterministic core (schema/core/audit/scan), C
-  ABI + no-bypass facade, 55/55 language-neutral conformance exam, benches.
-- **M2 — `v0.2.0-m2` ready ✅**: MCP gateway (stock MCP clients, zero client
-  changes), loopback confirmation web UI, `warden` CLI + default bundles,
-  Python/Node bindings, OpenClaw probe, 15-minute guides, Ollama live lab.
-- **M3 — `v0.3.0-m3` released ✅**: model-endpoint proxy (256-byte streaming
-  leak guard), observation-driven `warden learn/lock`, `warden redteam` +
-  public attack/benign corpora and M3 benchmark report, Open WebUI probe.
-- **M4 — `v1.0.0` ready ✅**: four-platform prebuilt release workflow,
-  mandatory SHA-256 verified one-line/offline installers, OpenClaw / Hermes
-  Agent / Open WebUI integration guides, edge platform guides, full EN/ZH
-  documentation parity gate, 1.x stability policy and six-scenario E2E
-  verifier.
-- **Known v1.0 scope boundaries**: managed mode, console, full TUF key
-  hierarchy, OS sandbox / tool-execution proxy, resident cross-agent daemon
-  and mobile-native targets belong to v2.0; in-process probes are
-  cooperative hooks (not hard boundaries, `FR-GATE-13`); semantic paraphrase
-  evasion is not covered by prompt-injection rules; Raspberry Pi 4B
-  reference benchmarks are still unmeasured. Details:
-  [BENCHMARK-M3](docs/BENCHMARK-M3.md), [probe COVERAGE matrices](probes/openwebui/COVERAGE.md)
-  and [edge platforms](docs/guides/edge-platforms.md).
-- **v2.0**: managed mode + console, TUF, OS sandbox, physical-device agents.
-- **Later / v1.x**: docs site, per-probe evaluation tables, diagnostic bundle
-  export and scheduled-task trigger hooks.
+**Available in v1.0.0:**
+
+- Deterministic Rust core, C ABI + no-bypass facade, 55/55 conformance exam,
+  Python/Node bindings and the `warden` CLI.
+- MCP stdio gateway with loopback anti-phishing confirmation cards,
+  model-endpoint proxy with 256-byte streaming leak guard, least-privilege
+  `warden learn/lock`, 60-second `warden redteam` check and public corpora.
+- OpenClaw and Open WebUI native probes, four-platform prebuilt releases
+  with SHA-256-verified installers, bilingual user documentation and a formal
+  1.x stability policy.
+
+**Planned for v2.0:**
+
+- Managed mode + remote managed lock, self-hosted console and management
+  protocol, full TUF multi-role key hierarchy, OS sandbox / tool-execution
+  proxy, resident cross-agent daemon, remote confirmation relay and
+  mobile-native targets (Android/iOS/HarmonyOS).
+
+**Known v1.0 boundaries (documented honestly):**
+
+- No OS-level sandbox in v1.0 local mode; in-process probes are cooperative
+  hooks, not hard boundaries (pair them with the MCP gateway and an external
+  sandbox when a hard boundary is required).
+- Prompt-injection rules do not cover semantic paraphrase evasion; the
+  model-endpoint proxy gates the model conversation, not local tool execution.
+- The 256-byte streaming output window holds short replies until stream end
+  to stop split-chunk leaks (latency trade-off published in the benchmark).
+- Raspberry Pi 4B reference benchmarks remain unmeasured; no numbers are
+  fabricated (details in [BENCHMARK](docs/BENCHMARK.md) and
+  [edge platforms](docs/guides/edge-platforms.md)).
 
 Not a goal in v1.0: cloud service, hosted dashboard, coding-agent
 specialization, or a second "safety model" on the hot path.
-
-## Documentation
-
-| Doc | Content |
-|---|---|
-| [docs/guides/quickstart-15min.md](docs/guides/quickstart-15min.md) | 15-minute end-to-end quickstart (EN · [中文](docs/guides/quickstart-15min.zh-CN.md)) |
-| [docs/guides/mcp-gateway.md](docs/guides/mcp-gateway.md) | gateway deployment, client config, loopback security, CLI mode, troubleshooting (EN · [中文](docs/guides/mcp-gateway.zh-CN.md)) |
-| [docs/guides/policy-guide.md](docs/guides/policy-guide.md) | default policy walkthrough, `policy test`, backup/rollback workflow (EN · [中文](docs/guides/policy-guide.zh-CN.md)) |
-| [docs/guides/model-proxy.md](docs/guides/model-proxy.md) | OpenAI/Ollama model-endpoint proxy: flags, endpoints, streaming leak guard, coverage boundary (EN · [中文](docs/guides/model-proxy.zh-CN.md)) |
-| [docs/guides/agent-integration.md](docs/guides/agent-integration.md) | copy-paste OpenClaw, Hermes Agent and Open WebUI integration (EN · [中文](docs/guides/agent-integration.zh-CN.md)) |
-| [docs/guides/edge-platforms.md](docs/guides/edge-platforms.md) | Raspberry Pi 4B ARM64 and experimental Android/Termux guidance (EN · [中文](docs/guides/edge-platforms.zh-CN.md)) |
-| [docs/STABILITY.md](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` public contracts (EN · [中文](docs/STABILITY.zh-CN.md)) |
-| [docs/BENCHMARK-M3.md](docs/BENCHMARK-M3.md) | public M3 attack/benign benchmark, live small-model check, proxy latency, honest limitations (EN · [中文](docs/BENCHMARK-M3.zh-CN.md)) |
-| [bindings/python/](bindings/python/README.md) · [bindings/node/](bindings/node/README.md) | zero-dependency Python / Node bindings (≤15 lines) |
-| [probes/openclaw/COVERAGE.md](probes/openclaw/COVERAGE.md) | OpenClaw probe coverage matrix & trust boundary |
-| [probes/openwebui/COVERAGE.md](probes/openwebui/COVERAGE.md) | Open WebUI probe coverage matrix, trust boundary & four-entry comparison |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
-| [specs/SCHEMA-v1.md](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
-| [docs/DESIGN-CONFIRM-MCP.md](docs/DESIGN-CONFIRM-MCP.md) | two-phase confirmation + gateway sync-hold design |
-| [specs/conformance/](specs/conformance/README.md) | the 55-vector language-neutral acceptance exam |
-| [docs/adr/](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005 (allowlist, strict JSON, C ABI, policy language, runtime forms) |
-| [docs/REQUIREMENTS-zh.md](docs/REQUIREMENTS-zh.md) | requirements baseline v1.2.5 (Chinese, frozen body + revision records) |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | dev workflow, DCO, bottom lines, binding & probe contribution paths |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Contributor Covenant v2.1 |
-| [SECURITY.md](SECURITY.md) | vulnerability reporting & trust boundaries |
 
 ## China mainland mirrors
 
@@ -293,4 +298,3 @@ this repository — clone locally for offline reading.
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-

@@ -1,22 +1,22 @@
-# CallWarden Architecture (v1.0 skeleton)
+# CallWarden Architecture (v1.0)
 
-> **Status:** Frozen (v1.0 M1 baseline). References the frozen requirements: [`REQUIREMENTS-zh.md`](./REQUIREMENTS-zh.md) **v1.2.3**. Requirement IDs (FR-*, NR-*, A-*) cited inline are normative; this document defines *how* they are met structurally, not *what* they require.
+> **Status:** v1.0.0 architecture reference. Normative data contracts are defined in [`specs/SCHEMA-v1.md`](../specs/SCHEMA-v1.md); compatibility promises for the 1.x line are in [`docs/STABILITY.md`](STABILITY.md). Requirement IDs (`FR-*`, `NR-*`, `PR-*`) cited inline name the invariants implemented by this structure; this document describes *how* they are met structurally.
 >
-> **Scope rule (two-layer design):** this document freezes only the global skeleton and cross-milestone contracts (crate graph, kernel state model, error/reason contract, FFI boundary, schema family, confirmation loop interface). Detailed design for M2 deliverables (gateway internals, confirmer UI, bindings, OpenClaw probe) is deliberately deferred and must only consume the contracts frozen here.
+> **Scope:** this document covers the crate graph, kernel state model, error/reason contract, FFI boundary, schema family, confirmation loop interface, audit chain and scanning boundary shipped in v1.0.0.
 
 ## 1. Runtime forms
 
-Per the scope partition (REQUIREMENTS §8, "运行形态归属"):
+CallWarden v1.0 ships in two delivery forms (with no resident daemon):
 
-1. **In-process library** — the Rust core embedded via language bindings (Python/Node) or native probes. Host owns I/O, clock and persistence; the core never performs them itself.
-2. **Standalone gateway executable** — the MCP gateway and the model-endpoint proxy are separate binaries that embed the same core and ship a built-in **loopback-only confirmation service** (binds `127.0.0.1`, never exposes a remote port — FR-CONSOLE-04, FR-PROBE-11).
+1. **In-process library** — the Rust core embedded via language bindings (Python/Node) or native probes (OpenClaw, Open WebUI). Host owns I/O, clock and persistence; the core never performs them itself.
+2. **Standalone gateway executable** — `callwarden-gateway` embeds the same core and ships a built-in **loopback-only confirmation service** (binds `127.0.0.1`, never exposes a remote port). It has two modes: the default MCP stdio gateway and the `proxy` subcommand for OpenAI/Ollama model-endpoint security.
 3. **No resident daemon in v1.0.** A cross-agent shared daemon (separate process + local IPC, FR-CONSOLE-08) is v2.0.
 
 Failure semantics: a core error must never crash the host application (NR-REL-03); if the engine is unreachable in gateway form, L3/L4 tools fail closed while L1 read-only tools may pass flagged (NR-REL-02/04, bottom line 4).
 
 ## 2. Workspace & crate graph
 
-All crates are prefixed `callwarden-` (bare `warden*` names are taken on crates.io; `callwarden` itself is free on crates.io / PyPI / npm — name check 2026-12-27, final naming decision pending PR-BRAND-01 sign-off).
+All crates are prefixed `callwarden-` (a deliberate namespace choice for the workspace and package names).
 
 | Crate | Responsibility | I/O | Depends on |
 |---|---|---|---|
@@ -25,10 +25,9 @@ All crates are prefixed `callwarden-` (bare `warden*` names are taken on crates.
 | `callwarden-audit` | Hash chain, segmented rolling + truncation anchor, state fingerprints, tiered replay (FR-AUDIT-*) | hashing only; persistence via injected `AuditSink` trait | schema |
 | `callwarden-scan` | Input noise-reduction layer (FR-SCAN-*): normalization, bounded decode, RE2-subset rule matching, optional language packs; streaming output tail buffer; canary/n-gram fingerprints | none | schema |
 | `callwarden-ffi` | Stable C ABI surface (ADR-0003), incl. the `WardenRuntime` facade (§5) | error-code mapping only | core, audit, scan, schema |
-| `callwarden-gateway` | MCP gateway binary; sync-hold confirmation; loopback confirmer; downstream forwarding with canonical re-serialization (FR-GATE-12) | full | core, audit, scan, schema |
-| `callwarden-proxy` (M3) | OpenAI-compatible model-endpoint proxy (FR-PROBE-06) | full | core, scan, schema |
-| `callwarden-cli` | `warden status / discover / policy test / replay / confirm / enroll` (FR-MODE-09, NR-UX-05/06); `learn / lock` (M3, FR-POL-07); `redteam` (M3, PR-BENCH-02) | full | core, audit, schema |
-| `bindings/python`, `bindings/node` | Thin cdylib wrappers over `callwarden-ffi` (≤15 LOC integration promise, NR-UX-02) | host-side only | ffi |
+| `callwarden-gateway` | Standalone gateway executable with two modes: default MCP stdio gateway (sync-hold confirmation, loopback confirmer, observe log, canonical re-serialization, FR-GATE-12) and `proxy` subcommand (OpenAI/Ollama model-endpoint proxy with 256-byte streaming output guard) | full | core, audit, scan, schema |
+| `callwarden-cli` | `warden` local operations CLI: `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn`/`lock`, `redteam` (FR-MODE-09, FR-POL-07, NR-UX-05, PR-BENCH-02) | full | core, audit, schema |
+| `bindings/python`, `bindings/node`, `probes/openclaw`, `probes/openwebui` | Thin host wrappers/probes over `callwarden-ffi` / `warden eval-pipe` (≤15 LOC integration promise for bindings, NR-UX-02) | host-side only | ffi / cli |
 
 **Dependency rules (hard):**
 
@@ -48,7 +47,7 @@ Crate graph (edges = "depends on"):
    ▼         ▼          ▼         ▼    ▼
 schema    core      audit      scan  (host shells:
   ▲         │          │       │      gateway / cli /
-  └──── core│          │       │      proxy / bindings)
+  └──── core│          │       │      bindings / probes)
             ▼          │       │
         (audit consumes schema types;
          scan produces ScanFinding consumed
@@ -216,19 +215,19 @@ Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · p
 
 **No-bypass facade (bottom line 1):** hosts never call `evaluate` and `AuditSink` independently. The `WardenRuntime` facade — implemented in host shells and `callwarden-ffi` — atomically chains `evaluate → build_audit_entry → sink.append`; an Allow verdict is not delivered to the caller until its audit entry has been handed to the sink (in-process form) or queued durably (gateway form). If the audit sink is in fault state, the facade switches to fail-closed/flagged behavior per bottom line 4 and NR-REL-02 — it never returns an unaudited Allow.
 
-**Durability two-mode (M4-frozen, stated in bench reports):** ① default — sequential writes with periodic/batched `fsync` (meets the P99 budgets; tolerates process crash, not power loss); ② high-security — per-entry `fsync` (sacrifices latency for zero loss on power failure). SD-card fsync cost (10–100 ms) is why the two modes exist and why gateway P99 budgets exclude confirmation holds.
+**Durability two-mode:** ① default — sequential writes with periodic/batched `fsync` (meets the P99 budgets; tolerates process crash, not power loss); ② high-security — per-entry `fsync` (sacrifices latency for zero loss on power failure). SD-card fsync cost (10–100 ms) is why the two modes exist and why gateway P99 budgets exclude confirmation holds.
 
 ## 6. Input scan layer (noise reduction — never authoritative, FR-SCAN-01)
 
-`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. Per the v1.2.3 scope decision (FR-SCAN-02/05), the official scan layer maintains only high-precision base normalization and a compact core rule set; complex deobfuscation packs (t2s, homoglyph, substitution, split-letter) are **optional community-maintained rule packs** and never block M1/M2.
+`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. The official scan layer maintains only high-precision base normalization and a compact core rule set; complex deobfuscation packs (t2s, homoglyph, substitution, split-letter) are **optional community-maintained rule packs** (FR-SCAN-02/05).
 
 ## 7. Verification strategy
 
-- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam: written against v1.2.2 requirement IDs *before* business logic lands; expected all-red until implemented (pre-M1 gate). Runner split: `callwarden-schema` tests execute schema/policy-validation vectors only; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished test target) because it needs core + audit + scan together.
-- **Traceability:** every test carries `// verifies: FR-...` tags; a generated matrix maps requirements → tests (PR-TEST-01).
-- **Fuzz targets:** the strict parser/normalizer and the bounded decoder/stream scanner get `cargo-fuzz` harnesses; gate on no panic/OOM/hangs.
-- **Performance:** Criterion benches in `callwarden-ffi` + a cross-compile/bench script for Raspberry Pi 4B; M1 freezes the in-process budget (P99 ≤ 2 ms @ 8 KB input, ≤ 5 MB artifact), M2 freezes the gateway budget (P99 ≤ 10 ms incl. local forwarding, ≤ 32 MB RSS, ≤ 20 MB binary) — NR-PERF-03.
-- **Red-team loop:** per task, a zero-context reviewer session receives only the diff + requirement slice + bottom-line list (workflow, not a code artifact).
+- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam for any implementation of the frozen contracts. `callwarden-schema` tests execute schema/policy-validation vectors; the full-pipeline runner lives in `crates/callwarden-conformance` and asserts **55 executed / 55 passed**.
+- **Traceability:** conformance vectors carry explicit `verifies` lists; tests cite the behavior they verify where practical.
+- **Input/adversarial testing:** strict-parser edge cases, bounded decoder tests, scanner tests and the 49-attack / 505-benign corpora (`benchmarks/`, `warden redteam`) gate every change; dedicated fuzz harnesses are future work.
+- **Performance:** `crates/callwarden-ffi/benches/eval_bench.rs` plus the published measurements in [`docs/BENCHMARK.md`](BENCHMARK.md). v1.0 budgets: in-process core P99 ≤ 2 ms @ 8 KB input (library artifact ≤ 5 MB); gateway/proxy P99 ≤ 10 ms incl. local forwarding, RSS ≤ 32 MB, single binary ≤ 20 MB (NR-PERF-03).
+- **Security review:** security-sensitive changes receive an independent review against the bottom-line invariants and the applicable contracts.
 
 ## 8. ADR index
 
@@ -240,6 +239,6 @@ Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · p
 | [ADR-0004](./adr/ADR-0004-policy-language.md) | Own minimal policy schema (Cedar-aligned), Cedar adapter deferred |
 | [ADR-0005](./adr/ADR-0005-dual-form-runtime.md) | Dual-form runtime for v1.0; no resident daemon |
 
-## 9. Deliberately deferred (must not be designed now)
+## 9. Out of scope for v1.0 (v2.0 roadmap)
 
-Gateway internals beyond the sync-hold contract, confirmer UI, bindings ergonomics, OpenClaw probe packaging, model-endpoint proxy, benchmark pipeline, managed mode / console (v2.0). These consume frozen contracts only (M2/M3 detailed design, per the two-layer design rule).
+Managed mode and remote managed lock, self-hosted console, full TUF multi-role key hierarchy, OS-level sandbox / tool-execution proxy, resident cross-agent daemon, remote confirmation relay, and mobile-native targets (Android/iOS/HarmonyOS) are planned for v2.0. v1.0 local-mode deployments run under the user's own account and do not provide isolation against a local shell tampering with configuration files; pair the MCP gateway with an external OS sandbox when a hard boundary is required.

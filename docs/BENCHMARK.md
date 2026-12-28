@@ -1,4 +1,4 @@
-# CallWarden M3 Public Benchmark — Attack & Benign Corpora, Live Small Model, Proxy Latency
+# CallWarden v1.0 Benchmark Report — Attack & Benign Corpora, Live Small Model, Proxy Latency
 
 Public, reproducible measurements for **v0.3.0-m3** (`PR-BENCH-01`).
 Everything in the offline section runs with zero network and zero model calls.

@@ -1,6 +1,6 @@
 # ADR-0004: Policy language — own minimal schema, Cedar-aligned
 
-**Status:** Accepted (requirements-level decision FR-POL-05, recorded here as architecture ADR) · **Refs:** FR-POL-01/03/05, NR-COMP-02
+**Status:** Accepted (design decision FR-POL-05) · **Refs:** FR-POL-01/03/05, NR-COMP-02
 
 ## Context
 
@@ -15,4 +15,4 @@ v1.0 ships an **own minimal declarative policy schema** (JSON, `policy-v1`, see 
 - We own the merge/eval semantics and their test burden (tighten-only layering, §SCHEMA-v1 merge rules).
 - No policy-engine dependency in v1.0 (ADR-0001 stays minimal).
 - Migration path to Cedar later is schema translation + adapter crate; user policies translate mechanically because of deliberate concept alignment.
-- The tighten-only merge algorithm and the bottom-line validator are the security-critical pieces of this decision and get dedicated red-team review during M1 (schema/policy-validator task, conformance-vector gated).
+- The tighten-only merge algorithm and the bottom-line validator are the security-critical pieces of this decision; they are covered by dedicated security-regression tests and conformance vectors.

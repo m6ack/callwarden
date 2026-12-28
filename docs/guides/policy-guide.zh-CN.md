@@ -115,7 +115,7 @@ $ warden policy test ... --tool file_delete --args '{"path":"/tmp/old.txt"}'
 # Verdict: NEED CONFIRM, Reason code: GW-010
 
 $ warden policy test ... --tool file_delete --args '{"path":"/tmp/old.txt"}' --tainted --lang zh
-# 裁决: 需人工确认 ... 防骗因果警报: 防骗提示：3 步之前，经 Web 通道的不可信输入进入了本会话 ...
+# 判定: 需人工确认 ... 防骗因果警报: 防骗提示：3 步之前，经 Web 通道的不可信输入进入了本会话 ...
 
 $ warden policy test ... --tool read_file --args '{"path":"/home/alice/project/.env"}'
 # Verdict: DENY, Reason code: GW-019
@@ -167,7 +167,7 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 再由 `warden learn` 自动合成最小权限的 `policy-v1` 草案。
 
 1. **记录观察** —— 给网关加上 `--observe-log <路径>`。每条工具调用写一行
-   JSONL，只记录结构包络：工具名、清单风险等级、裁决、原因码、宿主解析后的
+   JSONL，只记录结构包络：工具名、清单风险等级、判定、原因码、宿主解析后的
    **父目录前缀**、小写化的 URL **host**（不含用户信息/路径/查询串）以及会话
    步数；**绝不写入原始参数值、文件内容或密钥**。
 
