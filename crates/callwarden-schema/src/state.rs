@@ -228,14 +228,74 @@ impl StateDelta {
 /// Pure per-call context supplied by the host shell (A-02, NR-PORT-04):
 /// time and randomness enter the kernel as plain data, never as injected
 /// clock/RNG traits.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EvalContext {
     /// Epoch milliseconds: rate budgets, challenge expiry, timestamps.
     pub now_ms: u64,
-    /// Host RNG output, challenge issuance only.
+    /// Host RNG output, challenge issuance only. Hex-encoded in JSON
+    /// (`nonce_hex`) so strict JSON keeps it printable.
+    #[serde(default, with = "hex16", rename = "nonce_hex")]
     pub nonce: [u8; 16],
-    /// HMAC key for confirmation tokens.
+    /// HMAC key for confirmation tokens. Hex-encoded in JSON
+    /// (`session_key_hex`).
+    #[serde(with = "session_key_hex", rename = "session_key_hex")]
     pub session_key: SessionKey,
+}
+
+fn callwarden_schema_hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn callwarden_schema_hex_decode(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(s.len() / 2);
+    for pair in bytes.chunks(2) {
+        let hi = (pair[0] as char).to_digit(16)? as u8;
+        let lo = (pair[1] as char).to_digit(16)? as u8;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+mod hex16 {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &[u8; 16], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&super::callwarden_schema_hex_encode(v))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; 16], D::Error> {
+        let s = String::deserialize(d)?;
+        let bytes = super::callwarden_schema_hex_decode(&s)
+            .ok_or_else(|| serde::de::Error::custom("expected 32-char hex nonce"))?;
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("nonce must be exactly 16 bytes"))
+    }
+}
+
+mod session_key_hex {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &super::SessionKey, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&super::callwarden_schema_hex_encode(&v.0))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<super::SessionKey, D::Error> {
+        super::callwarden_schema_hex_decode(&String::deserialize(d)?)
+            .map(super::SessionKey)
+            .ok_or_else(|| serde::de::Error::custom("expected hex-encoded session key"))
+    }
 }
 
 /// Policy + registry, precompiled once per policy load

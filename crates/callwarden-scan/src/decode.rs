@@ -82,7 +82,9 @@ fn decode_layer(input: &str, depth: usize, state: &mut DecodeState) {
             note_capped(state, "html-entity");
             return;
         }
-        // URL escape %XX.
+        // URL escape %XX. A bare `%` (not followed by two hex digits, e.g.
+        // "50% ok") is ordinary text — pass it straight through; only a
+        // VALID escape that busts the expansion budget caps the report.
         if rest.starts_with('%') {
             if let Some((_, byte)) = percent_escape_at(rest) {
                 if let Some(ch) = byte_as_char(byte) {
@@ -93,10 +95,15 @@ fn decode_layer(input: &str, depth: usize, state: &mut DecodeState) {
                         decoded_any = true;
                         continue;
                     }
+                    note_capped(state, "url-escape");
+                    return;
                 }
             }
-            note_capped(state, "url-escape");
-            return;
+            // Ordinary `%`: keep scanning without interrupting.
+            let ch = '%';
+            state.text.push(ch);
+            rest = &rest[1..];
+            continue;
         }
         // Base64-looking run (≥ 16 chars of the standard alphabet).
         if let Some(run_len) = base64_run_at(rest) {

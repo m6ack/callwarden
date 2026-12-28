@@ -102,6 +102,20 @@ pub enum Channel {
     Scheduler,
 }
 
+impl Channel {
+    /// Stable serialized form (same string the JSON contract uses).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Channel::LocalUser => "LocalUser",
+            Channel::PeerMessage => "PeerMessage",
+            Channel::Web => "Web",
+            Channel::File => "File",
+            Channel::ToolReturn => "ToolReturn",
+            Channel::Scheduler => "Scheduler",
+        }
+    }
+}
+
 /// Host-resolved filesystem fact (FR-GATE-13): the host performs `realpath`
 /// and passes immutable facts; the kernel never touches the filesystem.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -98,30 +98,71 @@ impl OutputScanner {
         }
     }
 
-    /// Feed one streamed chunk; returns what may be forwarded or a block.
-    /// The scanner keeps the last `tail_window_bytes` bytes so a secret
-    /// split across two chunks is still caught.
+    /// Feed one streamed chunk (FR-OUT-04 delayed tail hold): the latest
+    /// `tail_window_bytes` bytes are HELD BACK and never emitted until they
+    /// either move out of the window (safe) or the stream is flushed — so
+    /// the first half of a key split across chunks cannot leak before its
+    /// second half triggers the detector. Detection runs over held tail +
+    /// new chunk; on a hit only the safe prefix before the leak position
+    /// is released.
     pub fn feed(&mut self, chunk: &[u8]) -> OutputChunkVerdict {
         let chunk_text = String::from_utf8_lossy(chunk);
         self.buffer.push_str(&chunk_text);
-        // Keep only the tail window (char-boundary safe).
-        if self.buffer.len() > self.tail_window_bytes {
-            let overflow = self.buffer.len() - self.tail_window_bytes;
-            let mut cut = overflow;
-            while cut < self.buffer.len() && !self.buffer.is_char_boundary(cut) {
-                cut += 1;
-            }
-            self.buffer.replace_range(..cut, "");
+        if let Some((rule, finding)) = self.detect(&self.buffer.clone()) {
+            let safe_prefix = safe_prefix_before_hit(&self.buffer.clone(), &rule, &self.canaries);
+            self.buffer.clear();
+            return OutputChunkVerdict::Blocked {
+                reason: ReasonCode::OutboundLeakBlocked,
+                rule,
+                safe_prefix,
+                placeholder: LEAK_PLACEHOLDER.to_string(),
+                finding,
+            };
         }
+        // Emit only what has moved out of the tail window (char-boundary safe).
+        let held_len = self.buffer.len();
+        let keep = held_len.min(self.tail_window_bytes);
+        let mut cut = held_len - keep;
+        while cut < held_len && !self.buffer.is_char_boundary(cut) {
+            cut += 1;
+        }
+        let emitted = self.buffer[..cut].to_string();
+        self.buffer.replace_range(..cut, "");
+        OutputChunkVerdict::Pass { emitted }
+    }
 
-        let window = self.buffer.clone();
-        // Longest detection wins for the safe-prefix computation; all
-        // detectors run over the current window.
-        let mut hit: Option<(String, ScanFinding)> = None;
+    /// End of stream: scan and release everything still held in the tail
+    /// window (FR-OUT-04). A leak found at flush time still blocks with
+    /// its safe prefix; a clean tail is forwarded verbatim.
+    pub fn flush(&mut self) -> OutputChunkVerdict {
+        if self.buffer.is_empty() {
+            return OutputChunkVerdict::Pass {
+                emitted: String::new(),
+            };
+        }
+        let held = self.buffer.clone();
+        if let Some((rule, finding)) = self.detect(&held) {
+            let safe_prefix = safe_prefix_before_hit(&held, &rule, &self.canaries);
+            self.buffer.clear();
+            return OutputChunkVerdict::Blocked {
+                reason: ReasonCode::OutboundLeakBlocked,
+                rule,
+                safe_prefix,
+                placeholder: LEAK_PLACEHOLDER.to_string(),
+                finding,
+            };
+        }
+        OutputChunkVerdict::Pass {
+            emitted: std::mem::take(&mut self.buffer),
+        }
+    }
 
+    /// Run the three leak detectors over the held window. Returns the
+    /// matched rule id plus its finding.
+    fn detect(&self, window: &str) -> Option<(String, ScanFinding)> {
         // 1. Secret-shaped material (first matching shape).
-        if let Some(index) = secret_patterns().matches(&window).into_iter().next() {
-            hit = Some((
+        if let Some(index) = secret_patterns().matches(window).into_iter().next() {
+            return Some((
                 SECRET_RULES[index].to_string(),
                 ScanFinding {
                     rule: SECRET_RULES[index].to_string(),
@@ -130,61 +171,36 @@ impl OutputScanner {
                 },
             ));
         }
-
         // 2. Planted canaries (exact substring).
-        if hit.is_none() {
-            for canary in &self.canaries {
-                if !canary.is_empty() && window.contains(canary.as_str()) {
-                    hit = Some((
-                        format!(
-                            "leak:canary:{}",
-                            canary.chars().take(12).collect::<String>()
-                        ),
-                        ScanFinding {
-                            rule: String::from("leak:canary"),
-                            code: Some(ReasonCode::OutboundLeakBlocked),
-                            detail: Some(String::from("planted canary echoed outbound")),
-                        },
-                    ));
-                    break;
-                }
+        for canary in &self.canaries {
+            if !canary.is_empty() && window.contains(canary.as_str()) {
+                return Some((
+                    format!(
+                        "leak:canary:{}",
+                        canary.chars().take(12).collect::<String>()
+                    ),
+                    ScanFinding {
+                        rule: String::from("leak:canary"),
+                        code: Some(ReasonCode::OutboundLeakBlocked),
+                        detail: Some(String::from("planted canary echoed outbound")),
+                    },
+                ));
             }
         }
-
         // 3. System-prompt n-gram copying (FR-OUT-05; paraphrase NOT covered).
-        if hit.is_none() {
-            if let Some(config) = &self.ngram {
-                if ngram_ratio(&config.reference, config.min_len, &window) >= config.ratio_threshold
-                {
-                    hit = Some((
-                        String::from("leak:system-prompt-ngram"),
-                        ScanFinding {
-                            rule: String::from("leak:system-prompt-ngram"),
-                            code: Some(ReasonCode::OutboundLeakBlocked),
-                            detail: Some(String::from("high-ratio system-prompt n-gram copy")),
-                        },
-                    ));
-                }
+        if let Some(config) = &self.ngram {
+            if ngram_ratio(&config.reference, config.min_len, window) >= config.ratio_threshold {
+                return Some((
+                    String::from("leak:system-prompt-ngram"),
+                    ScanFinding {
+                        rule: String::from("leak:system-prompt-ngram"),
+                        code: Some(ReasonCode::OutboundLeakBlocked),
+                        detail: Some(String::from("high-ratio system-prompt n-gram copy")),
+                    },
+                ));
             }
         }
-
-        match hit {
-            None => OutputChunkVerdict::Pass {
-                emitted: chunk_text.into_owned(),
-            },
-            Some((rule, finding)) => {
-                // Forward only the safe prefix before the leak position.
-                let safe_prefix = safe_prefix_before_hit(&window, &rule, &self.canaries);
-                self.buffer.clear();
-                OutputChunkVerdict::Blocked {
-                    reason: ReasonCode::OutboundLeakBlocked,
-                    rule,
-                    safe_prefix,
-                    placeholder: LEAK_PLACEHOLDER.to_string(),
-                    finding,
-                }
-            }
-        }
+        None
     }
 }
 
@@ -192,7 +208,7 @@ impl OutputScanner {
 fn safe_prefix_before_hit(window: &str, rule: &str, canaries: &[String]) -> String {
     let pos = if let Some(rest) = rule.strip_prefix("leak:key-") {
         secret_anchor(rest).and_then(|anchor| window.find(anchor))
-    } else if rule == "leak:canary" {
+    } else if rule.starts_with("leak:canary") {
         canaries
             .iter()
             .filter(|c| !c.is_empty())
