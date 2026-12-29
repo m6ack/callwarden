@@ -6,6 +6,8 @@ export interface ToolCallContext {
   args?: Record<string, unknown>;
   arguments?: Record<string, unknown>;
   source?: "trusted" | "semi_trusted" | "semi" | "untrusted";
+  triggerSource?: "interactive" | "scheduled" | string;
+  trigger_source?: "interactive" | "scheduled" | string;
 }
 
 export interface ToolResultContext {
@@ -18,6 +20,12 @@ export interface ToolResultContext {
   dataClass?: "public" | "personal" | "credentials" | "device";
 }
 
+export interface ProtectedWriteInfo {
+  protectedPath: string;
+  preScanBlocked?: boolean;
+  forcedConfirm?: boolean;
+}
+
 export interface BlockResult {
   blocked: true;
   verdict: "deny" | "need_confirm";
@@ -27,6 +35,11 @@ export interface BlockResult {
   retryBudget: 1;
   challengeId?: string | null;
   causalWarning?: string | null;
+  protectedWrite?: ProtectedWriteInfo;
+  preScan?: {
+    protectedPath: string;
+    findings: Array<{ rule: string; code: string }>;
+  };
   decision?: Decision;
 }
 
@@ -38,6 +51,7 @@ export interface AllowResult {
   challengeId?: string | null;
   causalWarning?: string | null;
   auditEntry?: unknown;
+  protectedWrite?: ProtectedWriteInfo;
   decision?: Decision;
 }
 
@@ -78,6 +92,7 @@ export interface OpenClawPluginOptions {
   wardenBin?: string;
   auditLog?: string;
   integrityDirs?: string[] | null;
+  protectedPaths?: string[] | null;
   onNeedConfirm?: (info: NeedConfirmInfo) => Promise<{ approved?: boolean }> | { approved?: boolean } | null;
   sessionId?: string;
   principal?: string;
@@ -100,7 +115,12 @@ export interface OpenClawPlugin {
 }
 
 export const LEAK_PLACEHOLDER: string;
+export const PII_PLACEHOLDER: string;
+export const DEFAULT_PROTECTED_PATHS: string[];
 export const HOW_TO_FIX: Record<string, string>;
+export const PROTECTED_WRITE_PRESCAN_HOW_TO_FIX: string;
+export const PROTECTED_WRITE_CONFIRM_SUMMARY: string;
+export function scanWriteContent(text: string): Array<{ rule: string; code: string }>;
 
 export function redactSecrets(text: string): {
   text: string;

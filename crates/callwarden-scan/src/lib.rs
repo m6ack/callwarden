@@ -14,8 +14,14 @@ pub mod decode;
 pub mod normalize;
 pub mod output;
 pub mod rules;
+pub mod simhash;
 
 pub use decode::{bounded_decode, DecodeResult};
-pub use normalize::normalize_text;
-pub use output::{NgramConfig, OutputChunkVerdict, OutputScanner};
+pub use normalize::{normalize_text, to_simplified};
+pub use output::{
+    NgramConfig, OutputChunkVerdict, OutputScanner, LEAK_PLACEHOLDER, PII_PLACEHOLDER,
+};
 pub use rules::{scan_input, ScanReport};
+pub use simhash::{
+    hamming_distance, is_near_attack_template, nearest_template_distance, simhash64,
+};

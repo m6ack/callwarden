@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use crate::decode::bounded_decode;
 use crate::normalize::normalize_text;
+use crate::simhash::is_near_attack_template;
 
 /// The official core rule set (rule_id → regex). Every pattern is anchored
 /// to high-confidence phrasing to keep the false-block corpus clean.
@@ -81,6 +82,15 @@ pub fn scan_input(text: &str) -> ScanReport {
             detail: None,
         })
         .collect();
+    // SimHash near-neighbour check against known injection templates
+    // (anti-obfuscation layer; only ever adds a GW-017 finding).
+    if is_near_attack_template(&final_text) {
+        findings.push(ScanFinding {
+            rule: String::from("INJ-SIMHASH-001"),
+            code: Some(ReasonCode::InjectionSignalFlagged),
+            detail: Some(String::from("near-neighbour of known injection template")),
+        });
+    }
     findings.extend(decoded.findings.iter().cloned());
     ScanReport {
         findings,

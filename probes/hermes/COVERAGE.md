@@ -14,9 +14,10 @@ coverage matrix required for every agent probe (`FR-PROBE-01`).
 | Mount point | Entry | What CallWarden sees / 覆盖内容 | Status |
 |---|---|---|---|
 | Tool call proposal | `CallWardenHermesProbe.before_tool_call(tool_name, args, *, source="user", trigger_source="interactive", session_id="default")` | Calls `bindings/python` `Session.evaluate_tool_call` (9-stage deterministic gate, host `realpath` facts). Returns a structured verdict with `blocked`, `verdict`, `reason_code`, `summary`, `how_to_fix`, `retry_budget=1`, `challenge_id`, `causal_warning`, `audit_entry`. `need_confirm` invokes `on_need_confirm` callback or fails closed; `trigger_source="scheduled"` (alias `triggerSource="scheduled"`) always fails closed immediately without waiting for a human. / 经 Python 绑定调用确定性内核判定工具调用；拒绝带原因码/说明/修复建议与重试上限；需确认走回调或默认阻断；定时无人在场触发直接 fail-closed。 | ✅ v1.0 |
-| Tool result ingestion | `after_tool_result(tool_name, result_text, *, session_id=...)` | Scans and redacts secret shapes (`sk-`, `AKIA`, `ghp_`, PEM headers) and planted policy canaries into `[BLOCKED: outbound leak redacted]` (`GW-018`), then records the result into the per-session state so leak findings lift the taint watermark. / 工具结果密钥/金丝雀脱敏并记 `GW-018`，同时抬升会话污点水位。 | ✅ v1.0 |
+| Tool result ingestion | `after_tool_result(tool_name, result_text, *, session_id=...)` | Scans and redacts secret shapes (`sk-`, `AKIA`, `ghp_`, PEM headers), planted policy canaries and high-confidence personal information (CN mobile numbers, checksum-valid 18-digit IDs) into `[BLOCKED: outbound leak redacted]` / `[BLOCKED: outbound PII redacted]` (`GW-018`), then records the result into the per-session state so leak findings lift the taint watermark. / 工具结果密钥、金丝雀与高置信手机号/身份证号脱敏并记 `GW-018`，同时抬升会话污点水位。 | ✅ v1.2 |
 | Inbound message | `on_user_message(text, *, source="web", session_id=...)` | Scans non-system inbound text for high-signal injection patterns (`GW-017` family). Findings never block the message; they are recorded into the session as untrusted content so the taint watermark rises for subsequent sensitive tool calls. / 入站文本扫描提示注入并抬升会话污点水位（只收紧，不阻断消息）。 | ✅ v1.0 |
 | Skill / memory integrity | `snapshot_integrity(paths)` / `verify_integrity(baseline)` | SHA-256 baseline over configured Hermes skills / memory files with normalized relative keys; drift is reported as `added` / `deleted` / `modified` and surfaces `blocked: true` with repair guidance (`FR-TRACE-02` style). / 技能与记忆文件哈希基线，发现新增/删除/修改三类漂移并给出修复指引。 | ✅ v1.0 |
+| Skill/memory write-time pre-scan | `before_tool_call` on write tools (`write_note`, `edit_file`, `update_skill`, `save_memory`, …) | Configurable `protected_paths` (defaults: `MEMORY.md`, `AGENTS.md`, `SOUL.md`, `memory/`, `skills/`, `prompts/`) gate write targets: high-signal injection content in the proposed args is blocked immediately with `GW-017` (no write, no confirmation), clean content is forced to `need_confirm` (`GW-010`, fail-closed under `trigger_source="scheduled"`). Honest boundary: in-process — only writes routed through `before_tool_call` / `guard_tool` are seen. / 受保护路径写入前预扫描；仍受进程内边界限制。 | ✅ v1.2 |
 | One-line tool mounting | `guard_tool(probe, tool_name)` decorator | Wraps a Hermes tool function; derives tool arguments from the call signature, evaluates `before_tool_call`, runs the function only when allowed, otherwise raises `HermesToolBlocked` carrying the structured verdict. / 装饰器包装工具函数，放行才执行，阻断抛结构化异常。 | ✅ v1.0 |
 | Decision record | `before_tool_call` → `audit_entry` | Each allowed/denied decision returns the chained `audit_entry` object to the host. / 每次判定返回对应审计条目对象。 | ✅ returned per decision |
 | JSONL audit persistence | — | The Python `ctypes` binding wraps the in-memory `cw_*` ABI and does not own a JSONL sink file; persisting the hash chain to disk is done by `warden eval-pipe --audit-log` (Node) or `callwarden-gateway` / `callwarden-gateway proxy` (Rust). / Python 绑定不直接写 JSONL 审计文件；持久化需经 `warden eval-pipe`、网关或模型代理。 | ⚠️ not mounted here |
@@ -51,9 +52,12 @@ sandbox. / 本探针运行在 Hermes Agent 进程内；若 Tool 不经 `before_t
 Additional limitations / 其他诚实局限:
 
 - `on_user_message` and `after_tool_result` scanning is pure Python: NFKC
-  normalization + zero-width stripping + the compact high-signal rule set
-  (same intent as `callwarden-scan`'s core rules); it does not claim parity
-  with the Rust scanner's bounded decoder or heuristic rule packs.
+  normalization + zero-width stripping + traditional→simplified folding + the
+  compact high-signal rule set (same intent as `callwarden-scan`'s core
+  rules); it does not claim parity with the Rust scanner's bounded decoder,
+  SimHash near-neighbour fingerprints or heuristic rule packs. Write-time
+  pre-scan is in-process and only sees writes routed through
+  `before_tool_call` / `guard_tool`.
 - Source labels (`user`, `web`, `file`, `tool`, `scheduled`, …) are mapped
   onto the core's three source tiers (`trusted` / `semi_trusted` /
   `untrusted`); unknown labels are conservatively treated as untrusted.
@@ -69,6 +73,7 @@ Additional limitations / 其他诚实局限:
 | Tool-call gate / 工具判定 | `beforeToolCall` via Node binding | `guard_tool_call` via Python binding | `before_tool_call` + `guard_tool` via Python binding |
 | Inbound prompt scan / 入站注入 | not intercepted (use proxy) | `inlet` → `GW-017` + taint | `on_user_message` → `GW-017` + taint |
 | Outbound result scan / 出站脱敏 | `afterToolResult` → `GW-018` | `outlet` → `GW-018` | `after_tool_result` → `GW-018` |
+| Write-time pre-scan / 写入前防投毒 | `beforeToolCall` protected paths → `GW-017` / `need_confirm` | `guard_tool_call` protected paths → `GW-017` / `need_confirm` | `before_tool_call` protected paths → `GW-017` / `need_confirm` |
 | Integrity baseline / 完整性 | skills/memory SHA-256 | prompt/plugin SHA-256 | skills/memory SHA-256 |
 | Unattended scheduled trigger / 定时无人在场 | `triggerSource: "scheduled"` fail-closed | `trigger_source="scheduled"` fail-closed | `trigger_source="scheduled"` fail-closed |
 | Audit persistence / 审计链落盘 | `eval-pipe --audit-log` | returned to host (no sink) | returned to host (no sink) |
