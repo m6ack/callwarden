@@ -1,7 +1,7 @@
 # 主流客户端接入指南 —— OpenClaw、Hermes Agent 与 Open WebUI
 
 本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令
-均基于 `v1.0.0` 发布二进制；若尚未安装发行包，可先用
+均基于 `v1.2.0` 发布二进制；若尚未安装发行包，可先用
 `cargo build --release -p callwarden-cli -p callwarden-gateway` 源码构建。
 
 > **先看信任边界。** MCP 网关（`callwarden-gateway`）是工具执行的硬边界：
@@ -14,7 +14,7 @@
 ## 前置准备
 
 安装发行包后（见 [README](../../README.zh-CN.md) 或运行
-`scripts/install.sh --version v1.0.0`），先验证：
+`scripts/install.sh --version v1.2.0`），先验证：
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"
@@ -41,7 +41,71 @@ $ callwarden-gateway \
 
 ## 1. OpenClaw
 
-### 方案 A —— 零改代码双网关接法（推荐）
+### 方案 A —— 一行命令安装原生插件（推荐）
+
+`probes/openclaw/` 是 OpenClaw 2026 原生插件（`openclaw.plugin.json` +
+`plugin.mjs`），通过 OpenClaw 自己的插件加载器安装：**无需额外端口、无需
+模型代理、无需修改模型配置**。启用后它通过 OpenClaw 原生 `before_tool_call`
+钩子拦截每次工具调用（需确认动作直接拉起 OpenClaw 原生 `/approve` 审批），
+对工具结果与出站消息脱敏，扫描入站消息，并通过 `ctx.jobId` 自动识别定时任务。
+
+一次性初始化 CallWarden 引擎（默认路径：`~/.callwarden/policy.json`、
+`~/.callwarden/registry.json`、`~/.callwarden/audit.jsonl`，`warden` 在
+`PATH` 上）：
+
+```console
+$ warden init --dir "$HOME/.callwarden"       # 生成 policy.json + registry.json
+$ export PATH="$HOME/.local/bin:$PATH"        # 确保 `warden` 在 PATH 中
+```
+
+在 CallWarden 仓库中一行安装原生插件：
+
+```console
+$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins list
+$ openclaw plugins inspect callwarden
+```
+
+安装后重启 OpenClaw 网关。可选配置（`policyPath`、`registryPath`、
+`auditLogPath`、`wardenBin`、`protectedPaths`、`lang`）写在
+`plugins.entries.callwarden.config` 下：
+
+```json
+{
+  "plugins": {
+    "entries": {
+      "callwarden": {
+        "enabled": true,
+        "config": {
+          "policyPath": "/home/me/.callwarden/policy.json",
+          "registryPath": "/home/me/.callwarden/registry.json",
+          "auditLogPath": "/home/me/.callwarden/audit.jsonl",
+          "wardenBin": "/home/me/.local/bin/warden",
+          "protectedPaths": ["MEMORY.md", "memory/", "skills/", "prompts/"]
+        }
+      }
+    }
+  }
+}
+```
+
+钩子映射：
+
+| OpenClaw 钩子 | CallWarden 行为 |
+|---|---|
+| `before_tool_call`（优先级 90） | 运行确定性九道闸门。`allow` / `allow_flagged` 放行；`deny` 返回 `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`；`need_confirm` 返回原生 `requireApproval`（摘要 + 因果警示 + 操作内容，`timeoutBehavior: "deny"`，60 秒），由 OpenClaw 拉起 `/approve` 审批流程；`ctx.jobId` 标记定时任务，遇到需确认立即 fail-closed 拦截；受保护技能/记忆写入先做注入预扫（`GW-017` 阻断），干净内容强制审批；引擎故障按 `GW-016` fail-closed。 |
+| `tool_result_persist` / `after_tool_call` | 在 transcript 落盘前同步脱敏工具结果中的密钥、高置信 PII 与策略金丝雀，并记录结果以抬升会话污点水位。 |
+| `message_received` | 扫描入站渠道消息中的提示注入特征（`GW-017`），抬升对应 OpenClaw 会话的污点水位。 |
+| `message_sending` | 扫描出站内容中的密钥、金丝雀与 PII（`GW-018`），命中即改写为占位符后再发送。 |
+
+卸载命令：`openclaw plugins uninstall callwarden`。
+
+> 原生插件运行在进程内，是合作式钩子边界而非 OS 级硬沙箱（`FR-GATE-13`）。
+> 它不含策略逻辑、不监听任何网络端口，通过 OpenClaw 运行时命令助手调用本地
+> `warden eval-pipe` 引擎。
+
+### 方案 B —— 可选进阶：MCP 网关 + 模型端点代理（零改代码双网关）
 
 保持 OpenClaw 代码不变，在 OpenClaw 的 MCP 配置里用网关包装下游工具服务器：
 
@@ -82,7 +146,7 @@ $ export OPENAI_API_KEY=local-proxy
 `:11434`）。代理同样透明支持 `POST /api/chat`、`GET /api/tags` 与
 `GET /v1/models`；完整参数见 [模型代理指南](model-proxy.zh-CN.md)。
 
-### 方案 B —— 原生进程内探针
+### 方案 C —— 可选旧版进程内探针
 
 如果由你掌控 Agent 宿主的生命周期，并希望不经过 MCP 包装即可逐调用挂接钩子，
 可挂载 `probes/openclaw/index.mjs`：

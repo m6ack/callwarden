@@ -186,7 +186,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 
 全栈测试：**Rust 126 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
 **Open WebUI 探针 14 项**、**Hermes 探针 17 项**、**Node 绑定 10 项**、
-**OpenClaw 探针 11 项**，全部通过。
+**OpenClaw 探针/插件 22 项**，全部通过。
 
 公开[基准报告](docs/BENCHMARK.zh-CN.md)给出可复现的离线成绩（57/57 攻击拦截、
 0/300 正常工具误拦、0/511 扫描误报）、RTX 4060 真模型 `qwen2.5:7b` 抽样、

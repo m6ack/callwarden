@@ -195,7 +195,7 @@ What the demo shows (abridged real output):
 
 Full-stack test suite: **126 Rust tests** (incl. the 71-vector conformance
 exam), **9 Python binding tests**, **14 Open WebUI probe tests**, **17 Hermes
-probe tests**, **10 Node binding tests** and **11 OpenClaw probe tests** — all
+probe tests**, **10 Node binding tests** and **22 OpenClaw probe/plugin tests** — all
 green.
 
 The public [benchmark report](docs/BENCHMARK.md) publishes reproducible

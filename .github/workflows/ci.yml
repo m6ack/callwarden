@@ -83,8 +83,8 @@ jobs:
         run: node --test bindings/node/test/callwarden.test.mjs
       - name: Node binding quickstart example
         run: node bindings/node/examples/quickstart_15loc.mjs
-      - name: OpenClaw probe tests (node:test)
-        run: node --test probes/openclaw/test/openclaw_probe.test.mjs
+      - name: OpenClaw probe & native plugin tests (node:test)
+        run: node --test probes/openclaw/test/openclaw_probe.test.mjs probes/openclaw/test/openclaw_plugin.test.mjs
       - name: 60-second security check (offline redteam gate)
         run: cargo run -q --bin warden -- redteam
 

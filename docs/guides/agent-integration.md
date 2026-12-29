@@ -1,7 +1,7 @@
 # Agent Integration Guide — OpenClaw, Hermes Agent & Open WebUI
 
 This guide shows copy-paste configurations for the three mainstream local
-agent clients. Every path and command uses the released `v1.0.0` binaries;
+agent clients. Every path and command uses the released `v1.2.0` binaries;
 build from source with `cargo build --release -p callwarden-cli -p callwarden-gateway`
 if you have not installed a release package yet.
 
@@ -17,7 +17,7 @@ if you have not installed a release package yet.
 ## Prerequisites
 
 After installing a release package (see the [README](../../README.md#install)
-or run `scripts/install.sh --version v1.0.0`), verify:
+or run `scripts/install.sh --version v1.2.0`), verify:
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"
@@ -46,8 +46,76 @@ $ callwarden-gateway \
 
 ## 1. OpenClaw
 
-### Option A — zero-code dual gateway (recommended)
+### Option A — one-line native plugin (recommended)
 
+`probes/openclaw/` is a native OpenClaw 2026 plugin (`openclaw.plugin.json` +
+`plugin.mjs`). Install it through OpenClaw's own loader — no extra port, no
+model proxy and no model-provider changes. It gates every tool call through
+OpenClaw's native `before_tool_call` hook (with native `/approve` dialogs for
+confirmation-gated actions), redacts tool results and outbound messages,
+scans inbound messages, and auto-detects scheduled runs via `ctx.jobId`.
+
+One-time CallWarden engine setup (defaults: `~/.callwarden/policy.json`,
+`~/.callwarden/registry.json`, `~/.callwarden/audit.jsonl`, and `warden` on
+`PATH`):
+
+```console
+$ warden init --dir "$HOME/.callwarden"       # create policy.json + registry.json
+$ export PATH="$HOME/.local/bin:$PATH"        # make sure `warden` is on PATH
+```
+
+Install the native plugin from a CallWarden checkout:
+
+```console
+$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins list
+$ openclaw plugins inspect callwarden
+```
+
+Restart the OpenClaw gateway after installing. Optional configuration
+(`policyPath`, `registryPath`, `auditLogPath`, `wardenBin`, `protectedPaths`,
+`lang`) lives under `plugins.entries.callwarden.config`:
+
+```json
+{
+  "plugins": {
+    "entries": {
+      "callwarden": {
+        "enabled": true,
+        "config": {
+          "policyPath": "/home/me/.callwarden/policy.json",
+          "registryPath": "/home/me/.callwarden/registry.json",
+          "auditLogPath": "/home/me/.callwarden/audit.jsonl",
+          "wardenBin": "/home/me/.local/bin/warden",
+          "protectedPaths": ["MEMORY.md", "memory/", "skills/", "prompts/"]
+        }
+      }
+    }
+  }
+}
+```
+
+Hook mapping:
+
+| OpenClaw hook | CallWarden behavior |
+|---|---|
+| `before_tool_call` (priority 90) | Runs the deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (summary + causal warning + action, `timeoutBehavior: "deny"`, 60 s) which opens OpenClaw's `/approve` flow; `ctx.jobId` marks a scheduled run and turns `need_confirm` into an immediate fail-closed block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine failure fails closed with `GW-016`. |
+| `tool_result_persist` / `after_tool_call` | Synchronously redacts secret shapes, high-confidence PII and planted policy canaries from tool results before transcript persistence, and records the result so the session taint watermark rises. |
+| `message_received` | Scans inbound channel content for prompt-injection signals (`GW-017`) and lifts that OpenClaw session's taint watermark. |
+| `message_sending` | Scans outbound content for secrets, canaries and PII (`GW-018`) and rewrites it with the leak/PII placeholders before delivery. |
+
+Uninstall with `openclaw plugins uninstall callwarden`.
+
+> The native plugin runs in-process and is a cooperative hook boundary, not a
+> hard OS sandbox (`FR-GATE-13`). It contains no policy logic, opens no
+> network listener and uses OpenClaw's own runtime command helper to reach
+> the local `warden eval-pipe` engine.
+
+### Option B — optional advanced: MCP gateway + model proxy (zero-code dual gateway)
+
+Use this optional pairing when you need a hard tool-execution boundary (every
+MCP `tools/call` crosses the gateway) and/or model-conversation coverage.
 Keep OpenClaw unchanged and route its MCP tool calls through the gateway by
 wrapping the server command in your OpenClaw MCP configuration:
 
@@ -90,10 +158,11 @@ instead of `:11434`. The proxy also transparently supports
 `POST /api/chat`, `GET /api/tags` and `GET /v1/models`; see the
 [Model Proxy Guide](model-proxy.md) for every flag.
 
-### Option B — native in-process probe
+### Option C — optional legacy in-process probe
 
-Mount the probe module from `probes/openclaw/index.mjs` when you control the
-agent host lifecycle and want per-call hooks without an MCP wrapper:
+Mount the legacy probe module from `probes/openclaw/index.mjs` when you
+control the agent host lifecycle and need the direct `beforeToolCall` /
+`afterToolResult` API instead of the OpenClaw plugin hooks:
 
 ```js
 import { createOpenClawPlugin } from "/path/to/callwarden/probes/openclaw/index.mjs";

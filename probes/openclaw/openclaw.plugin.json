@@ -1,0 +1,49 @@
+{
+  "id": "callwarden",
+  "name": "CallWarden Security Gate",
+  "description": "Deterministic on-device action-layer security gate: gates tool calls, blocks dangerous or untrusted actions, requires native approval for confirmation-gated calls, and redacts sensitive outbound messages.",
+  "version": "1.2.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "policyPath": {
+        "type": "string",
+        "description": "Path to the CallWarden policy-v1 JSON file (default: ~/.callwarden/policy.json)."
+      },
+      "registryPath": {
+        "type": "string",
+        "description": "Path to the CallWarden capability registry JSON (default: ~/.callwarden/registry.json)."
+      },
+      "auditLogPath": {
+        "type": "string",
+        "description": "Path to the JSONL audit chain written by warden eval-pipe (default: ~/.callwarden/audit.jsonl)."
+      },
+      "wardenBin": {
+        "type": "string",
+        "description": "Path to the warden binary (default: warden on PATH or CALLWARDEN_WARDEN_BIN)."
+      },
+      "protectedPaths": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 },
+        "description": "Protected skill/memory path patterns for write-time pre-scan and forced confirmation."
+      },
+      "lang": {
+        "type": "string",
+        "enum": ["auto", "en", "zh"],
+        "description": "Human-facing language for approval and block details."
+      }
+    }
+  },
+  "uiHints": {
+    "policyPath": { "label": "Policy path" },
+    "registryPath": { "label": "Registry path" },
+    "auditLogPath": { "label": "Audit log path" },
+    "wardenBin": { "label": "warden binary path" },
+    "protectedPaths": { "label": "Protected skill/memory paths" },
+    "lang": { "label": "Language", "placeholder": "auto" }
+  }
+}

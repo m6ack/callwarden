@@ -1,7 +1,7 @@
 {
   "name": "callwarden-openclaw-probe",
   "version": "1.2.0",
-  "description": "CallWarden native probe for OpenClaw agents: beforeToolCall / afterToolResult lifecycle hooks plus skills/memory integrity snapshots (attaches through bindings/node).",
+  "description": "CallWarden native probe and OpenClaw 2026 plugin for OpenClaw agents: native before_tool_call/after_tool_call/message hooks plus legacy beforeToolCall/afterToolResult lifecycle hooks and skills/memory integrity snapshots.",
   "type": "module",
   "main": "./index.mjs",
   "types": "./index.d.ts",
@@ -11,6 +11,19 @@
   },
   "dependencies": {},
   "scripts": {
-    "test": "node --test test/openclaw_probe.test.mjs"
+    "test": "node --test test/openclaw_probe.test.mjs test/openclaw_plugin.test.mjs"
+  },
+  "openclaw": {
+    "extensions": [
+      "./plugin.mjs"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.4.25",
+      "minGatewayVersion": "2026.4.25"
+    },
+    "build": {
+      "openclawVersion": "2026.4.27",
+      "pluginSdkVersion": "2026.4.27"
+    }
   }
 }

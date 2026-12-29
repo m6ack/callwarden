@@ -2,12 +2,42 @@
 
 **Requirement refs:** FR-PROBE-01, FR-PROBE-06, FR-PROBE-11, FR-TRACE-02, NR-UX-04, FR-GATE-13.
 
-This probe is an **in-process hook module** for OpenClaw agents. It translates
-lifecycle mount points into canonical CallWarden `Event`s and routes verdicts
-back; it contains no policy logic of its own. This file is the honest coverage
-matrix required for every agent probe (`FR-PROBE-01`).
+This directory ships an **in-process hook module** (`index.mjs`) and a
+**native OpenClaw 2026 plugin** (`openclaw.plugin.json` + `plugin.mjs`) for
+OpenClaw agents. Both translate lifecycle mount points into canonical
+CallWarden `Event`s and route verdicts back; neither contains policy logic of
+its own. This file is the honest coverage matrix required for every agent
+probe (`FR-PROBE-01`).
 
-## 1. Covered mount points / 已覆盖挂载点
+## 0. Native OpenClaw 2026 plugin / 原生 OpenClaw 2026 插件
+
+Installed with `openclaw plugins install ./probes/openclaw` (one line, no
+extra port, no model proxy, no model configuration change). The package is
+self-contained (`plugin.mjs` + `core.mjs`, zero third-party dependencies) and
+drives the installed `warden eval-pipe` NDJSON protocol through OpenClaw's own
+runtime command helper (`api.runtime.system.runCommandWithTimeout`), carrying
+per-session state across calls via `export_state` / `import_state`.
+
+| Native hook | Behavior / 行为 | Status |
+|---|---|---|
+| `before_tool_call` (priority 90) | Deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (`title`, `description` with summary + causal warning + action, `severity` warning/critical, `timeoutMs: 60000`, `timeoutBehavior: "deny"`) which OpenClaw routes through its `/approve` flow; `ctx.jobId` marks scheduled runs so `need_confirm` fails closed with a block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine/transport failure fails closed with `GW-016`. / 原生工具闸门，拒绝即 `block: true`，需确认走 OpenClaw 原生 `/approve`，定时任务自动 fail-closed，写入前预扫与引擎缺失 `GW-016` fail-closed。 | ✅ v1.2 |
+| `tool_result_persist` | Synchronous result rewrite before transcript persistence: secret shapes (`sk-`, `AKIA`, `ghp_`, PEM), high-confidence PII (synthetic CN mobile / checksum-valid ID) and planted policy canaries are replaced with `[BLOCKED: outbound leak redacted]` / `[BLOCKED: outbound PII redacted]`; non-text blocks are preserved. / transcript 落盘前同步脱敏密钥/PII/金丝雀。 | ✅ v1.2 |
+| `after_tool_call` | Records the tool result (digest + `GW-018` findings) into the OpenClaw session so the taint watermark rises. Observation-only; never blocks the agent loop. / 记录工具结果并抬升会话污点水位。 | ✅ v1.2 |
+| `message_received` | Scans inbound channel content for high-signal prompt injection (`GW-017`) and lifts that OpenClaw session's taint watermark. Observation-only. / 入站消息注入扫描并抬升对应会话污点。 | ✅ v1.2 |
+| `message_sending` | Scans outbound content for secrets, canaries and PII (`GW-018`) and rewrites `content` with the placeholders before delivery; clean content passes untouched. / 出站内容脱敏改写。 | ✅ v1.2 |
+| `gateway_stop` | Releases per-session in-memory state on gateway shutdown. / 网关停止时清理内存状态。 | ✅ v1.2 |
+
+Plugin configuration (`openclaw.plugin.json#configSchema`): optional
+`policyPath`, `registryPath`, `auditLogPath`, `wardenBin`, `protectedPaths`,
+`lang`; defaults locate `~/.callwarden/{policy.json,registry.json,audit.jsonl}`
+and `warden` on `PATH` (or `CALLWARDEN_WARDEN_BIN`). Native approval uses
+OpenClaw's `/approve` surface; no CallWarden HTTP server or loopback page is
+started by the plugin. The legacy `index.mjs` exports remain fully supported
+and are covered by the same engine semantics. / 原生插件默认定位
+`~/.callwarden/*` 与 PATH 上的 `warden`；不启动任何额外端口；旧版 `index.mjs`
+导出保持兼容。
+
+## 1. Covered mount points (legacy module) / 已覆盖挂载点（旧版模块）
 
 | Mount point | Hook | What CallWarden sees / 覆盖内容 | Status |
 |---|---|---|---|
@@ -22,9 +52,9 @@ matrix required for every agent probe (`FR-PROBE-01`).
 
 | Surface | Why not covered | Planned coverage |
 |---|---|---|
-| Scheduled-task discovery / automatic trigger hook | The probe supports the fail-closed `triggerSource: "scheduled"` path, but the **host must pass that flag** (or call `beforeToolCall` from its scheduler); the probe does not discover cron/background tasks by itself (`FR-TRACE-03` host adapter remains an open gap). / 探针支持定时无人在场 fail-closed 分支，但宿主必须显式传入 `triggerSource: "scheduled"`（或在调度器触发时调用 `beforeToolCall`），探针本身不主动发现 cron/后台任务。 | v1.x (host adapter) |
+| Scheduled-task discovery in the legacy module | The native plugin automatically treats `ctx.jobId` on `before_tool_call` as a scheduled run and fails closed. The legacy `beforeToolCall` API still requires the host to pass `triggerSource: "scheduled"` itself. / 原生插件已自动识别 `ctx.jobId`；旧版模块仍需宿主显式传 `triggerSource`。 | Native plugin covers `ctx.jobId` (v1.2); legacy host adapter remains optional |
 | Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled (not in v1.0) |
-| Model prompt / context ingestion (pre-prompt inspection) | OpenClaw hooks used here are tool-surface hooks; prompt text is not intercepted. Use the separate `callwarden-gateway proxy` entry for prompt/output coverage. / 本探针未拦截提示词输入；提示与输出边界请使用独立的模型端点代理入口。 | Delivered separately in v0.3.0 (`callwarden-gateway proxy`, `FR-PROBE-06`) |
+| Model-provider prompt assembly | The native plugin observes channel-level `message_received` / `message_sending` and tool results, but does not rewrite the prompts/messages assembled inside the model provider. Use the separate `callwarden-gateway proxy` entry for full model-conversation coverage. / 原生插件覆盖渠道消息与工具结果，但不改写模型提供商自身组装的提示词/消息；完整模型对话边界请使用模型端点代理。 | Delivered separately in v0.3.0 (`callwarden-gateway proxy`, `FR-PROBE-06`) |
 | OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime (FR-LOCK-08) |
 
 ## 3. Trust boundary (honest statement) / 信任边界诚实声明
@@ -46,15 +76,26 @@ Additional known limitations / 其他已知局限:
 - NR-UX-04: small models do not reliably follow text feedback — whether the
   structured block is fed back to the model is the host's choice, and the
   default is not to retry automatically (the returned `retryBudget` is `1`).
-- The probe relies on `bindings/node` and the local `warden` binary; if the
-  engine/bridge is unavailable every call fails closed.
+- The legacy module relies on `bindings/node` and the local `warden` binary;
+  the native plugin relies on the local `warden` binary and OpenClaw's runtime
+  command helper. If the engine or transport is unavailable every tool call
+  fails closed (`GW-016`). The native plugin invokes `warden eval-pipe` per
+  decision and forwards session state via `export_state` / `import_state`, so
+  each call pays a short local process startup cost while keeping session
+  taint/quarantine state consistent per OpenClaw session key. / 原生插件每次判定
+  通过 OpenClaw 运行时命令助手调用本地 `warden eval-pipe` 并携带会话状态，存在
+  短暂本地进程启动开销，但会话污点与隔离状态按 OpenClaw 会话保持一致。
 - Integrity baselines protect against accidental/poisoning drift, not against
   an attacker who can overwrite both the watched files and the probe's memory.
 
 ## 4. Test discipline / 测试纪律
 
-`test/openclaw_probe.test.mjs` runs under Node's built-in `node:test` with
-zero third-party dependencies and exercises `beforeToolCall`,
-`afterToolResult`, `onNeedConfirm`, redaction/taint (secrets + high-confidence
-mobile/ID PII), write-time pre-scan / forced confirmation on protected paths,
-and integrity drift.
+`test/openclaw_probe.test.mjs` (legacy module) and
+`test/openclaw_plugin.test.mjs` (native plugin) run under Node's built-in
+`node:test` with zero third-party dependencies. They exercise manifest/package
+metadata, hook registration/priority, both module APIs, `onNeedConfirm`,
+redaction/taint (secrets, canaries and high-confidence mobile/ID PII),
+write-time pre-scan / forced confirmation on protected paths, native
+`requireApproval` mapping, `ctx.jobId` fail-closed, engine-unavailable
+`GW-016`, `tool_result_persist` redaction, inbound injection taint and
+outbound redaction, plus integrity drift.

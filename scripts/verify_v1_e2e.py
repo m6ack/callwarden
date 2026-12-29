@@ -1202,7 +1202,15 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert node, "node executable not found on PATH"
     for argv, label in [
         ([node, "--test", "bindings/node/test/callwarden.test.mjs"], "Node binding"),
-        ([node, "--test", "probes/openclaw/test/openclaw_probe.test.mjs"], "OpenClaw probe"),
+        (
+            [
+                node,
+                "--test",
+                "probes/openclaw/test/openclaw_probe.test.mjs",
+                "probes/openclaw/test/openclaw_plugin.test.mjs",
+            ],
+            "OpenClaw probe",
+        ),
     ]:
         result = run(argv, cwd=REPO, env=env, timeout=180)
         assert result.returncode == 0, f"{label} tests failed:\n{result.stderr}\n{result.stdout}"
@@ -1214,8 +1222,13 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
                 "write-time pre-scan blocks injection payloads on protected skill/memory paths",
                 "clean writes to protected paths are forced to need_confirm",
                 "protected path patterns are configurable and non-protected writes stay allow",
+                "before_tool_call maps need_confirm to native requireApproval with causal/action details",
+                "before_tool_call fails closed when ctx.jobId marks a scheduled run",
+                "tool_result_persist redacts secrets/PII/canaries synchronously",
+                "message_received flags injection and lifts taint for that session only",
+                "message_sending redacts secrets, PII and canaries; clean content passes",
             ):
-                assert needle in combined, f"OpenClaw probe missing write-time pre-scan test `{needle}`"
+                assert needle in combined, f"OpenClaw probe missing test `{needle}`"
 
     # Package -> verified offline install -> tampered archive rejection.
     package_dir = workdir / "package"
