@@ -173,9 +173,9 @@ test("register mounts the five operational hooks with priority 90 on before_tool
 
 test("resolvePluginConfig defaults to ~/.callwarden and honors overrides", () => {
   const defaults = resolvePluginConfig({}, { HOME: "/home/example" });
-  assert.equal(defaults.policyPath, "/home/example/.callwarden/policy.json");
-  assert.equal(defaults.registryPath, "/home/example/.callwarden/registry.json");
-  assert.equal(defaults.auditLogPath, "/home/example/.callwarden/audit.jsonl");
+  assert.equal(defaults.policyPath, path.join("/home/example", ".callwarden", "policy.json"));
+  assert.equal(defaults.registryPath, path.join("/home/example", ".callwarden", "registry.json"));
+  assert.equal(defaults.auditLogPath, path.join("/home/example", ".callwarden", "audit.jsonl"));
   assert.equal(defaults.lang, "auto");
   const overridden = resolvePluginConfig(
     {
@@ -560,13 +560,13 @@ test("path field aliases cover protected-write detection and host realpath facts
     const facts = resolvePathFacts({ [key]: "/tmp/cw-alias-sandbox/.env" });
     assert.equal(facts.length, 1, `realpath fact via ${key}`);
     assert.equal(facts[0].path, "/tmp/cw-alias-sandbox/.env");
-    assert.ok(facts[0].resolved.endsWith("/.env"), facts[0].resolved);
+    assert.equal(path.basename(facts[0].resolved), ".env", facts[0].resolved);
   }
   const patchFacts = resolvePathFacts({
     input: "*** Begin Patch\n*** Update File: .env\n@@\n-a\n+b\n*** End Patch",
   });
   assert.ok(
-    patchFacts.some((fact) => fact.path === ".env" && fact.resolved.endsWith("/.env")),
+    patchFacts.some((fact) => fact.path === ".env" && path.basename(fact.resolved) === ".env"),
     JSON.stringify(patchFacts)
   );
 

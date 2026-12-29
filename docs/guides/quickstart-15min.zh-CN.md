@@ -22,14 +22,13 @@ $ callwarden-gateway --version
 
 ## 路径 A —— OpenClaw 原生插件（约 3 分钟）
 
-先做一次引擎初始化，再从检出目录安装插件：
+先检出仓库，再初始化引擎并安装插件：
 
 ```console
+$ git clone https://github.com/m6ack/callwarden && cd callwarden
 $ warden init --dir "$HOME/.callwarden"                 # 生成 policy.json + 空 registry.json
 $ cp policies/openclaw-registry.example.json \
       "$HOME/.callwarden/registry.json"                 # OpenClaw 的 27 个内置工具
-
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
 $ openclaw plugins install ./probes/openclaw
 $ openclaw plugins list && openclaw plugins inspect callwarden
 ```

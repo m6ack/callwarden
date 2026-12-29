@@ -25,14 +25,13 @@ $ callwarden-gateway --version
 
 ## Path A — OpenClaw native plugin (≈3 min)
 
-One-time engine setup, then install the plugin from a checkout:
+Clone the repository, then initialise the engine and install the plugin:
 
 ```console
+$ git clone https://github.com/m6ack/callwarden && cd callwarden
 $ warden init --dir "$HOME/.callwarden"                 # creates policy.json + empty registry.json
 $ cp policies/openclaw-registry.example.json \
       "$HOME/.callwarden/registry.json"                 # OpenClaw's 27 built-in tools
-
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
 $ openclaw plugins install ./probes/openclaw
 $ openclaw plugins list && openclaw plugins inspect callwarden
 ```
