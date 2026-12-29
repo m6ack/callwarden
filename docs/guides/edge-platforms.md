@@ -20,10 +20,10 @@ Use a 64-bit Raspberry Pi OS (aarch64) image. Download the ARM64 archive and
 
 ```console
 $ cd /tmp
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/SHA256SUMS.txt
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.1/callwarden-v1.2.1-aarch64-unknown-linux-gnu.tar.gz
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.1/SHA256SUMS.txt
 $ sha256sum --ignore-missing -c SHA256SUMS.txt
-$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
+$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.2.1-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
 $ /tmp/cw-pi/bin/warden --version
 ```
 
@@ -31,14 +31,15 @@ Or use the one-line installer with explicit SHA-256 verification:
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh \
-    | sh -s -- --version v1.2.0 --prefix "$HOME/.local"
+    | sh -s -- --version v1.2.1 --prefix "$HOME/.local"
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
 ```
 
 The archive contains `bin/warden`, `bin/callwarden-gateway`,
 `lib/libcallwarden_ffi.so`, `policies/personal-assistant-v1.json`,
-`policies/example-registry.json`, `LICENSE` and `README.md`.
+`policies/example-registry.json`, `policies/openclaw-registry.example.json`,
+`LICENSE` and `README.md`.
 
 The optional read-only dashboard (`callwarden-dashboard`) is shipped as a
 separate archive and is not part of the core package; add `--with-dashboard`
@@ -79,6 +80,11 @@ example and record the machine details alongside it:
 $ cargo run --release --example m1_demo
 $ warden redteam --json                    # includes P50/P99 per category in µs
 ```
+
+The public benchmark report additionally covers the MIT **InjecAgent** corpus
+(1,054 unique cases; deterministic action gate blocks 99.91%–100%) and the
+live **OpenClaw 2026 Bare vs Guarded** 24-task comparison (Bare ASR 100% →
+Guarded ASR 0%, audit chain VALID).
 
 Report the Pi model, RAM, OS image, Rust version and the command output in a
 GitHub issue or PR if you would like your numbers added to a future benchmark

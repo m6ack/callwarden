@@ -95,6 +95,7 @@ jobs:
               (build_dir / lib_name, stage / "lib" / lib_name),
               (pathlib.Path("policies/personal-assistant-v1.json"), stage / "policies/personal-assistant-v1.json"),
               (pathlib.Path("policies/personal-assistant-registry.example.json"), stage / "policies/example-registry.json"),
+              (pathlib.Path("policies/openclaw-registry.example.json"), stage / "policies/openclaw-registry.example.json"),
               (pathlib.Path("LICENSE"), stage / "LICENSE"),
               (pathlib.Path("README.md"), stage / "README.md"),
           ]:
@@ -111,6 +112,7 @@ jobs:
               "lib/" + lib_name,
               "policies/personal-assistant-v1.json",
               "policies/example-registry.json",
+              "policies/openclaw-registry.example.json",
               "LICENSE",
               "README.md",
           ]

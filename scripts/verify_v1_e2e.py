@@ -34,6 +34,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -1245,6 +1246,14 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     )
     assert len(archives) == 1, f"expected one core tarball: {archives}"
     archive = archives[0]
+    with tarfile.open(archive, "r:gz") as core_tar:
+        core_members = set(core_tar.getnames())
+    for member in (
+        "policies/personal-assistant-v1.json",
+        "policies/example-registry.json",
+        "policies/openclaw-registry.example.json",
+    ):
+        assert member in core_members, f"core archive missing {member}: {sorted(core_members)}"
     dashboard_archives = sorted(package_dir.glob("callwarden-dashboard-*.tar.gz"))
     assert len(dashboard_archives) == 1, f"expected one dashboard tarball: {dashboard_archives}"
     dashboard_archive = dashboard_archives[0]
@@ -1284,9 +1293,11 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     installed_policies = sorted(
         path.name for path in (install_prefix / "share" / "callwarden" / "policies").glob("*.json")
     )
-    assert installed_policies == ["example-registry.json", "personal-assistant-v1.json"], (
-        installed_policies
-    )
+    assert installed_policies == [
+        "example-registry.json",
+        "openclaw-registry.example.json",
+        "personal-assistant-v1.json",
+    ], installed_policies
     assert not (install_prefix / "bin" / f"callwarden-dashboard{EXE_SUFFIX}").exists(), (
         "default install must NOT include the optional dashboard"
     )

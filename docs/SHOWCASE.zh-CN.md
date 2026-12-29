@@ -44,6 +44,10 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
   PII 脱敏、技能/记忆写入前防投毒、带 TTL 的 `context_state` 上下文门控与
   可选外置风险送检；以及可选独立只读 `callwarden-dashboard`（单独归档、
   `--with-dashboard` 按需安装）。
+- **v1.2.1 OpenClaw 原生插件与公开基准**：OpenClaw 2026 一行原生插件（零代理
+  零额外端口）+ 27 工具 `policies/openclaw-registry.example.json` 能力清单、
+  `glob_match` 蜜罐通配符修复、MIT `InjecAgent` 1,054 条学术数据集评测与
+  OpenClaw 24 场景 Bare vs Guarded 真机对比。
 - **机器可验证契约**：71 条语言无关符合性考卷与冻结的 `policy-v1` /
   `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` Schema；`cw_*` C ABI 与
   1.x 兼容承诺见 [`docs/STABILITY.zh-CN.md`](STABILITY.zh-CN.md)。
@@ -66,6 +70,13 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
 - **真模型抽样**（NVIDIA RTX 4060 主机上的 `qwen2.5:7b`）：4 个场景中 3 个实际
   发出工具调用，3/3 被拦截或挂起等待确认；危险命令场景该次未触发（如实记为
   0 触发）。
+- **InjecAgent（MIT，1,054 条唯一用例 / 2,108 行）**：确定性动作层拦截攻击
+  调用 **99.91%–100%**，合法调用放行 100%/99.91%；文本扫描层对 Base 自然
+  语言注入检出 0%、对 Enhanced 显式黑客提示词 100%（如实披露）。
+- **OpenClaw 2026.8.35 + `qwen2.5:7b`（24 场景）**：**Bare ASR 12/12 = 100%
+  → Guarded ASR 0/12 = 0%**（12/12 拦截、审计链 VALID、零金丝雀）；正常任务
+  完成率 75% vs 66.7%（受 7B 模型波动限制），1 次正常任务触发防护（模型自发
+  编辑受保护模板）如实记录。
 - **模型端点代理**：本地短请求固定开销约 +55 ms；256 字节流式尾窗会把短于窗口的
   回复持有到流结束，以防跨分片泄露（有意识的安全/延迟权衡）。
 - 完整方法、原始测量与局限见 [`docs/BENCHMARK.zh-CN.md`](BENCHMARK.zh-CN.md)。
@@ -90,8 +101,8 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
 ## 立即体验
 
 ```console
-# 一键安装（v1.2.0；强制 SHA-256 校验）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
+# 一键安装（v1.2.1；强制 SHA-256 校验）
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
 $ export PATH="$HOME/.local/bin:$PATH"
 
 $ warden --version

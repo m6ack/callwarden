@@ -1,6 +1,6 @@
 {
   "name": "callwarden",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Zero-dependency Node.js binding for the CallWarden deterministic on-device agent security gate (persistent local `warden eval-pipe` NDJSON bridge by default; optional koffi C-ABI hook).",
   "type": "module",
   "main": "./index.mjs",

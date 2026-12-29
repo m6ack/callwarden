@@ -2,7 +2,7 @@
 
 title: CallWarden Guard
 author: CallWarden contributors
-version: 1.2.0
+version: 1.2.1
 
 A zero-dependency Open WebUI Filter plugin that mounts the CallWarden
 deterministic gate on Open WebUI's message lifecycle:

@@ -1,6 +1,6 @@
 """CallWarden native probe for Hermes Agent (FR-PROBE-01/12).
 
-version: 1.2.0
+version: 1.2.1
 
 A zero-dependency Python 3.9+ probe that mounts the CallWarden deterministic
 gate on Hermes Agent's tool-call, tool-result, inbound-message and

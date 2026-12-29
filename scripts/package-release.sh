@@ -15,6 +15,7 @@
 #   lib/libcallwarden_ffi.{dylib,so}
 #   policies/personal-assistant-v1.json
 #   policies/example-registry.json
+#   policies/openclaw-registry.example.json
 #   LICENSE
 #   README.md
 #
@@ -140,12 +141,14 @@ cp "${BUILD_DIR}/callwarden-gateway" "$STAGE/bin/callwarden-gateway"
 cp "${BUILD_DIR}/${LIB_NAME}" "$STAGE/lib/${LIB_NAME}"
 cp "policies/personal-assistant-v1.json" "$STAGE/policies/personal-assistant-v1.json"
 cp "policies/personal-assistant-registry.example.json" "$STAGE/policies/example-registry.json"
+cp "policies/openclaw-registry.example.json" "$STAGE/policies/openclaw-registry.example.json"
 cp "LICENSE" "$STAGE/LICENSE"
 cp "README.md" "$STAGE/README.md"
 
 chmod 755 "$STAGE/bin/warden" "$STAGE/bin/callwarden-gateway"
 chmod 644 "$STAGE/lib/${LIB_NAME}" "$STAGE/policies/personal-assistant-v1.json" \
-    "$STAGE/policies/example-registry.json" "$STAGE/LICENSE" "$STAGE/README.md"
+    "$STAGE/policies/example-registry.json" "$STAGE/policies/openclaw-registry.example.json" \
+    "$STAGE/LICENSE" "$STAGE/README.md"
 
 tar -czf "${OUT_DIR}/${ARCHIVE_NAME}" -C "$STAGE" bin lib policies LICENSE README.md
 

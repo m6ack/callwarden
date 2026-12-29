@@ -1,7 +1,7 @@
 # Agent Integration Guide — OpenClaw, Hermes Agent & Open WebUI
 
 This guide shows copy-paste configurations for the three mainstream local
-agent clients. Every path and command uses the released `v1.2.0` binaries;
+agent clients. Every path and command uses the released `v1.2.1` binaries;
 build from source with `cargo build --release -p callwarden-cli -p callwarden-gateway`
 if you have not installed a release package yet.
 
@@ -17,7 +17,7 @@ if you have not installed a release package yet.
 ## Prerequisites
 
 After installing a release package (see the [README](../../README.md#install)
-or run `scripts/install.sh --version v1.2.0`), verify:
+or run `scripts/install.sh --version v1.2.1`), verify:
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"

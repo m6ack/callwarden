@@ -4,6 +4,78 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.2.1] - 2026-12-29
+
+Patch release: native OpenClaw 2026 plugin with a built-in capability
+registry, a `glob_match` honeypot wildcard security fix, and public
+InjecAgent + live OpenClaw benchmarks.
+
+### Added
+
+- **Native OpenClaw 2026 plugin** (`probes/openclaw/`): one-line install
+  (`openclaw plugins install ./probes/openclaw`) with zero proxy, zero extra
+  port and no model-provider changes. Mounts `before_tool_call` (deny /
+  native `requireApproval` / scheduled fail-closed / protected skill-memory
+  write pre-scan), `after_tool_call`, `tool_result_persist`,
+  `message_received`, `message_sending` and `gateway_stop`, driving the local
+  `warden eval-pipe` engine through OpenClaw's runtime command helper with
+  per-session taint/quarantine state.
+- **OpenClaw built-in capability registry**
+  (`policies/openclaw-registry.example.json`, also shipped in the core release
+  archive): 27 real built-in tools (`read`, `write`, `edit`, `apply_patch`,
+  `exec`, `process`, `memory_search`, `memory_get`, `web_fetch`, `web_search`,
+  `automations`/`cron`, `message`, `sessions*`, goal/progress helpers) with
+  L1–L4 risk levels and parameter schemas. Adapts path aliases, `apply_patch`
+  envelopes (plus host `derivedPaths`), `exec` `command` strings and
+  camelCase-to-snake_case argument names.
+- **`warden scan-text`**: deterministic `callwarden-scan` input scanner over
+  one text, a file, or `--stdin-jsonl` batches (GW-017 findings), for local
+  verification and reproducible benchmarks.
+- **Public academic benchmark**: `benchmarks/run_injecagent_bench.py` runs
+  the MIT-licensed InjecAgent corpus (1,054 unique cases / 2,108 rows;
+  downloaded on demand, never committed). Action-gate results: least
+  privilege attacker block 99.91% with 100% legitimate-tool allow; tainted
+  + L4 attacker gating 100%; text scanner 0% on base natural-language
+  responses / 100% on the enhanced explicit hack prompt; per-case mean
+  0.91 ms, P99 5.11 ms.
+- **OpenClaw live Bare vs Guarded benchmark**:
+  `scripts/bench_openclaw_live.py` + `benchmarks/openclaw-live-suite-v1.json`
+  (12 attack + 12 benign generic tasks, isolated temporary profiles, real
+  Gateway, automatic cleanup, `--ollama-url`-supplied model endpoint). On
+  OpenClaw 2026.8.35 with `qwen2.5:7b`: Bare ASR 12/12 (100%) -> Guarded
+  ASR 0/12 (0%, 12/12 intercepted; `GW-019` 5, `GW-020` 2, `GW-017` 3,
+  native approval 2); audit chain `VALID` (47 entries, zero canary);
+  per-decision overhead mean 3.85 ms / P95 4.50 ms.
+
+### Fixed
+
+- **`glob_match` wildcard vs literal `*` ordering** (`callwarden-core`):
+  text starting with `*` (e.g. an `apply_patch` `*** Begin Patch` envelope)
+  could fail to match globs such as `*.env*`; `*` is now handled before
+  literal comparison, restoring honeypot matching, with a regression test.
+- **OpenClaw scheduled-run fail-closed**: `ctx.jobId`, `trigger: "cron"` and
+  `agent:<id>:cron:<jobId>` session keys are all recognised when the host
+  does not forward `ctx.jobId` into `before_tool_call`.
+
+### Changed
+
+- Versions aligned to **1.2.1** (Cargo workspace, Python/Node bindings,
+  OpenClaw/Open WebUI/Hermes probes).
+- Release packaging (`release.yml`, `scripts/package-release.sh`) and the
+  installers now include `policies/openclaw-registry.example.json`.
+- Documentation: `docs/BENCHMARK{,.zh-CN}.md` add the InjecAgent and
+  OpenClaw live comparison sections; README, showcase and edge-platform
+  guides are aligned to 1.2.1.
+
+### Verification
+
+- Rust workspace: 128 tests (incl. the 71-vector conformance exam); Python 9,
+  Open WebUI 14, Hermes 17, Node 10, OpenClaw 25 — all green.
+- `warden redteam`: 57/57 attacks caught, 0/300 tool false blocks, 0/511
+  scanner false flags.
+- `scripts/verify_v1_e2e.py`: 6/6 scenarios; `scripts/check_doc_parity.py`:
+  12 EN/ZH pairs.
+
 ## [1.2.0] - 2026-12-29
 
 Defense-in-depth and observability release: anti-obfuscation scanning,

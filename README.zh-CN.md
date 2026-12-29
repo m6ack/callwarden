@@ -8,7 +8,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.2.1-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -34,6 +34,11 @@ Agent 安全领域的 [SQLite]：可嵌入的判定内核 + 开放规格。
 本地流量；再加一个"安全模型"又带来延迟、成本和新的攻击面。CallWarden 在
 Agent 与工具之间放一道**确定性规则闸门**：同样输入必得同样判定，热路径不碰
 任何模型，每个决策可审计、可回放。
+
+**OpenClaw 用户首选一行原生插件**（`openclaw plugins install ./probes/openclaw`，
+随包附带 27 工具 `policies/openclaw-registry.example.json`）：零代理、零额外
+端口、不改模型配置。MCP 网关、模型端点代理、外置风险送检与独立看板均为可选
+高级组件。
 
 **三大差异化特色：**
 
@@ -82,18 +87,19 @@ flowchart LR
 `aarch64-unknown-linux-gnu`、`x86_64-pc-windows-msvc`）的预编译包发布在
 [GitHub Releases](https://github.com/m6ack/callwarden/releases)，命名统一为
 `callwarden-<tag>-<target>.{tar.gz,zip}`，并附 `SHA256SUMS.txt`。每个包内含
-`bin/warden`、`bin/callwarden-gateway`、FFI 动态库、默认策略、`LICENSE` 与
+`bin/warden`、`bin/callwarden-gateway`、FFI 动态库、默认策略（含 OpenClaw
+原生插件用的 `policies/openclaw-registry.example.json`）、`LICENSE` 与
 `README.md`。
 
 一键安装（**强制 SHA-256 校验**：缺条目或篡改 1 字节即中止，不写入任何文件）：
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local，可用 --prefix 覆盖）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
 ```
 
 离线/内网环境请自行下载压缩包与 `SHA256SUMS.txt`，再用
@@ -153,10 +159,10 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 
 | 组件 | 路径 | 作用 |
 |---|---|---|
-| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`learn --summary`（观察周报）、`redteam`、`diag`（脱敏诊断快照） |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`scan-text`（确定性 GW-017 输入扫描器）、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`learn --summary`（观察周报）、`redteam`、`diag`（脱敏诊断快照） |
 | 60 秒安全体检 | `warden redteam` | 100% dry-run 重放内置 57 条攻击语料（12 大类）与 511 条中英双语正常语料，输出 P50/P99 延迟、误拦/误报门禁，可选真模型抽样 |
 | 可选仪表盘 | [`crates/callwarden-dashboard/`](crates/callwarden-dashboard/) | 独立只读回环 `callwarden-dashboard`（单独归档、默认不安装）：链健康、决策/原因/风险 SVG 图表与脱敏事件流 |
-| 公开基准语料库 | [`benchmarks/`](benchmarks/README.md) | 严格 JSON 攻击语料 v1、正常语料 v1（300 工具用例、30 条近边界句）、14 工具基准登记表 |
+| 公开基准语料库 | [`benchmarks/`](benchmarks/README.md) | 严格 JSON 攻击语料 v1、正常语料 v1（300 工具用例、30 条近边界句）、14 工具基准登记表、InjecAgent 运行脚本（`run_injecagent_bench.py`）与 24 任务 `openclaw-live-suite-v1.json` |
 
 ### 绑定、探针与分发
 
@@ -179,19 +185,24 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 | 门面判定 + 审计链，8KB | 160.8 µs | P99 ≤ 2 ms |
 | C ABI JSON 全往返，8KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam`（57 攻击 + 511 正常） | 11 ms | CI 门禁 < 2 s |
+| InjecAgent 单条用例（两组闸门 + 2 次扫描） | 0.91 ms | — |
 | `callwarden-gateway` 二进制 | 4.01 MiB | ≤ 20 MiB |
 | `warden` 二进制 | 5.06 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib`（strip 后） | 3.44 MiB | ≤ 5 MiB |
 | `callwarden-dashboard` 二进制（可选） | 0.79 MiB | ≤ 5 MiB |
 
-全栈测试：**Rust 126 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
+全栈测试：**Rust 128 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
 **Open WebUI 探针 14 项**、**Hermes 探针 17 项**、**Node 绑定 10 项**、
-**OpenClaw 探针/插件 22 项**，全部通过。
+**OpenClaw 探针/插件 25 项**，全部通过。
 
 公开[基准报告](docs/BENCHMARK.zh-CN.md)给出可复现的离线成绩（57/57 攻击拦截、
-0/300 正常工具误拦、0/511 扫描误报）、RTX 4060 真模型 `qwen2.5:7b` 抽样、
-模型代理延迟实测与诚实局限列表。*诚实声明：树莓派 4B 参考硬件跑分仍未实测；
-以上所有数字来自 Apple Silicon / GPU 主机。*
+0/300 正常工具误拦、0/511 扫描误报）、**InjecAgent**（MIT，1,054 条唯一
+用例 / 2,108 行：动作层拦截攻击调用 99.91%–100%、合法调用放行
+100%/99.91%；文本扫描层对 Base 自然语言注入 0%、对 Enhanced 显式黑客提示
+词 100%）、RTX 4060 `qwen2.5:7b` 真模型 **OpenClaw 2026 Bare vs Guarded**
+24 场景对比（Bare ASR 12/12 = 100% → Guarded ASR 0/12 = 0%、12/12 拦截；
+审计链 VALID、零金丝雀）、模型代理延迟实测与诚实局限列表。*诚实声明：树莓派
+4B 参考硬件跑分仍未实测；以上所有数字来自 Apple Silicon / GPU 主机。*
 
 想 30 秒看完整演示，可运行 `scripts/demo_showcase.sh`（中/英终端解说），
 详见[展示指南](docs/SHOWCASE.zh-CN.md)。
@@ -255,10 +266,14 @@ C/C++ 宿主使用
 
 ## 范围与路线图（诚实版）
 
-**v1.2.0 已具备：**
+**v1.2.1 已具备：**
 
 - 确定性 Rust 内核、C ABI + 防漏审门面、71/71 符合性考卷、Python/Node 绑定
   与 `warden` CLI。
+- **OpenClaw 2026 原生插件**（一行安装、零代理零额外端口）+ 27 工具
+  `policies/openclaw-registry.example.json` 能力清单与 `glob_match` 蜜罐
+  通配符修复；公开 **InjecAgent** 与 **OpenClaw Bare vs Guarded** 基准
+  （含 `warden scan-text`）。
 - MCP stdio 网关与本机防骗确认卡片、可选外置风险送检（默认关闭、只严不松、
   超时熔断）、带 256 字节流式防泄露的模型端点代理（密钥、金丝雀、n-gram 与
   高置信 PII）。

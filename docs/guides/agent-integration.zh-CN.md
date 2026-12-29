@@ -1,7 +1,7 @@
 # 主流客户端接入指南 —— OpenClaw、Hermes Agent 与 Open WebUI
 
 本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令
-均基于 `v1.2.0` 发布二进制；若尚未安装发行包，可先用
+均基于 `v1.2.1` 发布二进制；若尚未安装发行包，可先用
 `cargo build --release -p callwarden-cli -p callwarden-gateway` 源码构建。
 
 > **先看信任边界。** MCP 网关（`callwarden-gateway`）是工具执行的硬边界：
@@ -14,7 +14,7 @@
 ## 前置准备
 
 安装发行包后（见 [README](../../README.zh-CN.md) 或运行
-`scripts/install.sh --version v1.2.0`），先验证：
+`scripts/install.sh --version v1.2.1`），先验证：
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"

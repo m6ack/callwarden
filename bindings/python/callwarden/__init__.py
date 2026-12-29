@@ -21,7 +21,7 @@ from .client import (
     resolve_path_facts,
 )
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 __all__ = [
     "CallWardenConfirmRequired",

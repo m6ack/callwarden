@@ -8,7 +8,7 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.2.1-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -37,6 +37,12 @@ second "safety model" adds latency, cost and its own attack surface.
 CallWarden puts a **deterministic rule gate** between the agent and its
 tools: the same input always yields the same verdict, the hot path never
 touches a model, and every decision lands in a tamper-evident audit chain.
+
+**OpenClaw users start with the one-line native plugin**
+(`openclaw plugins install ./probes/openclaw`, shipped with the 27-tool
+`policies/openclaw-registry.example.json`): zero proxy, zero extra port, no
+model-provider changes. The MCP gateway, model-endpoint proxy, external risk
+inspector and standalone dashboard stay optional advanced components.
 
 **Three features you won't find together elsewhere:**
 
@@ -90,18 +96,19 @@ Prebuilt packages for `aarch64-apple-darwin`, `x86_64-unknown-linux-gnu`,
 [GitHub Releases](https://github.com/m6ack/callwarden/releases) as
 `callwarden-<tag>-<target>.{tar.gz,zip}` together with `SHA256SUMS.txt`.
 Each archive contains `bin/warden`, `bin/callwarden-gateway`, the FFI shared
-library, default policies, `LICENSE` and `README.md`.
+library, default policies (including `policies/openclaw-registry.example.json`
+for the OpenClaw native plugin), `LICENSE` and `README.md`.
 
 One-line install (SHA-256 verification is mandatory — a missing entry or a
 single tampered byte aborts before anything is written):
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local, override with --prefix)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
 ```
 
 For offline or air-gapped machines, download the archive plus `SHA256SUMS.txt`
@@ -162,10 +169,10 @@ What the demo shows (abridged real output):
 
 | Component | Path | Responsibility |
 |---|---|---|
-| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `learn --summary` (observation digest), `redteam`, `diag` (redacted diagnostic snapshot) |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `scan-text` (deterministic GW-017 input scanner), `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `learn --summary` (observation digest), `redteam`, `diag` (redacted diagnostic snapshot) |
 | 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 57-attack corpus (12 categories) and 511-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
 | Optional dashboard | [`crates/callwarden-dashboard/`](crates/callwarden-dashboard/) | standalone read-only loopback `callwarden-dashboard` (separate archive, not installed by default): chain health, decision/reason/risk SVG charts and sanitized event stream |
-| Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry |
+| Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry, InjecAgent runner (`run_injecagent_bench.py`) and the 24-task `openclaw-live-suite-v1.json` |
 
 ### Bindings, probes & distribution
 
@@ -188,20 +195,27 @@ What the demo shows (abridged real output):
 | runtime eval + audit chain, 8 KB | 160.8 µs | P99 ≤ 2 ms |
 | full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam` (57 attacks + 511 benign) | 11 ms | CI gate < 2 s |
+| InjecAgent per case (both gate groups + 2 scans) | 0.91 ms | — |
 | `callwarden-gateway` binary | 4.01 MiB | ≤ 20 MiB |
 | `warden` binary | 5.06 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib` (stripped) | 3.44 MiB | ≤ 5 MiB |
 | `callwarden-dashboard` binary (optional) | 0.79 MiB | ≤ 5 MiB |
 
-Full-stack test suite: **126 Rust tests** (incl. the 71-vector conformance
+Full-stack test suite: **128 Rust tests** (incl. the 71-vector conformance
 exam), **9 Python binding tests**, **14 Open WebUI probe tests**, **17 Hermes
-probe tests**, **10 Node binding tests** and **22 OpenClaw probe/plugin tests** — all
+probe tests**, **10 Node binding tests** and **25 OpenClaw probe/plugin tests** — all
 green.
 
 The public [benchmark report](docs/BENCHMARK.md) publishes reproducible
 offline results (57/57 attacks intercepted, 0/300 benign tool false blocks,
-0/511 scanner false flags), a live `qwen2.5:7b` check on an NVIDIA RTX 4060
-host, model-proxy latency measurements and an honest list of limitations.
+0/511 scanner false flags), **InjecAgent** (MIT, 1,054 unique cases / 2,108
+rows: action gate blocks 99.91%–100% of attacker calls while allowing
+100%/99.91% of legitimate calls; the text scanner catches 0% of base
+natural-language injections and 100% of the enhanced explicit hack prompt),
+a live **OpenClaw 2026 Bare vs Guarded** 24-task comparison on `qwen2.5:7b`
+(Bare ASR 12/12 = 100% → Guarded ASR 0/12 = 0%, 12/12 intercepted; audit
+chain VALID, zero canary), model-proxy latency measurements and an honest
+list of limitations.
 *Honesty note: the Raspberry Pi 4B reference-hardware benchmark is still not
 measured; all numbers above are from Apple Silicon / GPU hosts.*
 
@@ -267,10 +281,14 @@ C/C++ hosts use the flat `cw_*` ABI in
 
 ## Scope & roadmap (honest version)
 
-**Available in v1.2.0:**
+**Available in v1.2.1:**
 
 - Deterministic Rust core, C ABI + no-bypass facade, 71/71 conformance exam,
   Python/Node bindings and the `warden` CLI.
+- **OpenClaw 2026 native plugin** (one-line install, zero proxy/port) with
+  the 27-tool `policies/openclaw-registry.example.json` capability list and
+  `glob_match` honeypot wildcard fix; public **InjecAgent** and live
+  **OpenClaw Bare vs Guarded** benchmarks (`warden scan-text` included).
 - MCP stdio gateway with loopback anti-phishing confirmation cards, optional
   external risk inspector (default off, tighten-only, timeout fail-safe) and
   model-endpoint proxy with 256-byte streaming leak guard (secrets, canaries,

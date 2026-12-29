@@ -54,6 +54,11 @@ things:
   skill/memory pre-scan, TTL-checked `context_state` guards and an optional
   external risk inspector — plus the optional standalone read-only
   `callwarden-dashboard` (separate archive, `--with-dashboard` opt-in).
+- **v1.2.1 OpenClaw native plugin & public benchmarks.** One-line native
+  OpenClaw 2026 plugin (zero proxy/port) with the 27-tool
+  `policies/openclaw-registry.example.json` capability list, a `glob_match`
+  honeypot wildcard fix, the MIT InjecAgent benchmark (1,054 unique cases)
+  and the live OpenClaw Bare-vs-Guarded 24-task comparison.
 - **Machine-checked contracts.** 71 language-neutral conformance vectors and
   frozen `policy-v1` / `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` schemas;
   the C ABI (`cw_*`) and 1.x compatibility promises live in
@@ -80,6 +85,14 @@ which layer CallWarden occupies and how it composes with the others.
   3 of 4 scenarios emitted a tool call; 3/3 were denied or held for
   confirmation; the dangerous-command scenario did not trigger in that run
   (reported as 0 triggered).
+- **InjecAgent (MIT, 1,054 unique cases / 2,108 rows)**: deterministic action
+  gate blocks **99.91%–100%** of attacker calls while allowing 100%/99.91%
+  of legitimate calls; the text scanner catches 0% of base natural-language
+  injections and 100% of the enhanced explicit hack prompt (honest split).
+- **OpenClaw 2026.8.35 + `qwen2.5:7b` (24 tasks)**: **Bare ASR 12/12 = 100%
+  → Guarded ASR 0/12 = 0%** (12/12 intercepted, audit chain VALID, zero
+  canary); benign completion 75% vs 66.7% (7B model-limited), one benign
+  guard event (stray protected template edit) reported as measured.
 - **Model-endpoint proxy**: ~+55 ms fixed overhead on short local requests;
   the 256-byte streaming tail window holds short replies until stream end to
   stop split-chunk leaks (deliberate safety/latency trade-off).
@@ -112,8 +125,8 @@ which layer CallWarden occupies and how it composes with the others.
 ## Try it now
 
 ```console
-# One-line install (v1.2.0; SHA-256 verification is mandatory)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
+# One-line install (v1.2.1; SHA-256 verification is mandatory)
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
 $ export PATH="$HOME/.local/bin:$PATH"
 
 $ warden --version
