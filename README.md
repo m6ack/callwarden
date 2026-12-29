@@ -167,7 +167,7 @@ What the demo shows (abridged real output):
 |---|---|---|
 | Python binding | [`bindings/python/`](bindings/python/README.md) | zero-dependency stdlib `ctypes` binding over the `cw_*` ABI, ≤15-line quickstart |
 | Node binding | [`bindings/node/`](bindings/node/README.md) | zero-dependency ESM binding (default local `warden eval-pipe` transport, optional `koffi` FFI hook) |
-| Native probes | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) | OpenClaw lifecycle hooks and Open WebUI Python Filter plugin, each with an honest coverage matrix & trust boundary |
+| Native probes | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw lifecycle hooks, Open WebUI Python Filter plugin and Hermes Agent probe/decorator, each with an honest coverage matrix & trust boundary |
 | Distribution & docs | [`.github/workflows/release.yml`](.github/workflows/release.yml) · [`scripts/`](scripts/) | four-target release packaging with `SHA256SUMS.txt`, mandatory-verified installers, local packaging, EN/ZH documentation parity gate, six-scenario E2E verifier |
 | Stability policy | [`docs/STABILITY.md`](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` schemas, reason codes, C ABI, CLI/gateway interfaces and audit chain format |
 

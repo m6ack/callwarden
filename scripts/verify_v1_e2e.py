@@ -12,7 +12,7 @@ Runs against the real release binaries in ``target/release`` (build them with
      and canary blocking GW-018, clean passthrough, audit chain verification
      (optional --ollama-url for a real local model smoke test)
   5. 60-second security check: warden redteam zh + json gates
-  6. Python/Node bindings, OpenClaw/Open WebUI probes, offline package ->
+  6. Python/Node bindings, OpenClaw/Open WebUI/Hermes probes, offline package ->
      verified install -> tamper rejection
 
 Pure Python 3.9+ standard library, zero third-party dependencies, and every
@@ -1062,6 +1062,7 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     python_tests = [
         (["python3", "-m", "unittest", "discover", "-s", "bindings/python/tests", "-v"], "Python binding"),
         (["python3", "-m", "unittest", "discover", "-s", "probes/openwebui/tests", "-v"], "Open WebUI probe"),
+        (["python3", "-m", "unittest", "discover", "-s", "probes/hermes/tests", "-v"], "Hermes probe"),
     ]
     python_exe = sys.executable
     for argv, label in python_tests:
@@ -1148,7 +1149,7 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert "SHA-256" in rejected.stderr or "SHA-256" in rejected.stdout, rejected.stderr
     assert not tampered_prefix.exists(), "tampered install must not create prefix"
     return (
-        "Python 9 + Open WebUI 9 + Node 10 + OpenClaw 6 green; package/install/tamper-reject OK "
+        "Python 9 + Open WebUI 9 + Hermes 12 + Node 10 + OpenClaw 6 green; package/install/tamper-reject OK "
         f"({version.stdout.strip()})"
     )
 

@@ -159,7 +159,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 |---|---|---|
 | Python 绑定 | [`bindings/python/`](bindings/python/README.md) | 零依赖标准库 `ctypes` 封装 `cw_*` ABI，≤15 行接入 |
 | Node 绑定 | [`bindings/node/`](bindings/node/README.md) | 零依赖 ESM 绑定（默认本地 `warden eval-pipe` 管道，可选 `koffi` FFI 钩子） |
-| 原生探针 | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) | OpenClaw 生命周期钩子与 Open WebUI Python Filter 插件，各含诚实覆盖矩阵与信任边界 |
+| 原生探针 | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw 生命周期钩子、Open WebUI Python Filter 插件与 Hermes Agent 探针/装饰器，各含诚实覆盖矩阵与信任边界 |
 | 分发与文档 | [`.github/workflows/release.yml`](.github/workflows/release.yml) · [`scripts/`](scripts/) | 四平台发布打包与 `SHA256SUMS.txt`、强制验签安装脚本、本机打包、中英双语文档门禁、六场景端到端验证 |
 | 稳定性承诺 | [`docs/STABILITY.zh-CN.md`](docs/STABILITY.zh-CN.md) | 1.x 的 SemVer 2.0.0 兼容性承诺（Schema、原因码、C ABI、CLI/网关接口与审计链格式） |
 

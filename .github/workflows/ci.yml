@@ -77,6 +77,8 @@ jobs:
         run: python bindings/python/examples/quickstart_15loc.py
       - name: Open WebUI probe tests (unittest)
         run: python -m unittest discover -s probes/openwebui/tests -v
+      - name: Hermes Agent probe tests (unittest)
+        run: python -m unittest discover -s probes/hermes/tests -v
       - name: Node binding tests (node:test over warden eval-pipe)
         run: node --test bindings/node/test/callwarden.test.mjs
       - name: Node binding quickstart example
