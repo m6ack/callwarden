@@ -8,7 +8,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -89,17 +89,21 @@ flowchart LR
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local，可用 --prefix 覆盖）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.1.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.0"
 ```
 
 离线/内网环境请自行下载压缩包与 `SHA256SUMS.txt`，再用
 `--from-local <archive> --checksums SHA256SUMS.txt`（`scripts/install.sh` 或
 `scripts/install.ps1 -FromLocal ... -Checksums ...`）安装。也可手动核验：
 `sha256sum --ignore-missing -c SHA256SUMS.txt`。
+
+可选只读安全仪表盘 `callwarden-dashboard` **默认不安装**，独立打包为单独
+归档。需要时追加 `--with-dashboard`（PowerShell 为 `-WithDashboard`）即可
+验签安装，详见[仪表盘指南](docs/guides/dashboard.zh-CN.md)。
 
 ### 从源码构建
 
@@ -151,6 +155,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 |---|---|---|
 | `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`learn --summary`（观察周报）、`redteam`、`diag`（脱敏诊断快照） |
 | 60 秒安全体检 | `warden redteam` | 100% dry-run 重放内置 57 条攻击语料（12 大类）与 511 条中英双语正常语料，输出 P50/P99 延迟、误拦/误报门禁，可选真模型抽样 |
+| 可选仪表盘 | [`crates/callwarden-dashboard/`](crates/callwarden-dashboard/) | 独立只读回环 `callwarden-dashboard`（单独归档、默认不安装）：链健康、决策/原因/风险 SVG 图表与脱敏事件流 |
 | 公开基准语料库 | [`benchmarks/`](benchmarks/README.md) | 严格 JSON 攻击语料 v1、正常语料 v1（300 工具用例、30 条近边界句）、14 工具基准登记表 |
 
 ### 绑定、探针与分发
@@ -174,11 +179,12 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 | 门面判定 + 审计链，8KB | 160.8 µs | P99 ≤ 2 ms |
 | C ABI JSON 全往返，8KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam`（57 攻击 + 511 正常） | 11 ms | CI 门禁 < 2 s |
-| `callwarden-gateway` 二进制 | 3.84 MiB | ≤ 20 MiB |
-| `warden` 二进制 | 4.87 MiB | ≤ 20 MiB |
-| `libcallwarden_ffi.dylib`（strip 后） | 3.35 MiB | ≤ 5 MiB |
+| `callwarden-gateway` 二进制 | 4.01 MiB | ≤ 20 MiB |
+| `warden` 二进制 | 5.06 MiB | ≤ 20 MiB |
+| `libcallwarden_ffi.dylib`（strip 后） | 3.44 MiB | ≤ 5 MiB |
+| `callwarden-dashboard` 二进制（可选） | 0.79 MiB | ≤ 5 MiB |
 
-全栈测试：**Rust 119 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
+全栈测试：**Rust 126 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
 **Open WebUI 探针 14 项**、**Hermes 探针 17 项**、**Node 绑定 10 项**、
 **OpenClaw 探针 11 项**，全部通过。
 
@@ -216,6 +222,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [主流客户端接入](docs/guides/agent-integration.zh-CN.md) | OpenClaw、Hermes Agent 与 Open WebUI 可复制粘贴配置（中文 · [English](docs/guides/agent-integration.md)） |
 | [MCP 网关指南](docs/guides/mcp-gateway.zh-CN.md) | 网关部署、客户端配置、回环安全、CLI 模式、故障排错（中文 · [English](docs/guides/mcp-gateway.md)） |
 | [外置风险送检与上下文状态门控](docs/guides/external-inspector.zh-CN.md) | 可选网关送检协议、本地分类模型 / 线性探针挂载、`context_state + TTL` 门控（中文 · [English](docs/guides/external-inspector.md)） |
+| [可选安全仪表盘](docs/guides/dashboard.zh-CN.md) | 独立只读回环仪表盘：`--with-dashboard` 安装、参数、安全边界、HTTP API（中文 · [English](docs/guides/dashboard.md)） |
 | [模型端点代理指南](docs/guides/model-proxy.zh-CN.md) | `callwarden-gateway proxy`：参数、端点、流式防泄露、覆盖边界（中文 · [English](docs/guides/model-proxy.md)） |
 | [策略指南](docs/guides/policy-guide.zh-CN.md) | 默认策略逐段解读、`policy test`、备份/回滚工作流（中文 · [English](docs/guides/policy-guide.md)） |
 | [边缘平台指南](docs/guides/edge-platforms.zh-CN.md) | 树莓派 4B ARM64 与 Android/Termux 实验指南（中文 · [English](docs/guides/edge-platforms.md)） |
@@ -248,16 +255,23 @@ C/C++ 宿主使用
 
 ## 范围与路线图（诚实版）
 
-**v1.1.0 已具备：**
+**v1.2.0 已具备：**
 
 - 确定性 Rust 内核、C ABI + 防漏审门面、71/71 符合性考卷、Python/Node 绑定
   与 `warden` CLI。
-- MCP stdio 网关与本机防骗确认卡片、带 256 字节流式防泄露的模型端点代理、
-  最小权限 `warden learn/lock` 与 `learn --summary` 观察周报、60 秒
-  `warden redteam` 体检、公开语料库与脱敏 `warden diag` 诊断快照。
-- OpenClaw、Open WebUI 与 Hermes Agent 原生探针（含定时/无人在场
-  `triggerSource="scheduled"` fail-closed 防呆）、四平台预编译发行与强制
-  SHA-256 验签安装脚本、双语文档与正式 1.x 稳定性承诺。
+- MCP stdio 网关与本机防骗确认卡片、可选外置风险送检（默认关闭、只严不松、
+  超时熔断）、带 256 字节流式防泄露的模型端点代理（密钥、金丝雀、n-gram 与
+  高置信 PII）。
+- 抗变形扫描（繁简归一 + SimHash 近邻指纹）、带 TTL 的 `context_state`
+  上下文门控、最小权限 `warden learn/lock` 与 `learn --summary` 观察周报、
+  60 秒 `warden redteam` 体检（57 攻击 / 511 正常）、公开语料库与脱敏
+  `warden diag` 诊断快照。
+- OpenClaw、Open WebUI 与 Hermes Agent 原生探针（含技能/记忆写入前防投毒、
+  受保护路径强制确认、定时/无人在场 `triggerSource="scheduled"` fail-closed
+  防呆）。
+- 可选独立只读 `callwarden-dashboard`（单独归档、`--with-dashboard` 按需
+  安装）提供本机审计链可观测性；四平台预编译发行与强制 SHA-256 验签安装
+  脚本、双语文档与正式 1.x 稳定性承诺。
 
 **v2.0 规划：**
 

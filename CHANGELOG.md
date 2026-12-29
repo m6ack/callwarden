@@ -4,6 +4,84 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.2.0] - 2026-12-29
+
+Defense-in-depth and observability release: anti-obfuscation scanning,
+outbound PII redaction, write-time skill/memory pre-scan, TTL-checked context
+gating, an optional external risk-signal inspector and a standalone optional
+read-only security dashboard.
+
+### Added
+
+- **Anti-obfuscation input scanning** (`callwarden-scan`): compact
+  traditional-to-simplified character fold in normalization plus a pure-std
+  64-bit character n-gram SimHash near-neighbour detector for known
+  injection templates (`INJ-SIMHASH-001`, `GW-017`), with zero false flags on
+  the expanded 511-case benign corpus.
+- **Outbound PII redaction** (`OutputScanner`, probes): high-confidence
+  mainland mobile numbers, checksum-valid 18-digit IDs, personal mailbox
+  emails and Luhn-valid payment cards are detected across the 256-byte
+  streaming tail window and replaced with `[BLOCKED: outbound PII redacted]`
+  (`GW-018`); raw values never enter audit logs.
+- **Write-time skill/memory pre-scan** (OpenClaw, Open WebUI and Hermes
+  probes): configurable protected path patterns (default `MEMORY.md`,
+  `AGENTS.md`, `SOUL.md`, `memory/`, `skills/`, `prompts/`); injection
+  content in proposed writes blocks with `GW-017` before anything is written,
+  while clean writes are forced to `need_confirm` (`GW-010`, fail-closed under
+  `scheduled`/unattended triggers). Coverage matrices updated honestly.
+- **Context-state TTL gating** (`context_state` on `ToolCall` plus
+  `context_guards` in policies): host-attested attributes such as
+  `screen_locked` and `unattended` with `captured_at_ms` + `ttl_ms`; stale
+  state applies `on_stale` (default `deny`) for TOCTOU protection; absent
+  state is fully v1.0-compatible; guards only tighten.
+- **External risk inspector** (`--inspector-url`, `--inspector-timeout-ms`,
+  `--inspector-fail-mode`, `--allow-non-loopback-inspector`): default-off
+  pure-std HTTP/1.1 client sending a redacted argument summary to a
+  loopback-by-default endpoint and injecting `external_signals` into the
+  kernel; `external_signal_policy` thresholds tighten deny/confirm or lift
+  taint, invalid scores fail conservatively, and timeout follows
+  `fail-closed-high-risk` (L3/L4 denied `GW-016`, L1/L2 proceed) or
+  `warn-only`.
+- **Optional standalone security dashboard** (`callwarden-dashboard`): not
+  installed by default and never bundled in the core archive; loopback-only,
+  read-only (`GET /`, `GET /api/summary`, `GET /api/events?limit=N`; other
+  methods `405`), foreground-only, with an embedded offline dark UI (SVG
+  charts, English/Chinese toggle, event filters, 5-second auto refresh) and
+  sanitized audit data only.
+- **`--with-dashboard` / `-WithDashboard` installer option** plus
+  `--from-local-dashboard` / `-FromLocalDashboard`: separate
+  `callwarden-dashboard-<tag>-<target>` release archive sharing the same
+  `SHA256SUMS.txt`; mandatory SHA-256 verification with tamper rejection.
+
+### Changed
+
+- Schema v1 additive extensions: new `specs/event-v1.schema.json` with
+  optional `context_state` and `external_signals`; `policy-v1.schema.json`
+  adds optional `context_guards` and `external_signal_policy` with range
+  validation.
+- Default `personal-assistant-v1.json` ships locked-screen deny and
+  unattended-confirm context guards plus external signal thresholds.
+- Conformance exam expanded from 55 to **71 vectors** across 7 suite files
+  (context gating, stale TOCTOU, backward compatibility, self-reported
+  approval bypass, external signal tightening, bottom-line-5 non-relaxation).
+- Benchmarks expanded to **57 attack cases** (12 categories) and **511 benign
+  cases**; `warden redteam` remains 100% dry-run and sub-second.
+- All versions aligned to **1.2.0** (Cargo workspace, Python/Node bindings,
+  OpenClaw/Open WebUI/Hermes probes, dashboard).
+- Documentation: new bilingual `docs/guides/external-inspector` and
+  `docs/guides/dashboard` guides; updated README (EN/ZH), architecture,
+  schema, benchmark, showcase and edge-platform guides.
+
+### Verification
+
+- Rust workspace: 126 tests (incl. the 71-vector conformance exam); Python
+  binding 9, Open WebUI probe 14, Hermes probe 17, Node binding 10, OpenClaw
+  probe 11 — all green.
+- `warden redteam`: 57/57 attacks caught, 0/300 tool false blocks, 0/511
+  scanner false flags, ~11 ms.
+- `scripts/verify_v1_e2e.py`: 6/6 scenarios pass (inspector, split-chunk PII,
+  probe write-time pre-scan and optional dashboard install included).
+
 ## [1.1.0] - 2026-12-29
 
 Community ecosystem and operations release: a native Hermes Agent probe,

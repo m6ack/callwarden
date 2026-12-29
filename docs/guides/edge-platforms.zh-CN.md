@@ -18,10 +18,10 @@ CallWarden 面向边缘盒子与个人设备。本指南覆盖树莓派 4B 上�
 
 ```console
 $ cd /tmp
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/SHA256SUMS.txt
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/SHA256SUMS.txt
 $ sha256sum --ignore-missing -c SHA256SUMS.txt
-$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
+$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
 $ /tmp/cw-pi/bin/warden --version
 ```
 
@@ -29,7 +29,7 @@ $ /tmp/cw-pi/bin/warden --version
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh \
-    | sh -s -- --version v1.1.0 --prefix "$HOME/.local"
+    | sh -s -- --version v1.2.0 --prefix "$HOME/.local"
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
 ```
@@ -37,6 +37,9 @@ $ warden --version
 压缩包内含 `bin/warden`、`bin/callwarden-gateway`、`lib/libcallwarden_ffi.so`、
 `policies/personal-assistant-v1.json`、`policies/example-registry.json`、
 `LICENSE` 与 `README.md`。
+
+可选的只读仪表盘 `callwarden-dashboard` 独立打包，不包含在核心包内；如需在
+树莓派上使用，可在安装脚本中追加 `--with-dashboard`。
 
 ### 1.2 从源码构建
 

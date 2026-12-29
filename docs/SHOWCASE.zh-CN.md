@@ -40,6 +40,10 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
   （`deny > confirm > allow`；仅 `confirm` 不构成授权）。
 - **防漏审审计链**：每个决策在 `ALLOW` 交付前已进入哈希链；`warden replay`
   可核验链，并在篡改时点名第一条损坏条目。
+- **v1.2 在核心闸门之外的新增能力**：抗变形扫描（繁简归一 + SimHash）、出站
+  PII 脱敏、技能/记忆写入前防投毒、带 TTL 的 `context_state` 上下文门控与
+  可选外置风险送检；以及可选独立只读 `callwarden-dashboard`（单独归档、
+  `--with-dashboard` 按需安装）。
 - **机器可验证契约**：71 条语言无关符合性考卷与冻结的 `policy-v1` /
   `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` Schema；`cw_*` C ABI 与
   1.x 兼容承诺见 [`docs/STABILITY.zh-CN.md`](STABILITY.zh-CN.md)。
@@ -86,8 +90,8 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
 ## 立即体验
 
 ```console
-# 一键安装（v1.1.0；强制 SHA-256 校验）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
+# 一键安装（v1.2.0；强制 SHA-256 校验）
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 $ warden --version

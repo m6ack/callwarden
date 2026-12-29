@@ -1,6 +1,6 @@
 {
   "name": "callwarden-openclaw-probe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "CallWarden native probe for OpenClaw agents: beforeToolCall / afterToolResult lifecycle hooks plus skills/memory integrity snapshots (attaches through bindings/node).",
   "type": "module",
   "main": "./index.mjs",

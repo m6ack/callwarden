@@ -1195,7 +1195,7 @@ mod tests {
             .expect("decision");
             let entry = build_audit_entry(&callwarden_audit::AuditInput {
                 ts_ms: 1_796_000_000_000 + (i as u64) * 60_000,
-                engine_version: "1.1.0",
+                engine_version: env!("CARGO_PKG_VERSION"),
                 policies: &policies,
                 event: &event,
                 decision: &decision,

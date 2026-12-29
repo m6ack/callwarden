@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "callwarden"
-version = "1.1.0"
+version = "1.2.0"
 description = "Zero-dependency Python binding for the CallWarden deterministic on-device agent security gate (ctypes over the frozen cw_* C ABI)."
 readme = "README.md"
 requires-python = ">=3.9"

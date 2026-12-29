@@ -49,6 +49,11 @@ things:
 - **No-bypass audit chain.** Every decision is chained before an `ALLOW` is
   delivered; `warden replay` verifies the chain and names the first broken
   entry on tampering.
+- **v1.2 additions beyond the core gate.** Anti-obfuscation scanning
+  (traditional/simplified fold + SimHash), outbound PII redaction, write-time
+  skill/memory pre-scan, TTL-checked `context_state` guards and an optional
+  external risk inspector — plus the optional standalone read-only
+  `callwarden-dashboard` (separate archive, `--with-dashboard` opt-in).
 - **Machine-checked contracts.** 71 language-neutral conformance vectors and
   frozen `policy-v1` / `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` schemas;
   the C ABI (`cw_*`) and 1.x compatibility promises live in
@@ -107,8 +112,8 @@ which layer CallWarden occupies and how it composes with the others.
 ## Try it now
 
 ```console
-# One-line install (v1.1.0; SHA-256 verification is mandatory)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
+# One-line install (v1.2.0; SHA-256 verification is mandatory)
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 $ warden --version

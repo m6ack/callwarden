@@ -8,7 +8,7 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -97,17 +97,22 @@ single tampered byte aborts before anything is written):
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local, override with --prefix)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.1.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.0"
 ```
 
 For offline or air-gapped machines, download the archive plus `SHA256SUMS.txt`
 and use `--from-local <archive> --checksums SHA256SUMS.txt` (`scripts/install.sh`
 or `scripts/install.ps1 -FromLocal ... -Checksums ...`). Manual verification:
 `sha256sum --ignore-missing -c SHA256SUMS.txt`.
+
+The optional read-only security dashboard (`callwarden-dashboard`) is **not
+installed by default** and ships in its own archive. Add `--with-dashboard`
+(PowerShell: `-WithDashboard`) to verify and install it as well; see the
+[dashboard guide](docs/guides/dashboard.md).
 
 ### Build from source
 
@@ -159,6 +164,7 @@ What the demo shows (abridged real output):
 |---|---|---|
 | `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `learn --summary` (observation digest), `redteam`, `diag` (redacted diagnostic snapshot) |
 | 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 57-attack corpus (12 categories) and 511-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
+| Optional dashboard | [`crates/callwarden-dashboard/`](crates/callwarden-dashboard/) | standalone read-only loopback `callwarden-dashboard` (separate archive, not installed by default): chain health, decision/reason/risk SVG charts and sanitized event stream |
 | Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry |
 
 ### Bindings, probes & distribution
@@ -182,11 +188,12 @@ What the demo shows (abridged real output):
 | runtime eval + audit chain, 8 KB | 160.8 µs | P99 ≤ 2 ms |
 | full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam` (57 attacks + 511 benign) | 11 ms | CI gate < 2 s |
-| `callwarden-gateway` binary | 3.84 MiB | ≤ 20 MiB |
-| `warden` binary | 4.87 MiB | ≤ 20 MiB |
-| `libcallwarden_ffi.dylib` (stripped) | 3.35 MiB | ≤ 5 MiB |
+| `callwarden-gateway` binary | 4.01 MiB | ≤ 20 MiB |
+| `warden` binary | 5.06 MiB | ≤ 20 MiB |
+| `libcallwarden_ffi.dylib` (stripped) | 3.44 MiB | ≤ 5 MiB |
+| `callwarden-dashboard` binary (optional) | 0.79 MiB | ≤ 5 MiB |
 
-Full-stack test suite: **119 Rust tests** (incl. the 71-vector conformance
+Full-stack test suite: **126 Rust tests** (incl. the 71-vector conformance
 exam), **9 Python binding tests**, **14 Open WebUI probe tests**, **17 Hermes
 probe tests**, **10 Node binding tests** and **11 OpenClaw probe tests** — all
 green.
@@ -228,6 +235,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [MCP gateway guide](docs/guides/mcp-gateway.md) | gateway deployment, client config, loopback security, CLI mode, troubleshooting (EN · [中文](docs/guides/mcp-gateway.zh-CN.md)) |
 | [Model proxy guide](docs/guides/model-proxy.md) | `callwarden-gateway proxy`: flags, endpoints, streaming leak guard, coverage boundary (EN · [中文](docs/guides/model-proxy.zh-CN.md)) |
 | [External risk inspector & context-state gating](docs/guides/external-inspector.md) | optional gateway inspector protocol, local classifier / linear-probe mounting, `context_state + TTL` guards (EN · [中文](docs/guides/external-inspector.zh-CN.md)) |
+| [Optional security dashboard](docs/guides/dashboard.md) | standalone read-only loopback dashboard: `--with-dashboard` install, flags, security boundary, HTTP API (EN · [中文](docs/guides/dashboard.zh-CN.md)) |
 | [Policy guide](docs/guides/policy-guide.md) | default policy walkthrough, `policy test`, backup/rollback workflow (EN · [中文](docs/guides/policy-guide.zh-CN.md)) |
 | [Edge platforms](docs/guides/edge-platforms.md) | Raspberry Pi 4B ARM64 and experimental Android/Termux guidance (EN · [中文](docs/guides/edge-platforms.zh-CN.md)) |
 | [Benchmark report](docs/BENCHMARK.md) | reproducible attack/benign results, live small-model check, proxy latency, limitations (EN · [中文](docs/BENCHMARK.zh-CN.md)) |
@@ -259,19 +267,26 @@ C/C++ hosts use the flat `cw_*` ABI in
 
 ## Scope & roadmap (honest version)
 
-**Available in v1.1.0:**
+**Available in v1.2.0:**
 
 - Deterministic Rust core, C ABI + no-bypass facade, 71/71 conformance exam,
   Python/Node bindings and the `warden` CLI.
-- MCP stdio gateway with loopback anti-phishing confirmation cards,
-  model-endpoint proxy with 256-byte streaming leak guard, least-privilege
-  `warden learn/lock` + `learn --summary` observation digest, 60-second
-  `warden redteam` check, public corpora and redacted `warden diag`
-  diagnostic snapshots.
-- OpenClaw, Open WebUI and Hermes Agent native probes with unattended
-  `triggerSource="scheduled"` fail-closed guards, four-platform prebuilt
-  releases with SHA-256-verified installers, bilingual user documentation and
-  a formal 1.x stability policy.
+- MCP stdio gateway with loopback anti-phishing confirmation cards, optional
+  external risk inspector (default off, tighten-only, timeout fail-safe) and
+  model-endpoint proxy with 256-byte streaming leak guard (secrets, canaries,
+  n-gram copies and high-confidence PII).
+- Anti-obfuscation scanning (traditional/simplified fold + SimHash
+  near-neighbour fingerprints), TTL-checked `context_state` guards,
+  least-privilege `warden learn/lock` + `learn --summary` observation digest,
+  60-second `warden redteam` check (57 attacks / 511 benign), public corpora
+  and redacted `warden diag` diagnostic snapshots.
+- OpenClaw, Open WebUI and Hermes Agent native probes with write-time
+  skill/memory pre-scan, forced confirmation on protected paths and
+  unattended `triggerSource="scheduled"` fail-closed guards.
+- Optional standalone read-only `callwarden-dashboard` (separate archive,
+  `--with-dashboard` opt-in) for local audit-chain observability, four-platform
+  prebuilt releases with SHA-256-verified installers, bilingual user
+  documentation and a formal 1.x stability policy.
 
 **Planned for v2.0:**
 

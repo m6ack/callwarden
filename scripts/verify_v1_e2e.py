@@ -1234,6 +1234,14 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     archive = archives[0]
     dashboard_archives = sorted(package_dir.glob("callwarden-dashboard-*.tar.gz"))
     assert len(dashboard_archives) == 1, f"expected one dashboard tarball: {dashboard_archives}"
+    dashboard_archive = dashboard_archives[0]
+    dashboard_bin = RELEASE_DIR / f"callwarden-dashboard{EXE_SUFFIX}"
+    assert dashboard_bin.is_file(), f"missing release dashboard binary: {dashboard_bin}"
+    dashboard_version = run([str(dashboard_bin), "--version"])
+    assert (
+        dashboard_version.returncode == 0
+        and "callwarden-dashboard" in dashboard_version.stdout
+    ), dashboard_version
     sums = package_dir / "SHA256SUMS.txt"
     assert sums.is_file(), "SHA256SUMS.txt missing"
 
@@ -1266,6 +1274,37 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert installed_policies == ["example-registry.json", "personal-assistant-v1.json"], (
         installed_policies
     )
+    assert not (install_prefix / "bin" / f"callwarden-dashboard{EXE_SUFFIX}").exists(), (
+        "default install must NOT include the optional dashboard"
+    )
+
+    dashboard_prefix = workdir / "installed-dashboard"
+    dashboard_install = run(
+        [
+            "sh",
+            str(REPO / "scripts" / "install.sh"),
+            "--from-local",
+            str(archive),
+            "--with-dashboard",
+            "--from-local-dashboard",
+            str(dashboard_archive),
+            "--checksums",
+            str(sums),
+            "--prefix",
+            str(dashboard_prefix),
+        ],
+        cwd=REPO,
+    )
+    assert dashboard_install.returncode == 0, (
+        f"dashboard install failed:\n{dashboard_install.stderr}\n{dashboard_install.stdout}"
+    )
+    installed_dashboard = dashboard_prefix / "bin" / f"callwarden-dashboard{EXE_SUFFIX}"
+    assert installed_dashboard.is_file(), "installed callwarden-dashboard missing"
+    installed_dashboard_version = run([str(installed_dashboard), "--version"])
+    assert (
+        installed_dashboard_version.returncode == 0
+        and "callwarden-dashboard" in installed_dashboard_version.stdout
+    ), installed_dashboard_version
 
     tamper_dir = workdir / "tamper"
     tamper_dir.mkdir()
@@ -1296,7 +1335,8 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
         f"Python {counts.get('Python binding', 0)} + Open WebUI {counts.get('Open WebUI probe', 0)} + "
         f"Hermes {counts.get('Hermes probe', 0)} + Node {counts.get('Node binding', 0)} + "
         f"OpenClaw {counts.get('OpenClaw probe', 0)} green (write-time pre-scan verified); "
-        f"package/install/tamper-reject OK ({version.stdout.strip()})"
+        f"package/install/tamper-reject + optional dashboard --with-dashboard install OK "
+        f"({version.stdout.strip()})"
     )
 
 

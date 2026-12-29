@@ -20,10 +20,10 @@ Use a 64-bit Raspberry Pi OS (aarch64) image. Download the ARM64 archive and
 
 ```console
 $ cd /tmp
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/SHA256SUMS.txt
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.2.0/SHA256SUMS.txt
 $ sha256sum --ignore-missing -c SHA256SUMS.txt
-$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
+$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.2.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
 $ /tmp/cw-pi/bin/warden --version
 ```
 
@@ -31,7 +31,7 @@ Or use the one-line installer with explicit SHA-256 verification:
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh \
-    | sh -s -- --version v1.1.0 --prefix "$HOME/.local"
+    | sh -s -- --version v1.2.0 --prefix "$HOME/.local"
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
 ```
@@ -39,6 +39,10 @@ $ warden --version
 The archive contains `bin/warden`, `bin/callwarden-gateway`,
 `lib/libcallwarden_ffi.so`, `policies/personal-assistant-v1.json`,
 `policies/example-registry.json`, `LICENSE` and `README.md`.
+
+The optional read-only dashboard (`callwarden-dashboard`) is shipped as a
+separate archive and is not part of the core package; add `--with-dashboard`
+to the one-line installer if you want it on the Pi.
 
 ### 1.2 Build from source
 
