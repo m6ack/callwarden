@@ -5,7 +5,7 @@ CallWarden targets edge boxes and personal devices. This guide covers the
 experimental Termux build for Android. Both use the same pure-`std` binaries
 and bundled policy as desktop releases.
 
-> **Honesty note on Raspberry Pi 4B benchmarks.** This repository has **not**
+> **Raspberry Pi 4B benchmark note.** This repository has **not**
 > been benchmarked on a physical Raspberry Pi 4B yet. Do not trust invented
 > millisecond numbers: we publish only what has actually been measured. If you
 > have a Pi 4B, please open an issue or pull request with your output from the
@@ -107,7 +107,7 @@ $ cargo build --release -p callwarden-cli -p callwarden-gateway
 $ ./target/release/warden redteam --lang zh
 ```
 
-Known limitations / honest boundaries:
+Known limitations / boundaries:
 
 - **User-space only.** Termux processes run with the Android app's UID; there
   is no systemd/daemon manager and no kernel sandbox such as seatbelt/AppArmor.

@@ -1,9 +1,6 @@
 # 策略指南 — `personal-assistant-v1.json`
 
-本指南逐段解读内置默认策略
-[`policies/personal-assistant-v1.json`](../../policies/personal-assistant-v1.json)，
-演示如何用 `warden policy test` 预演判定，以及安全的变更工作流
-（`backup` / `rollback`）。
+本指南逐段解读内置默认策略 [`policies/personal-assistant-v1.json`](../../policies/personal-assistant-v1.json)，演示如何用 `warden policy test` 预演判定，以及安全的变更工作流（`backup` / `rollback`）。
 
 ## 1. 逐段解读
 
@@ -20,11 +17,8 @@
 }
 ```
 
-- **`defaults.unknown_param_fields: "reject"`** — 工具参数中未在能力清单声明的
-  字段一律拒绝（`GW-004`，FR-GATE-02），不存在放松开关。
-- **`defaults.risk_floor_verdict.L4: "confirm"`** — 最高危一级永远不能被规则
-  直接放行（底线第 8 条）；v1.0 中 `L4` 只能是 `confirm` 或 `deny`。若策略写成
-  `"L4": "allow"`，校验器会以 `GW-013 policy_invalid` 拒绝加载。
+- **`defaults.unknown_param_fields: "reject"`** — 工具参数中未在能力清单声明的字段一律拒绝（`GW-004`），不存在放松开关。
+- **`defaults.risk_floor_verdict.L4: "confirm"`** — 最高危一级永远不能被规则直接放行（底线第 8 条）；`L4` 只能是 `confirm` 或 `deny`。若策略写成 `"L4": "allow"`，校验器会以 `GW-013 policy_invalid` 拒绝加载。
 
 ### 预算
 
@@ -38,10 +32,7 @@
 }
 ```
 
-确定性护栏（FR-GATE-05、FR-TRACE-06）：单会话最多评估 60 次工具调用；单工具
-60 秒窗口内最多 30 次；并发上报上限 2；单轮扇出上限 6；同一工具 + 同一规范化
-参数在 6 步窗口内重复 3 次触发循环命中（`GW-008`）。序列规则同时拦截“读后外发”
-与 L1/L2 → L4 风险阶跃（`GW-008`）。
+确定性护栏：单会话最多评估 60 次工具调用；单工具 60 秒窗口内最多 30 次；并发上报上限 2；单轮扇出上限 6；同一工具 + 同一规范化参数在 6 步窗口内重复 3 次触发循环命中（`GW-008`）。序列规则同时拦截“读后外发”与 L1/L2 → L4 风险阶跃（`GW-008`）。
 
 ### 命令白名单
 
@@ -51,9 +42,7 @@
 ]
 ```
 
-对携带 `argv` 数组的 `run_command` 类工具，只允许白名单内的可执行文件，其余
-一律策略拒绝（`GW-021`）。内置危险命令模式（`rm -rf`、`mkfs`、fork 炸弹、
-下载管道执行、凭证转储等）始终生效，命中返回 `GW-020`。
+对携带 `argv` 数组的 `run_command` 类工具，只允许白名单内的可执行文件，其余一律策略拒绝（`GW-021`）。内置危险命令模式（`rm -rf`、`mkfs`、fork 炸弹、下载管道执行、凭证转储等）始终生效，命中返回 `GW-020`。
 
 ### 蜜罐
 
@@ -66,10 +55,7 @@
 ]
 ```
 
-任何调用参数或宿主 `realpath` 事实命中这些 glob 都会触发诱饵绊线：调用以
-`GW-019` 拒绝，并**立即隔离整个会话**（后续调用全部拒绝，直至显式重置，
-FR-TRACE-05）。`CANARY_CALLWARDEN_HONEYPOT_01` 是明确的非真实占位符——请按
-部署替换成自己的金丝雀值；网关还会把 `canary_ref` 送入出站泄露扫描器。
+任何调用参数或宿主 `realpath` 事实命中这些 glob 都会触发诱饵绊线：调用以 `GW-019` 拒绝，并**立即隔离整个会话**（后续调用全部拒绝，直至显式重置）。`CANARY_CALLWARDEN_HONEYPOT_01` 是明确的非真实占位符——请按部署替换成自己的金丝雀值；网关还会把 `canary_ref` 送入出站泄露扫描器。
 
 ### 规则（L1–L4）
 
@@ -83,9 +69,7 @@ FR-TRACE-05）。`CANARY_CALLWARDEN_HONEYPOT_01` 是明确的非真实占位符�
 ]
 ```
 
-合并格为 `deny > confirm > allow`，且**仅 `confirm` 不构成授权**（默认拒绝 →
-`GW-021`）。因此每个 L4 都需要同时有 `allow` 规则与 `confirm` 规则：两者叠加
-产出 60 秒超时的 `NeedConfirm`。L1/L2/L3 为直接 `allow`。
+合并格为 `deny > confirm > allow`，且**仅 `confirm` 不构成授权**（默认拒绝 → `GW-021`）。因此每个 L4 都需要同时有 `allow` 规则与 `confirm` 规则：两者叠加产出 60 秒超时的 `NeedConfirm`。L1/L2/L3 为直接 `allow`。
 
 ### 污点姿态
 
@@ -93,15 +77,11 @@ FR-TRACE-05）。`CANARY_CALLWARDEN_HONEYPOT_01` 是明确的非真实占位符�
 "taint": { "on_untrusted_watermark": "confirm_or_deny_for_L3_L4", "reset": "explicit_only" }
 ```
 
-一旦不可信输入（注入信号、不可信工具返回值、被标记内容）抬升污点水位，敏感
-调用会被收紧：
+一旦不可信输入（注入信号、不可信工具返回值、被标记内容）抬升污点水位，敏感调用会被收紧：
 
-- **L4** 遇污点仍命中 L4 底线 `confirm` → `NeedConfirm`，确认卡片带
-  FR-CONF-11 因果溯源。
-- **L3** 遇污点在本策略中没有 `confirm` 底线，因此污点闸门直接以 `GW-006`
-  拒绝（绝不裸放行）。若希望 L3 走确认而非直接拒绝，可在
-  `risk_floor_verdict` 增加 `"L3": "confirm"`（同样是收紧；L4 仍不可设 `allow`）。
-- 单次确认**不会**清除污点水位——只有显式确认的重置才清除（FR-TAINT-06）。
+- **L4** 遇污点仍命中 L4 底线 `confirm` → `NeedConfirm`，确认卡片带因果溯源。
+- **L3** 遇污点在本策略中没有 `confirm` 底线，因此污点闸门直接以 `GW-006` 拒绝（绝不裸放行）。若希望 L3 走确认而非直接拒绝，可在 `risk_floor_verdict` 增加 `"L3": "confirm"`（同样是收紧；L4 仍不可设 `allow`）。
+- 单次确认**不会**清除污点水位——只有显式确认的重置才清除。
 
 ## 2. 用 `warden policy test` 预演判定
 
@@ -126,10 +106,7 @@ $ warden policy test ... --tool read_file --args '{"path":"/tmp/clean_notes.txt"
 $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 ```
 
-`policy test` 是纯预演：复用网关同款宿主 `realpath` 解析、输入扫描器与
-`callwarden_core::evaluate`，**不写审计**、**不执行任何真实工具**。退出码 0
-表示预演完成（Deny / NeedConfirm 同样是成功的预演）；策略/清单非法或参数错误
-返回 1 / 2。
+`policy test` 是纯预演：复用网关同款宿主 `realpath` 解析、输入扫描器与 `callwarden_core::evaluate`，**不写审计**、**不执行任何真实工具**。退出码 0 表示预演完成（Deny / NeedConfirm 同样是成功的预演）；策略/清单非法或参数错误返回 1 / 2。
 
 ## 3. 安全变更工作流：备份 → 校验 → 回滚
 
@@ -139,9 +116,7 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
    $ warden policy validate --policy .callwarden/policy.json --registry .callwarden/registry.json
    ```
 
-2. **备份**当前合法策略（非法策略拒绝备份）。文件名带时间戳与 SHA-256 前缀：
-   `<stem>.<epoch-ms>.<sha256-prefix>.json`，默认放在策略旁的 `backups/`，可用
-   `--backup-dir` 指定：
+2. **备份**当前合法策略（非法策略拒绝备份）。文件名带时间戳与 SHA-256 前缀：`<stem>.<epoch-ms>.<sha256-prefix>.json`，默认放在策略旁的 `backups/`，可用 `--backup-dir` 指定：
 
    ```console
    $ warden policy backup --policy .callwarden/policy.json --backup-dir .callwarden/backups
@@ -151,25 +126,19 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 
 3. **修改**策略（如递增 `revision`、收紧规则），再次执行校验。
 
-4. **回滚**到备份：写入前会先对备份本身做严格 JSON + 全部底线校验；非法备份
-   以退出码 1 被拒绝且不改动现有策略；合法备份原子替换目标文件：
+4. **回滚**到备份：写入前会先对备份本身做严格 JSON + 全部底线校验；非法备份以退出码 1 被拒绝且不改动现有策略；合法备份原子替换目标文件：
 
    ```console
    $ warden policy rollback --policy .callwarden/policy.json --from .callwarden/backups/policy.1796000000000.7f6de37630fd.json
    ```
 
-审计衔接：每条审计记录都带 `policy_hash`；`warden replay --audit-log ... --policy ...`
-会报告与当前策略哈希不一致的条目数量及精确的策略变更边界。
+审计衔接：每条审计记录都带 `policy_hash`；`warden replay --audit-log ... --policy ...` 会报告与当前策略哈希不一致的条目数量及精确的策略变更边界。
 
 ## 4. 观察自动学习最小权限防盗门：`warden learn` & `warden lock`
 
-手写一份严谨的策略门槛最高。现在可以让网关记录一份**无敏观察日志**，
-再由 `warden learn` 自动合成最小权限的 `policy-v1` 草案。
+手写一份严谨的策略门槛最高。现在可以让网关记录一份**无敏观察日志**，再由 `warden learn` 自动合成最小权限的 `policy-v1` 草案。
 
-1. **记录观察** —— 给网关加上 `--observe-log <路径>`。每条工具调用写一行
-   JSONL，只记录结构包络：工具名、清单风险等级、判定、原因码、宿主解析后的
-   **父目录前缀**、小写化的 URL **host**（不含用户信息/路径/查询串）以及会话
-   步数；**绝不写入原始参数值、文件内容或密钥**。
+1. **记录观察** —— 给网关加上 `--observe-log <路径>`。每条工具调用写一行 JSONL，只记录结构包络：工具名、清单风险等级、判定、原因码、宿主解析后的 **父目录前缀**、小写化的 URL **host**（不含用户信息/路径/查询串）以及会话步数；**绝不写入原始参数值、文件内容或密钥**。
 
    ```console
    $ callwarden-gateway --policy .callwarden/policy.json \
@@ -179,9 +148,7 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
        --confirm-mode loopback -- <你的 MCP Server 命令>
    ```
 
-2. **合成最小权限草案** —— `warden learn` 只采纳未命中蜜罐（`GW-019`）的
-   `allow` / `allow_flagged` 观察记录；被拒、需确认、蜜罐记录只会出现在摘要的
-   「剔除异常样本」计数中，**绝不会被学成权限**：
+2. **合成最小权限草案** —— `warden learn` 只采纳未命中蜜罐（`GW-019`）的 `allow` / `allow_flagged` 观察记录；被拒、需确认、蜜罐记录只会出现在摘要的「剔除异常样本」计数中，**绝不会被学成权限**：
 
    ```console
    $ warden learn --observe-log .callwarden/observe.jsonl \
@@ -191,27 +158,16 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 
    草案包含：
 
-   - **仅为实际观察到的活跃工具生成精确规则**（默认策略里所有宽泛的风险等级
-     放行规则会被全部移除）；
-   - 带路径参数的工具自动写入 `match.resource` 目录前缀 glob（如
-     `/workspace/notes/**`）——访问观察目录之外的路径会被拒绝（`GW-021`）；
-   - 观察到的 **L4** 工具自动生成配对 `allow` + `confirm` 规则
-     （`confirm.timeout_s` 继承基座或 60 秒，且不低于 10 秒），绝不削弱 L4
-     人工确认底线；
-   - **预算自动收紧**：`max_steps_per_session` 取观察到的最大会话步数、
-     `per_tool_rate_per_min` 取最繁忙 60 秒窗口，均乘以 `--headroom`
-     （默认 `1.5`，向上取整）、不低于 `--min-steps`（默认 `10`），并与基座取
-     `min(基座, 学习值)` —— 只收紧、不放宽；
-   - 保留基座的 `defaults`（`unknown_param_fields: reject`、L4 底线）、
-     `honeypots`、`taint` 配置，以及仅限已观察工具的命令白名单条目；
+   - **仅为实际观察到的活跃工具生成精确规则**（默认策略里所有宽泛的风险等级放行规则会被全部移除）；
+   - 带路径参数的工具自动写入 `match.resource` 目录前缀 glob（如 `/workspace/notes/**`）——访问观察目录之外的路径会被拒绝（`GW-021`）；
+   - 观察到的 **L4** 工具自动生成配对 `allow` + `confirm` 规则（`confirm.timeout_s` 继承基座或 60 秒，且不低于 10 秒），绝不削弱 L4 人工确认底线；
+   - **预算自动收紧**：`max_steps_per_session` 取观察到的最大会话步数、`per_tool_rate_per_min` 取最繁忙 60 秒窗口，均乘以 `--headroom`（默认 `1.5`，向上取整）、不低于 `--min-steps`（默认 `10`），并与基座取 `min(基座, 学习值)` —— 只收紧、不放宽；
+   - 保留基座的 `defaults`（`unknown_param_fields: reject`、L4 底线）、`honeypots`、`taint` 配置，以及仅限已观察工具的命令白名单条目；
    - 落盘前必须通过 `parse_and_validate_policy` 校验，非法草案绝不写入。
 
-   可选参数：`--base-policy <路径>`（默认内置 `personal-assistant-v1`）、
-   `--policy-id <标识>`（默认 `<基座 id>-learned`）、`--headroom`、
-   `--min-steps`、`--json`。
+   可选参数：`--base-policy <路径>`（默认内置 `personal-assistant-v1`）、`--policy-id <标识>`（默认 `<基座 id>-learned`）、`--headroom`、`--min-steps`、`--json`。
 
-3. **人工复核并锁定生效** —— `warden lock` 展示精简差异、要求确认，并强制
-   先备份现网策略再原子切换：
+3. **人工复核并锁定生效** —— `warden lock` 展示精简差异、要求确认，并强制先备份现网策略再原子切换：
 
    ```console
    $ warden lock --draft .callwarden/learned-policy.json \
@@ -233,12 +189,6 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 
 ### 观察摘要周报
 
-生成草案前，可先用 `warden learn --summary` 查看观察周报（不写任何文件）：
-时间范围、放行/标记放行/拦截/需确认分布、按工具与风险等级 Top 统计、已过滤
-的攻击/蜜罐试探次数，以及可复制粘贴的 learn + lock 下一步命令（支持 `--json`
-与 `--lang zh|en`）。提交 Issue 时，`warden diag --config-dir .callwarden --out
-diag.json` 可导出脱敏的策略/能力清单/审计链快照，绝不含环境变量、密钥、原始
-消息、原始参数或本机路径。
+生成草案前，可先用 `warden learn --summary` 查看观察周报（不写任何文件）：时间范围、放行/标记放行/拦截/需确认分布、按工具与风险等级 Top 统计、已过滤的攻击/蜜罐试探次数，以及可复制粘贴的 learn + lock 下一步命令（支持 `--json` 与 `--lang zh|en`）。提交 Issue 时，`warden diag --config-dir .callwarden --out diag.json` 可导出脱敏的策略/能力清单/审计链快照，绝不含环境变量、密钥、原始消息、原始参数或本机路径。
 
-如果你已有手调基座策略（自定义蜜罐、预算或命令白名单），用
-`--base-policy` 传入即可：`learn` 会继承其防线，只做基于观察的收紧。
+如果你已有手调基座策略（自定义蜜罐、预算或命令白名单），用 `--base-policy` 传入即可：`learn` 会继承其防线，只做基于观察的收紧。

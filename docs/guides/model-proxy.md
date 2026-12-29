@@ -44,7 +44,7 @@ Key flags:
 | `--fsync batch\|always` | `batch` | Audit durability mode |
 | `--canary <string>` | none | Extra outbound canary string (repeatable) |
 | `--system-prompt-file <path>` | none | Protected system prompt reference for n-gram detection |
-| `--tail-window <n>` | `256` | Streaming tail window in bytes (`FR-OUT-04`) |
+| `--tail-window <n>` | `256` | Streaming tail window in bytes |
 | `--ngram-min-len <n>` | `24` | System-prompt n-gram length |
 | `--ngram-ratio <f>` | `0.35` | System-prompt copy hit ratio that blocks |
 
@@ -85,7 +85,7 @@ Existing MCP setups are unchanged: running `callwarden-gateway` without the
   through `callwarden_scan::scan_input`. A match does **not** block the
   request; the response carries `X-CallWarden-Flags: GW-017` and an audited
   `InboundMessage` event lifts the session taint watermark.
-- **Outbound (`GW-018`, `FR-OUT-04/05`)**: assistant text deltas are fed to
+- **Outbound (`GW-018`)**: assistant text deltas are fed to
   `OutputScanner::new(256)` with policy honeypots, `--canary` values and the
   system-prompt n-gram reference. The scanner holds back the latest 256 bytes
   and only releases text that has moved out of the tail window — a key split
@@ -104,7 +104,7 @@ $ warden replay --audit-log .callwarden/proxy-audit.jsonl \
     --policy policies/personal-assistant-v1.json
 ```
 
-## 5. Honest coverage boundary (`FR-PROBE-06`)
+## 5. Coverage boundary
 
 - The model proxy gates the **model conversation boundary**: prompt text,
   model output, secrets/canaries and system-prompt copies. It is *not* a tool
@@ -112,11 +112,10 @@ $ warden replay --audit-log .callwarden/proxy-audit.jsonl \
   `callwarden-gateway` MCP stdio proxy (and the deterministic core), because
   only the MCP gateway sees `tools/call` before a tool runs.
 - Prompt-injection findings (`GW-017`) are flags/taint signals, never a hard
-  block, and paraphrase evasion is **not** covered (same limitation as
-  `FR-OUT-05`).
+  block, and paraphrase evasion is **not** covered.
 - Only `http://` upstreams are supported; TLS termination, model-provider
   billed accounts and streaming tool-call deltas are out of scope for this
-  mode in v0.3.0.
+  mode.
 - The `--system-prompt-file` n-gram detector catches high-ratio verbatim
   copying of the protected prompt (default ≥ 35% of 24-char grams); it does
   not claim to catch paraphrased disclosures.

@@ -11,12 +11,12 @@ if you have not installed a release package yet.
 > conversation stream (inbound prompt flags + outbound leak redaction) but
 > does **not** execute or block local tools. In-process probes (OpenClaw and
 > Open WebUI) are ergonomic cooperative hooks, **not** hard security
-> boundaries (`FR-GATE-13`). For serious deployments run the dual-gateway
+> boundaries. For serious deployments run the dual-gateway
 > setup below and add an OS sandbox around the agent process.
 
 ## Prerequisites
 
-After installing a release package (see the [README](../../README.md#install)
+After installing a release package (see the [README](../../README.md#quick-start)
 or run `scripts/install.sh --version v1.2.1`), verify:
 
 ```console
@@ -131,7 +131,7 @@ Hook mapping:
 Uninstall with `openclaw plugins uninstall callwarden`.
 
 > The native plugin runs in-process and is a cooperative hook boundary, not a
-> hard OS sandbox (`FR-GATE-13`). It contains no policy logic, opens no
+> hard OS sandbox. It contains no policy logic, opens no
 > network listener and uses OpenClaw's own runtime command helper to reach
 > the local `warden eval-pipe` engine.
 
@@ -211,7 +211,7 @@ if (verdict.blocked) {
 }
 ```
 
-Read the honest coverage matrix and trust-boundary statement in
+Read the coverage matrix and trust-boundary statement in
 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) before
 relying on the in-process probe alone. Do not skip the MCP gateway when the
 agent can run arbitrary local tools.
@@ -345,7 +345,7 @@ if drift["blocked"]:
 `audit_entry`; `need_confirm` calls `on_need_confirm` or fails closed, and
 engine-unavailable calls fail closed with `GW-016` for L3/L4 and
 unknown-risk tools. The probe runs **in-process inside the Hermes host** — it
-is a cooperative hook, not a hard execution boundary (`FR-GATE-13`). Read the
+is a cooperative hook, not a hard execution boundary. Read the
 full coverage matrix and limitations in
 [`probes/hermes/COVERAGE.md`](../../probes/hermes/COVERAGE.md); for a hard
 boundary keep the MCP gateway and/or model proxy in front of Hermes.

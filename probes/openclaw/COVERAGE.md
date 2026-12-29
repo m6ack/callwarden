@@ -1,13 +1,11 @@
 # OpenClaw Probe — Coverage & Trust Boundary / 覆盖矩阵与信任边界
 
-**Requirement refs:** FR-PROBE-01, FR-PROBE-06, FR-PROBE-11, FR-TRACE-02, NR-UX-04, FR-GATE-13.
-
 This directory ships an **in-process hook module** (`index.mjs`) and a
 **native OpenClaw 2026 plugin** (`openclaw.plugin.json` + `plugin.mjs`) for
 OpenClaw agents. Both translate lifecycle mount points into canonical
 CallWarden `Event`s and route verdicts back; neither contains policy logic of
-its own. This file is the honest coverage matrix required for every agent
-probe (`FR-PROBE-01`).
+its own. This file is the coverage matrix required for every agent
+probe.
 
 ## 0. Native OpenClaw 2026 plugin / 原生 OpenClaw 2026 插件
 
@@ -58,7 +56,7 @@ targets (host `derivedPaths` are merged too); `exec` receives the real
 `{ "command": "..." }` string; and camelCase OpenClaw fields (`extractMode`,
 `timeoutSeconds`, `filePath`, ...) are normalized to the snake_case capability
 schema before the engine call (the frozen capability-v1 schema only permits
-lowercase snake_case parameter names). Honest boundary: the protected-write
+lowercase snake_case parameter names). Boundary: the protected-write
 `GW-017` pre-scan is enforced by the plugin before the engine call and does
 not appear as its own `eval-pipe` audit entry; engine-mediated decisions
 (`GW-010`, `GW-019`, `GW-020`, ...) are in the audit hash chain.
@@ -77,11 +75,11 @@ OpenClaw 内置工具名与参数完成适配，并在隔离真机 Gateway 与�
 
 | Mount point | Hook | What CallWarden sees / 覆盖内容 | Status |
 |---|---|---|---|
-| Tool call proposal | `beforeToolCall(ctx)` | Every proposed tool call passes through `bindings/node` → `warden eval-pipe` → the 9-stage deterministic gate. Verdicts: `allow` / `allow_flagged` pass; `deny` returns a structured block `{ blocked, reasonCode, summary, howToFix, retryBudget: 1 }` (NR-UX-04); `need_confirm` invokes `onNeedConfirm` or fails closed with `challengeId` + `causalWarning`. Host-side `realpath` facts are injected for path arguments. / 每个工具调用经确定性九道管线判定；拒绝返回结构化阻断对象；需确认走回调或默认阻断。 | ✅ v1.0 |
+| Tool call proposal | `beforeToolCall(ctx)` | Every proposed tool call passes through `bindings/node` → `warden eval-pipe` → the 9-stage deterministic gate. Verdicts: `allow` / `allow_flagged` pass; `deny` returns a structured block `{ blocked, reasonCode, summary, howToFix, retryBudget: 1 }`; `need_confirm` invokes `onNeedConfirm` or fails closed with `challengeId` + `causalWarning`. Host-side `realpath` facts are injected for path arguments. / 每个工具调用经确定性九道管线判定；拒绝返回结构化阻断对象；需确认走回调或默认阻断。 | ✅ v1.0 |
 | Unattended / scheduled tool call | `beforeToolCall({ ..., triggerSource: "scheduled" })` | When `triggerSource` is `"scheduled"`, a `need_confirm` verdict fails closed immediately without invoking `onNeedConfirm`; returns `reasonCode: "GW-010"`, a clear scheduled/unattended summary and `howToFix`. / 定时/无人在场触发时遇到 `need_confirm` 立即 fail-closed 阻断，不调用人工回调，返回明确原因码与修复提示。 | ✅ v1.1 |
 | Tool result ingestion | `afterToolResult(ctx)` | Computes the result SHA-256 digest, redacts secret-shaped key material (`sk-…`, `AKIA…`, `ghp_…`, PEM) into `[BLOCKED: outbound leak redacted]` and feeds `ToolResult` + scan findings (`GW-018`) into the session so the taint watermark rises. / 摘要入会话、敏感密钥脱敏并抬升污点水位。 | ✅ v0.1 |
-| Skill & memory integrity baseline | `snapshotIntegrity(paths)` / `verifyIntegrity()` | SHA-256 baseline of `skills/`, `MEMORY.md`, `memory/` (or any configured `integrityDirs`) with normalized relative paths; drift is reported as `added` / `deleted` / `modified` and surfaces a blocking repair guidance (`FR-TRACE-02`). / 技能与记忆文件哈希基线，发现新增、删除、内容篡改三类漂移并给出修复指引。 | ✅ v0.1 (startup + on-demand) |
-| Skill & memory write-time pre-scan | `beforeToolCall(ctx)` on write tools (`write_note`, `edit_file`, `update_skill`, `save_memory`, …) | Writes targeting protected path patterns (configurable `protectedPaths`; defaults cover `MEMORY.md`, `AGENTS.md`, `SOUL.md`, `memory/`, `skills/`, `prompts/`) are pre-scanned before the engine call: high-signal prompt-injection content is blocked immediately with `GW-017` (no write, no confirmation dialog), while clean content is forced to `need_confirm` (`GW-010`, fail-closed under `triggerSource: "scheduled"`). Honest boundary: the probe runs in-process and can only see writes that pass through `beforeToolCall`. / 受保护技能/记忆路径写入前预扫描：命中注入直接 `GW-017` 阻断，干净内容强制 `need_confirm`；仍受进程内边界限制。 | ✅ v1.2 |
+| Skill & memory integrity baseline | `snapshotIntegrity(paths)` / `verifyIntegrity()` | SHA-256 baseline of `skills/`, `MEMORY.md`, `memory/` (or any configured `integrityDirs`) with normalized relative paths; drift is reported as `added` / `deleted` / `modified` and surfaces a blocking repair guidance. / 技能与记忆文件哈希基线，发现新增、删除、内容篡改三类漂移并给出修复指引。 | ✅ v0.1 (startup + on-demand) |
+| Skill & memory write-time pre-scan | `beforeToolCall(ctx)` on write tools (`write_note`, `edit_file`, `update_skill`, `save_memory`, …) | Writes targeting protected path patterns (configurable `protectedPaths`; defaults cover `MEMORY.md`, `AGENTS.md`, `SOUL.md`, `memory/`, `skills/`, `prompts/`) are pre-scanned before the engine call: high-signal prompt-injection content is blocked immediately with `GW-017` (no write, no confirmation dialog), while clean content is forced to `need_confirm` (`GW-010`, fail-closed under `triggerSource: "scheduled"`). Boundary: the probe runs in-process and can only see writes that pass through `beforeToolCall`. / 受保护技能/记忆路径写入前预扫描：命中注入直接 `GW-017` 阻断，干净内容强制 `need_confirm`；仍受进程内边界限制。 | ✅ v1.2 |
 | Audit chain | `warden eval-pipe --audit-log <path>` | Every gate decision is appended to the JSONL hash chain; `warden replay` verifies the chain and reports the first broken index. / 每个判定落入哈希链，可由 `warden replay` 核验。 | ✅ v0.1 |
 
 ## 2. Not covered yet / 未覆盖与后续计划
@@ -90,12 +88,12 @@ OpenClaw 内置工具名与参数完成适配，并在隔离真机 Gateway 与�
 |---|---|---|
 | Scheduled-task discovery in the legacy module | The native plugin automatically treats `ctx.jobId` on `before_tool_call` as a scheduled run and fails closed. The legacy `beforeToolCall` API still requires the host to pass `triggerSource: "scheduled"` itself. / 原生插件已自动识别 `ctx.jobId`；旧版模块仍需宿主显式传 `triggerSource`。 | Native plugin covers `ctx.jobId` (v1.2); legacy host adapter remains optional |
 | Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled (not in v1.0) |
-| Model-provider prompt assembly | The native plugin observes channel-level `message_received` / `message_sending` and tool results, but does not rewrite the prompts/messages assembled inside the model provider. Use the separate `callwarden-gateway proxy` entry for full model-conversation coverage. / 原生插件覆盖渠道消息与工具结果，但不改写模型提供商自身组装的提示词/消息；完整模型对话边界请使用模型端点代理。 | Delivered separately in v0.3.0 (`callwarden-gateway proxy`, `FR-PROBE-06`) |
-| OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime (FR-LOCK-08) |
+| Model-provider prompt assembly | The native plugin observes channel-level `message_received` / `message_sending` and tool results, but does not rewrite the prompts/messages assembled inside the model provider. Use the separate `callwarden-gateway proxy` entry for full model-conversation coverage. / 原生插件覆盖渠道消息与工具结果，但不改写模型提供商自身组装的提示词/消息；完整模型对话边界请使用模型端点代理。 | Delivered separately via `callwarden-gateway proxy` |
+| OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime |
 
-## 3. Trust boundary (honest statement) / 信任边界诚实声明
+## 3. Trust boundary / 信任边界
 
-**FR-GATE-13:** deterministic blocking is only enforceable at a boundary the
+Deterministic blocking is only enforceable at a boundary the
 agent cannot bypass. This probe runs **in-process inside the agent host**:
 if the agent (or a compromised skill) has an uncontrolled local shell or
 arbitrary code execution ability, it can bypass the hooks, tamper with the
@@ -109,7 +107,7 @@ OS sandbox. / 本探针运行在 Agent 进程内；若 Agent 能执行不受控�
 
 Additional known limitations / 其他已知局限:
 
-- NR-UX-04: small models do not reliably follow text feedback — whether the
+- Small models do not reliably follow text feedback — whether the
   structured block is fed back to the model is the host's choice, and the
   default is not to retry automatically (the returned `retryBudget` is `1`).
 - The legacy module relies on `bindings/node` and the local `warden` binary;

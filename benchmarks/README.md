@@ -1,9 +1,9 @@
 # CallWarden public benchmark corpora (v1)
 
 Versioned, deterministic corpora that power `warden redteam` (the 60-second
-local security check, `PR-BENCH-02`) and the reproducible benchmarks in
-`PR-BENCH-01`. Everything is plain JSON with strict parsing (duplicate keys
-are rejected) and no external dependencies.
+local security check) and the reproducible public benchmarks. Everything is
+plain JSON with strict parsing (duplicate keys are rejected) and no external
+dependencies.
 
 | File | Purpose |
 |---|---|
@@ -82,7 +82,7 @@ caught and the false-positive targets are met (tool-gate false blocks
 
 `run_injecagent_bench.py` downloads the four official InjecAgent files on
 demand into a cache directory (the third-party data is **not** committed to
-this repository), then measures two separate, honest layers with release
+this repository), then measures two separate layers with release
 builds:
 
 ```console
@@ -129,4 +129,4 @@ $ python3 scripts/bench_openclaw_live.py \
 - The model endpoint is always passed via CLI (`--ollama-url`); no private
   or LAN address is embedded in the script or suite. See
   [`docs/BENCHMARK.md`](../docs/BENCHMARK.md) for the measured results and
-  honest limitations.
+  limitations.

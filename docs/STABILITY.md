@@ -14,7 +14,7 @@ remove or change the meaning of existing ones.
   audit logs written for an earlier `1.x` release remain valid.
 - **PATCH**: backward-compatible bug and security fixes with no contract
   change.
-- Per `NR-COMP-01`, a deprecation is announced at least one minor release
+- A deprecation is announced at least one minor release
   before removal and accompanied by migration guidance.
 
 ## Public contracts covered by the v1.x compatibility promise
@@ -50,7 +50,7 @@ remove or change the meaning of existing ones.
 - **Performance numbers & benchmarks** — latency, binary size and live model
   numbers in [`docs/BENCHMARK.md`](BENCHMARK.md) are measurements on
   specific hardware, not contractual guarantees; budgets in
-  the published performance budgets (e.g. NR-PERF-03) remain the targets.
+  the published performance budgets remain the targets.
 
 ## Security support
 

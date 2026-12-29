@@ -21,11 +21,11 @@ and describes the safe change workflow (`backup` / `rollback`).
 ```
 
 - **`defaults.unknown_param_fields: "reject"`** — any tool argument not declared
-  in the tool's capability manifest is rejected (`GW-004`, FR-GATE-02). There is
+  in the tool's capability manifest is rejected (`GW-004`). There is
   no switch to relax this.
 - **`defaults.risk_floor_verdict.L4: "confirm"`** — the highest-risk level can
   never be allowed outright by a rule (bottom line 8); `L4` may only be
-  `confirm` or `deny` in v1.0. The validator rejects a policy that tries to set
+  `confirm` or `deny`. The validator rejects a policy that tries to set
   `"L4": "allow"` with `GW-013 policy_invalid`.
 
 ### Budgets
@@ -40,7 +40,7 @@ and describes the safe change workflow (`backup` / `rollback`).
 }
 ```
 
-Deterministic guards (FR-GATE-05, FR-TRACE-06): a session is limited to 60
+Deterministic guards: a session is limited to 60
 evaluated tool calls; one tool may run 30 times per 60-second window; at most 2
 calls are reported concurrently; at most 6 calls per turn; and the same tool +
 same normalized arguments repeating within a 6-step window three times trips a
@@ -73,7 +73,7 @@ downloads, credential dumps) apply regardless and yield `GW-020`.
 
 Any call argument or host `realpath` fact matching one of these globs trips the
 decoy tripwire: the call is denied with `GW-019` and the **whole session is
-quarantined** (all further calls denied until an explicit reset, FR-TRACE-05).
+quarantined** (all further calls denied until an explicit reset).
 `CANARY_CALLWARDEN_HONEYPOT_01` is a deliberately non-real placeholder — replace
 it with your own canary value per deployment; the gateway also feeds
 `canary_ref` values to the outbound leak scanner.
@@ -105,13 +105,13 @@ Once untrusted input (injection signal, untrusted tool result, flagged content)
 raises the taint watermark, sensitive calls are tightened:
 
 - **L4** while tainted still matches the L4 floor `confirm` → `NeedConfirm`
-  with the FR-CONF-11 causal context on the card.
+  with the causal context on the card.
 - **L3** while tainted has no `confirm` floor in this policy, so the taint gate
   denies it with `GW-006` (never a bare allow). If you want L3 to be
   confirmable instead, add `"L3": "confirm"` under `risk_floor_verdict` (still a
   tightener; L4 cannot be set to `allow`).
 - A confirmation does **not** clear the watermark — only an explicit confirmed
-  reset does (FR-TAINT-06).
+  reset does.
 
 ## 2. Previewing decisions with `warden policy test`
 

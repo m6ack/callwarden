@@ -73,7 +73,7 @@ stderr (exit code 1).
      findings are injected into `Event::ToolCall`; the deterministic 9-stage
      pipeline decides (`allow` / `allow_flagged` / `deny` / `need_confirm`);
   4. allowed calls are forwarded with **canonical re-serialized JSON** (never
-     raw bytes, FR-GATE-12);
+     raw bytes);
   5. the downstream result is scanned: injection hits escalate the result
      source to untrusted (taint), and the streaming `OutputScanner` (secret
      shapes + policy `honeypots[].canary_ref`) replaces leaked content with

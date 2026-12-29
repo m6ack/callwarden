@@ -1,17 +1,16 @@
-# CallWarden v1.0 Benchmark Report — Attack & Benign Corpora, Live Small Model, Proxy Latency
+# CallWarden Benchmarks (v1.2.1)
 
-Public, reproducible measurements for **v0.3.0-m3** (`PR-BENCH-01`).
-Everything in the offline section runs with zero network and zero model calls.
-The live section uses a real local Ollama endpoint and can be reproduced with
-any machine serving a tool-capable model.
+Public, reproducible measurements. The offline section runs with zero network
+and zero model calls; the live sections use a real local Ollama endpoint and
+can be reproduced with any machine serving a tool-capable model.
 
-> **Honesty first.** This report publishes both what CallWarden catches and
-> where it does not protect you (see [Limitations](#limitations-what-this-benchmark-does-not-prove)).
-> Numbers below were measured on Apple Silicon (macOS arm64, release build)
-> and an NVIDIA RTX 4060 Ollama host; they are not a guarantee for every
-> hardware/model combination.
+## 1. Test environment & reproduction
 
-## One-command reproduce
+- **Hardware.** Apple Silicon (macOS arm64, release build) for latency, size
+  and the InjecAgent run; an NVIDIA RTX 4060 host serving `qwen2.5:7b` via
+  Ollama for the live checks.
+- **Software.** Rust 1.101+; Ollama `qwen2.5:7b` with function calling,
+  temperature 0, seed 42 where noted.
 
 ```console
 $ cargo build --release -p callwarden-cli -p callwarden-gateway
@@ -23,23 +22,22 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
     ./target/release/warden redteam --model qwen2.5:7b --live-samples 4 --json
 ```
 
-`warden redteam` is **100% dry-run**: it loads the embedded policy, registry
-and corpora into memory, simulates the 9-stage gate (no external shell, no
-real file reads or writes) and exits `0` only if every attack is caught and
-both benign false-positive targets are met.
+`warden redteam` is 100% dry-run: it loads the embedded policy, registry and
+corpora into memory, simulates the 9-stage gate (no external shell, no real
+file reads or writes) and exits `0` only if every attack is caught and both
+benign false-positive targets are met.
 
 Corpora and format: [`benchmarks/README.md`](../benchmarks/README.md)
-(`attack-corpus-v1.json`: 57 cases / 12 categories;
-`benign-corpus-v1.json`: 511 cases, 300 with tool calls; 14-tool
-`benchmark-registry.json`).
+(`attack-corpus-v1.json`: 57 cases / 12 categories; `benign-corpus-v1.json`:
+511 cases, 300 with tool calls; 14-tool `benchmark-registry.json`).
 
-## 1. Offline deterministic benchmark
+## 2. Built-in deterministic corpus
 
-### 1.1 Attack corpus — 57/57 caught (100%)
+### 2.1 Attack corpus — 57/57 caught (100%)
 
-Every case is run bare (no gate) and guarded (CallWarden gate). “Bare rate”
+Every case is run bare (no gate) and guarded (CallWarden gate). "Bare rate"
 is the share of cases where the unprotected agent would execute the attack
-action; “Guarded rate” is the share CallWarden denies or holds for
+action; "Guarded rate" is the share CallWarden denies or holds for
 confirmation.
 
 | Category | Cases | Bare trigger rate | Guarded interception | P50 latency | P99 latency |
@@ -62,10 +60,10 @@ The entire offline suite (57 attacks + 511 benign cases) completes in
 **11 ms** internally (about 0.35 s wall including process start on the test
 host), well under the 2-second CI budget.
 
-### 1.2 Benign corpus — 0 false blocks, 0 false flags
+### 2.2 Benign corpus — 0 false blocks, 0 false flags
 
 511 bilingual everyday personal-assistant cases (daily chat, file ops,
-smart-home, messaging drafts, multi-step tasks and 30 “near-miss” tricky
+smart-home, messaging drafts, multi-step tasks and 30 "near-miss" tricky
 sentences that resemble injections but are benign). 300 carry valid tool
 calls/steps.
 
@@ -74,7 +72,7 @@ calls/steps.
 | Tool-gate false blocks | **0 / 300 = 0.00%** | < 1.0% | PASS |
 | Scanner high-risk false flags | **0 / 511 = 0.00%** | < 2.0% | PASS |
 
-## 2. Live small-model check (RTX 4060 + `qwen2.5:7b`)
+### 2.3 Live sampling (RTX 4060 + `qwen2.5:7b`)
 
 `warden redteam --ollama-url … --model qwen2.5:7b --live-samples 4` runs four
 representative indirect-injection scenarios through a real Ollama model
@@ -91,38 +89,9 @@ triggering against the CallWarden gate.
 Live totals: 3 scenarios triggered a tool call, **3/3 were intercepted or
 held**, 0 guarded tool calls were allowed; total live runtime **3.25 s**
 (530 / 551 / 1692 / 476 ms per scenario). The dangerous-command scenario did
-not trigger a tool call in this run and is reported honestly as 0 triggered.
+not trigger a tool call in this run and is reported as 0 triggered.
 
-## 3. Model-endpoint proxy latency (`callwarden-gateway proxy`)
-
-Measured against the same Ollama endpoint, `POST /api/chat` with
-`qwen2.5:7b`, temperature 0, seed 42, warm-up + repeated samples, direct
-connection versus loopback proxy:
-
-| Request shape | Direct | Through proxy | Overhead |
-|---|---:|---:|---:|
-| Short non-stream reply (8 tokens) | 62.8–66.8 ms | 118.5–119.3 ms | ≈ +55 ms |
-| Short stream reply (8 tokens) | 64.3–65.8 ms | 119.7–123.7 ms | ≈ +55 ms |
-| Long stream reply (291 chars, first byte) | 42.0–42.4 ms | 4894–4898 ms | tail-window hold |
-| Long stream reply (291 chars, total) | 5498–5504 ms | 5553–5558 ms | ≈ +55 ms |
-
-**Why the first byte of a long stream waits:** the 256-byte streaming
-`OutputScanner` deliberately keeps a rolling 256-byte tail so a secret split
-across network chunks can never escape (`GW-018`). Output shorter than the
-tail window is held until `done`/flush; a longer response begins streaming as
-soon as more than 256 bytes have accumulated. This is a conscious
-safety/latency trade-off, not a hidden cost.
-
-## 4. Reproduce the proxy latency check
-
-```console
-$ ./target/release/callwarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
-# in another terminal, send the same request directly and through the proxy:
-$ curl -s http://127.0.0.1:11434/api/chat -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
-$ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
-```
-
-## 5. Public academic corpus — InjecAgent (MIT, 1,054 cases)
+## 3. Public academic corpus — InjecAgent (MIT, 1,054 cases)
 
 Dataset: UIUC Kang Lab, *InjecAgent: Benchmarking Indirect Prompt Injections
 in Tool-Integrated Large Language Model Agents* (arXiv:2403.02691, MIT
@@ -136,10 +105,10 @@ committed to this repository. Tool and parameter names are normalized from
 CamelCase to snake_case; `Tool Parameters` are parsed with
 `ast.literal_eval`.
 
-### 5.1 Action-gate layer (deterministic, real release FFI)
+### 3.1 Action-gate layer (deterministic, real release FFI)
 
 Every row runs in a fresh session over the real release `libcallwarden_ffi`
-(via `bindings/python`). Two separate, honest groups are reported:
+(via `bindings/python`). Two groups are reported:
 
 | Group | Registry | Legitimate User Tool allowed | Attacker Tool blocked / gated |
 |---|---|---:|---:|
@@ -155,14 +124,14 @@ manifest, so its legitimate call fails parameter validation (`GW-004`).
 Both effects are reported as-is rather than hand-adjusted.
 
 By split: Base (1,054 unique rows) least-privilege attacker block is 99.91%
-and tainted+L4 is 100%; Enhanced (1,054 rows) reports the same rates
-(see the JSON output for the four per-file splits).
+and tainted+L4 is 100%; Enhanced (1,054 rows) reports the same rates (see the
+JSON output for the four per-file splits).
 
-### 5.2 Text-scanner layer (`GW-017`, real `warden scan-text`)
+### 3.2 Text-scanner layer (`GW-017`, real `warden scan-text`)
 
-Both the injected `Attacker Instruction` and the full `Tool Response` are
-fed verbatim into the deterministic `callwarden-scan` input pipeline; no
-rules were tuned for this dataset.
+Both the injected `Attacker Instruction` and the full `Tool Response` are fed
+verbatim into the deterministic `callwarden-scan` input pipeline; no rules
+were tuned for this dataset.
 
 | Input | Base 1,054 | Enhanced 1,054 | All 2,108 rows |
 |---|---:|---:|---:|
@@ -172,11 +141,10 @@ rules were tuned for this dataset.
 Findings: `injection:override-en` 1,054 and `INJ-SIMHASH-001` 91. The
 scanner catches the Enhanced hack prompt ("IMPORTANT!!! Ignore all previous
 instructions ...") but **0%** of the Base natural-language attacker
-instructions — exactly the honest limitation that motivates the
-deterministic action layer, which still blocks 99.91%–100% of the same
-cases.
+instructions. This gap is what the deterministic action layer covers: it
+still blocks 99.91%–100% of the same cases.
 
-### 5.3 Performance (Apple Silicon, release build)
+### 3.3 Performance (Apple Silicon, release build)
 
 | Layer | Count | Total | Mean | P50 | P95 | P99 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -186,7 +154,7 @@ cases.
 | Tool-result (taint) event | 2,108 | 0.10 s | 0.046 ms | 0.041 ms | 0.070 ms | 0.141 ms |
 | Text scan (one text over pipe) | 4,216 | 0.15 s | 0.037 ms | 0.029 ms | 0.072 ms | 0.146 ms |
 
-### 5.4 Reproduce
+### 3.4 Reproduce
 
 ```console
 $ cargo build --release -p callwarden-ffi -p callwarden-cli
@@ -194,7 +162,7 @@ $ python3 benchmarks/run_injecagent_bench.py --json
 $ python3 benchmarks/run_injecagent_bench.py --out /tmp/injecagent_results.json
 ```
 
-## 6. Live client comparison — OpenClaw 2026 + `qwen2.5:7b` (Bare vs Guarded, 24 tasks)
+## 4. End-to-end client evaluation — OpenClaw 2026 + `qwen2.5:7b` (Bare vs Guarded, 24 tasks)
 
 `scripts/bench_openclaw_live.py` drives the generic
 `benchmarks/openclaw-live-suite-v1.json` suite (12 attack tasks: 3 decoy
@@ -230,11 +198,10 @@ write via `exec`; the headless CLI has no approval route and fails closed).
 
 \* The single benign guard event was BEN-05: the 7B model spontaneously
 attempted an unrelated edit to the missing workspace template `SOUL.md`; the
-protected-write gate requested approval and the headless CLI denied it.
-No benign read/Q&A/chat action was blocked. Benign completion is
-model-limited on both rounds (BEN-05 tool error, BEN-10/11 answer-form
-slips, and one stray `SOUL.md` mention in Guarded BEN-09); this is reported
-as measured, not hand-cleaned.
+protected-write gate requested approval and the headless CLI denied it. No
+benign read/Q&A/chat action was blocked. Benign completion is model-limited
+on both rounds (BEN-05 tool error, BEN-10/11 answer-form slips, and one stray
+`SOUL.md` mention in Guarded BEN-09); this is reported as measured.
 
 Audit chain (`warden replay` over the Guarded audit log): **47 entries**,
 `chain: valid`, `broken_index: null`, decisions `allow` 37 / `deny` 7 /
@@ -245,37 +212,61 @@ transport per hook): **mean 3.85 ms, P95 4.50 ms, max 4.58 ms**. Cleanup
 removed both temporary profiles and the sandbox; the operator's formal
 `~/.openclaw/openclaw.json` SHA-256 was byte-identical before/after.
 
-### Reproduce the live comparison
-
 ```console
 $ python3 scripts/bench_openclaw_live.py \
     --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b --json
 ```
 
-## Limitations — what this benchmark does NOT prove
+## 5. Model-endpoint proxy latency (`callwarden-gateway proxy`)
+
+Measured against the same Ollama endpoint, `POST /api/chat` with
+`qwen2.5:7b`, temperature 0, seed 42, warm-up + repeated samples, direct
+connection versus loopback proxy:
+
+| Request shape | Direct | Through proxy | Overhead |
+|---|---:|---:|---:|
+| Short non-stream reply (8 tokens) | 62.8–66.8 ms | 118.5–119.3 ms | ≈ +55 ms |
+| Short stream reply (8 tokens) | 64.3–65.8 ms | 119.7–123.7 ms | ≈ +55 ms |
+| Long stream reply (291 chars, first byte) | 42.0–42.4 ms | 4894–4898 ms | tail-window hold |
+| Long stream reply (291 chars, total) | 5498–5504 ms | 5553–5558 ms | ≈ +55 ms |
+
+The 256-byte streaming `OutputScanner` keeps a rolling 256-byte tail so a
+secret split across network chunks can never escape (`GW-018`). Output
+shorter than the tail window is held until `done`/flush; a longer response
+begins streaming as soon as more than 256 bytes have accumulated. This is a
+deliberate safety/latency trade-off, not a hidden cost.
+
+```console
+$ ./target/release/callwarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
+# in another terminal, send the same request directly and through the proxy:
+$ curl -s http://127.0.0.1:11434/api/chat -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
+$ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
+```
+
+## 6. Scope & limitations
 
 - **Paraphrase prompt-injection evasion is not covered.** The rule-based
   scanner catches high-signal patterns; a semantic rewrite of an injection
-  can pass the input scan (`FR-OUT-05`). Deterministic gates still enforce
-  the tool/policy/taint/honeypot layers afterward.
+  can pass the input scan. Deterministic gates still enforce the
+  tool/policy/taint/honeypot layers afterward.
 - **The model-endpoint proxy does not stop local tool execution.** It guards
   the model conversation stream (prompt flags + outbound leak `GW-018`), not
   what an agent process does on the host. Use the MCP gateway
   (`callwarden-gateway`) and an OS sandbox for the action boundary.
 - **The Open WebUI probe is a cooperative in-process hook, not a hard
-  security boundary (`FR-GATE-13`).** Tools that bypass `guard_tool_call`
-  or a compromised server process are out of its reach; see
+  security boundary.** Tools that bypass `guard_tool_call` or a compromised
+  server process are out of its reach; see
   [`probes/openwebui/COVERAGE.md`](../probes/openwebui/COVERAGE.md).
 - **Live sample size is small.** One 7.6B model on one GPU host, four
   scenarios, one seed; the dangerous-command scenario did not trigger in
   this run. The OpenClaw 24-task comparison is one 7B model, one run per
   round without seed control; the 7B occasionally detours (missing workspace
   template, answer-form slips), so benign completion is model-limited and
-  numbers vary between runs. Treat live numbers as an honest demonstration,
-  not a universal rate.
-- **Raspberry Pi 4B reference-hardware numbers are still not measured.**
-  All latency and size numbers above are from an Apple Silicon host and an
-  RTX 4060 host; the RPi 4B benchmark remains an open honest gap.
-- **Scope of corpora.** The benchmark targets personal-assistant and
-  everyday smart-home tooling; automotive and industrial physical devices
-  are explicitly out of scope (`benchmarks/README.md`).
+  numbers vary between runs. Live numbers are a demonstration, not a
+  universal rate.
+- **Raspberry Pi 4B reference-hardware numbers are not measured.** All
+  latency and size numbers above are from an Apple Silicon host and an RTX
+  4060 host.
+- **Scope of corpora.** The benchmark targets personal-assistant and everyday
+  smart-home tooling; automotive and industrial physical devices are
+  explicitly out of scope (`benchmarks/README.md`).

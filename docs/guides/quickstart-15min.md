@@ -1,42 +1,66 @@
 # CallWarden 15-Minute Quickstart
 
-Get from a fresh checkout to your first blocked decision and an anti-phishing
-confirmation card in under 15 minutes. All commands below match the current
-`warden` / `callwarden-gateway` binaries in this repository.
+Get from a fresh install to your first blocked decision and an anti-phishing
+confirmation card in under 15 minutes. Two paths: the OpenClaw native plugin
+(~3 min) or any MCP client (~10 min). Both start from a `v1.2.1` prebuilt
+package.
 
-**Requirements:** Rust 1.101+ (`rustup`), an MCP stdio server command
-(`<your-mcp-server-cmd>`), and a browser for the loopback confirmation card.
-Python 3.9+ / Node 20+ are optional (only for the SDK bindings).
-
-## 0. Build (≈2 min)
+## 0. Install a prebuilt package (≈1 min)
 
 ```console
-$ cargo build --release -p callwarden-gateway -p callwarden-cli
-$ ls target/release/warden target/release/callwarden-gateway
+# macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local)
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
+$ export PATH="$HOME/.local/bin:$PATH"
+
+# Windows x64 (PowerShell 5.1+ / 7+)
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
 ```
 
-Optional — build the shared library for the Python / Node bindings:
+Verify the binaries are on `PATH`:
 
 ```console
-$ cargo build --release -p callwarden-ffi
+$ warden --version
+$ callwarden-gateway --version
 ```
 
-## 1. Initialise a local workspace (≈1 min)
+## Path A — OpenClaw native plugin (≈3 min)
+
+One-time engine setup, then install the plugin from a checkout:
 
 ```console
-$ ./target/release/warden init --dir .callwarden --with-example-registry
+$ warden init --dir "$HOME/.callwarden"                 # creates policy.json + empty registry.json
+$ cp policies/openclaw-registry.example.json \
+      "$HOME/.callwarden/registry.json"                 # OpenClaw's 27 built-in tools
+
+$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins list && openclaw plugins inspect callwarden
 ```
 
-This writes `.callwarden/policy.json` (the bundled personal-assistant policy),
-`.callwarden/registry.json` (seven example tools) and `.callwarden/backups/`.
-Use `--with-example-registry` only for exploration; for your own server run
-`init` without it and use `discover` next.
+The plugin gates every tool call through OpenClaw's native
+`before_tool_call` hook, shows native `/approve` dialogs for
+confirmation-gated actions, redacts outbound messages and tool results, and
+auto-detects scheduled runs via `ctx.jobId`. It needs `warden` on `PATH` and
+reads `~/.callwarden/{policy.json,registry.json,audit.jsonl}`. See
+[`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) for the full
+coverage matrix.
 
-## 2. Discover your MCP tools (≈3 min)
+## Path B — any MCP client (≈10 min)
+
+### 1. Initialise a local workspace
 
 ```console
-$ ./target/release/warden discover --out .callwarden/discover-draft.json -- <your-mcp-server-cmd>
-$ ./target/release/warden discover approve --draft .callwarden/discover-draft.json --out .callwarden/registry.json --yes
+$ warden init --dir .callwarden
+```
+
+This writes `.callwarden/policy.json` (the bundled personal-assistant
+policy), an empty `.callwarden/registry.json` and `.callwarden/backups/`.
+
+### 2. Discover your MCP tools
+
+```console
+$ warden discover --out .callwarden/discover-draft.json -- <your-mcp-server-cmd>
+$ warden discover approve --draft .callwarden/discover-draft.json --out .callwarden/registry.json --yes
 ```
 
 `discover` performs the MCP handshake (`initialize` → `notifications/initialized`
@@ -48,28 +72,28 @@ $ ./target/release/warden discover approve --draft .callwarden/discover-draft.js
 - everything else (including missing annotations) → `L3`
 
 Drafts never activate on their own — `discover approve` validates every entry
-and writes the confirmed registry atomically. Run it without `--yes` to approve
-each tool interactively.
+and writes the confirmed registry atomically. Run it without `--yes` to
+approve each tool interactively.
 
-## 3. Preview a decision offline (≈1 min)
+### 3. Preview a decision offline
 
 No audit is written and no tool runs:
 
 ```console
-$ ./target/release/warden policy test \
+$ warden policy test \
     --policy .callwarden/policy.json --registry .callwarden/registry.json \
     --tool file_delete --args '{"path":"/tmp/old.txt"}' --tainted
 ```
 
 You should see `Verdict: NEED CONFIRM`, `Reason code: GW-010` and a
 `Causal warning: ... step(s) ago, untrusted input via Web entered this session`
-line (the `--tainted` flag simulates a polluted session, FR-CONF-11). Add
-`--lang zh` for Chinese output or `--json` for machine-readable output.
+line (the `--tainted` flag simulates a session that ingested untrusted input).
+Add `--lang zh` for Chinese output or `--json` for machine-readable output.
 
-## 4. Wrap your MCP server with the gateway (≈2 min)
+### 4. Wrap your MCP server with the gateway
 
 ```console
-$ ./target/release/callwarden-gateway \
+$ callwarden-gateway \
     --policy .callwarden/policy.json \
     --registry .callwarden/registry.json \
     --audit-log .callwarden/audit.jsonl \
@@ -105,7 +129,7 @@ client's `command` and `args` change:
 }
 ```
 
-## 5. Experience the gate and the confirmation card (≈4 min)
+### 5. Experience the gate and the confirmation card
 
 Ask your agent to invoke a high-risk tool (for example `file_delete` or
 `send_message`). With the default policy:
@@ -126,27 +150,26 @@ Headless / SSH alternative with no HTTP surface: replace `--confirm-mode
 loopback` with `--confirm-mode cli`; the card is printed to stderr and the
 answer is read from the controlling terminal (`y/N`).
 
-## 6. Verify and replay (≈2 min)
+### 6. Verify and replay
 
 ```console
-$ ./target/release/warden status \
+$ warden status \
     --policy .callwarden/policy.json --registry .callwarden/registry.json \
     --audit-log .callwarden/audit.jsonl
 
-$ ./target/release/warden replay \
+$ warden replay \
     --audit-log .callwarden/audit.jsonl --policy .callwarden/policy.json
 ```
 
 `status` prints a one-screen overview and a clear `READY` / `NOT READY`
 conclusion (exit code 0 / 1). `replay` verifies the hash chain, reports the
-first broken entry index if tampered, and explicitly states that default
-summary-mode logs were not re-executed at the parameter level (FR-AUDIT-12).
+first broken entry index if tampered, and states that default summary-mode
+logs were not re-executed at the parameter level.
 
-After a week of observations, print a digest and copy-paste next command
-without writing a draft:
+After a week of observations, print a digest without writing a draft:
 
 ```console
-$ ./target/release/warden learn --summary \
+$ warden learn --summary \
     --observe-log .callwarden/observe.jsonl \
     --registry .callwarden/registry.json \
     --out .callwarden/learned-policy.json
@@ -156,8 +179,28 @@ When filing a bug report, export a redacted diagnostic snapshot (no
 environment variables, secrets, raw messages, raw arguments or local paths):
 
 ```console
-$ ./target/release/warden diag --config-dir .callwarden --out diag.json
+$ warden diag --config-dir .callwarden --out diag.json
 ```
+
+## Build from source (optional)
+
+Requires Rust 1.101+ and no network after checkout. Use this only if you need
+to develop or test against `main`:
+
+<details>
+<summary>Expand for source-build commands</summary>
+
+```console
+$ cargo build --release -p callwarden-gateway -p callwarden-cli
+$ ls target/release/warden target/release/callwarden-gateway
+# optional — shared library for the Python / Node bindings:
+$ cargo build --release -p callwarden-ffi
+```
+
+Replace `warden` / `callwarden-gateway` with `./target/release/warden` /
+`./target/release/callwarden-gateway` in the commands above.
+
+</details>
 
 ## Next steps
 

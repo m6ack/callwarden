@@ -1,6 +1,6 @@
 # External Risk Inspector and Context-State Gating
 
-CallWarden v1.2 adds two optional, strictly additive safety mechanisms to the
+CallWarden provides two optional, strictly additive safety mechanisms to the
 deterministic gate: an **external risk inspector protocol** for local
 classifiers or inference-engine probes, and **context-state gating** with a
 TTL so high-risk tools can react to host-attested state such as a locked
