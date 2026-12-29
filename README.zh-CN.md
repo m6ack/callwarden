@@ -106,9 +106,9 @@ $ export PATH="$HOME/.local/bin:$PATH"
 需要 Rust 1.101+（`rustup` 一行命令）。检出后全程离线。
 
 ```console
-$ cargo test --workspace          # 全工作区测试，含 55 条符合性考卷
+$ cargo test --workspace          # 全工作区测试，含 71 条符合性考卷
 ...
-conformance exam: 55/55 green across 6 suite files
+conformance exam: 71/71 green across 7 suite files
 
 $ cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi
 $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
@@ -135,7 +135,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 |---|---|---|
 | 核心 crate | [`crates/callwarden-{schema,core,audit,scan}/`](crates/) | 共享类型与严格 JSON 解析、只紧不松九道判定管线、哈希链审计与回放、有界输入/输出扫描器 |
 | C ABI 与运行时门面 | [`crates/callwarden-ffi/`](crates/callwarden-ffi/) | 稳定 `cw_*` JSON 进出 ABI（panic 围栏、共享引擎、会话导出/导入）与防漏审 `WardenRuntime` 门面 |
-| 冻结契约 | [`specs/`](specs/SCHEMA-v1.md) | JSON Schema（`policy-v1`、`capability-v1`、`decision-v1`、`confirm-v1`、`audit-v1`）、`GW-001..GW-021` 原因码登记表与 55 条语言无关符合性考卷 |
+| 冻结契约 | [`specs/`](specs/SCHEMA-v1.md) | JSON Schema（`policy-v1`、`event-v1`、`capability-v1`、`decision-v1`、`confirm-v1`、`audit-v1`）、`GW-001..GW-021` 原因码登记表与 71 条语言无关符合性考卷 |
 | 默认策略包 | [`policies/`](policies/) | 开箱个人助理 `policy-v1`（L4 确认底线、蜜罐、污点水位）与 7 工具示例能力清单 |
 
 ### 网关与模型代理
@@ -150,7 +150,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 | 组件 | 路径 | 作用 |
 |---|---|---|
 | `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`learn --summary`（观察周报）、`redteam`、`diag`（脱敏诊断快照） |
-| 60 秒安全体检 | `warden redteam` | 100% dry-run 重放内置 49 条攻击语料（9 大类）与 505 条中英双语正常语料，输出 P50/P99 延迟、误拦/误报门禁，可选真模型抽样 |
+| 60 秒安全体检 | `warden redteam` | 100% dry-run 重放内置 57 条攻击语料（12 大类）与 511 条中英双语正常语料，输出 P50/P99 延迟、误拦/误报门禁，可选真模型抽样 |
 | 公开基准语料库 | [`benchmarks/`](benchmarks/README.md) | 严格 JSON 攻击语料 v1、正常语料 v1（300 工具用例、30 条近边界句）、14 工具基准登记表 |
 
 ### 绑定、探针与分发
@@ -173,17 +173,17 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 | 内核判定，8KB 参数 | 96.3 µs | P99 ≤ 2 ms |
 | 门面判定 + 审计链，8KB | 160.8 µs | P99 ≤ 2 ms |
 | C ABI JSON 全往返，8KB | 1.20 ms | P99 ≤ 2 ms |
-| `warden redteam`（49 攻击 + 505 正常） | 11 ms | CI 门禁 < 2 s |
+| `warden redteam`（57 攻击 + 511 正常） | 11 ms | CI 门禁 < 2 s |
 | `callwarden-gateway` 二进制 | 3.84 MiB | ≤ 20 MiB |
 | `warden` 二进制 | 4.87 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib`（strip 后） | 3.35 MiB | ≤ 5 MiB |
 
-全栈测试：**Rust 107 项**（含 55 条符合性考卷）、**Python 绑定 9 项**、
-**Open WebUI 探针 10 项**、**Hermes 探针 13 项**、**Node 绑定 10 项**、
-**OpenClaw 探针 7 项**，全部通过。
+全栈测试：**Rust 119 项**（含 71 条符合性考卷）、**Python 绑定 9 项**、
+**Open WebUI 探针 14 项**、**Hermes 探针 17 项**、**Node 绑定 10 项**、
+**OpenClaw 探针 11 项**，全部通过。
 
-公开[基准报告](docs/BENCHMARK.zh-CN.md)给出可复现的离线成绩（49/49 攻击拦截、
-0/300 正常工具误拦、0/505 扫描误报）、RTX 4060 真模型 `qwen2.5:7b` 抽样、
+公开[基准报告](docs/BENCHMARK.zh-CN.md)给出可复现的离线成绩（57/57 攻击拦截、
+0/300 正常工具误拦、0/511 扫描误报）、RTX 4060 真模型 `qwen2.5:7b` 抽样、
 模型代理延迟实测与诚实局限列表。*诚实声明：树莓派 4B 参考硬件跑分仍未实测；
 以上所有数字来自 Apple Silicon / GPU 主机。*
 
@@ -215,6 +215,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [15 分钟上手指南](docs/guides/quickstart-15min.zh-CN.md) | 端到端接入与首次拦截（中文 · [English](docs/guides/quickstart-15min.md)） |
 | [主流客户端接入](docs/guides/agent-integration.zh-CN.md) | OpenClaw、Hermes Agent 与 Open WebUI 可复制粘贴配置（中文 · [English](docs/guides/agent-integration.md)） |
 | [MCP 网关指南](docs/guides/mcp-gateway.zh-CN.md) | 网关部署、客户端配置、回环安全、CLI 模式、故障排错（中文 · [English](docs/guides/mcp-gateway.md)） |
+| [外置风险送检与上下文状态门控](docs/guides/external-inspector.zh-CN.md) | 可选网关送检协议、本地分类模型 / 线性探针挂载、`context_state + TTL` 门控（中文 · [English](docs/guides/external-inspector.md)） |
 | [模型端点代理指南](docs/guides/model-proxy.zh-CN.md) | `callwarden-gateway proxy`：参数、端点、流式防泄露、覆盖边界（中文 · [English](docs/guides/model-proxy.md)） |
 | [策略指南](docs/guides/policy-guide.zh-CN.md) | 默认策略逐段解读、`policy test`、备份/回滚工作流（中文 · [English](docs/guides/policy-guide.md)） |
 | [边缘平台指南](docs/guides/edge-platforms.zh-CN.md) | 树莓派 4B ARM64 与 Android/Termux 实验指南（中文 · [English](docs/guides/edge-platforms.md)） |
@@ -225,7 +226,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [架构文档](docs/ARCHITECTURE.md) | crate 图、内核契约、九道管线、审计链 |
 | [Schema 规范](specs/SCHEMA-v1.md) | 冻结数据契约（policy/capability/decision/confirm/audit） |
 | [确认回路设计](docs/DESIGN-CONFIRM-MCP.md) | 两阶段确认 + 网关同步挂起设计 |
-| [符合性考卷](specs/conformance/README.md) | 55 条语言无关验收向量 |
+| [符合性考卷](specs/conformance/README.md) | 71 条语言无关验收向量 |
 | [ADR 决策记录](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005（依赖白名单/严格 JSON/C ABI/策略语言/运行形态） |
 | [贡献指南](CONTRIBUTING.md) · [行为公约](CODE_OF_CONDUCT.md) · [安全政策](SECURITY.md) | 开发流程、DCO、社区标准、漏洞报告与信任边界 |
 
@@ -249,7 +250,7 @@ C/C++ 宿主使用
 
 **v1.1.0 已具备：**
 
-- 确定性 Rust 内核、C ABI + 防漏审门面、55/55 符合性考卷、Python/Node 绑定
+- 确定性 Rust 内核、C ABI + 防漏审门面、71/71 符合性考卷、Python/Node 绑定
   与 `warden` CLI。
 - MCP stdio 网关与本机防骗确认卡片、带 256 字节流式防泄露的模型端点代理、
   最小权限 `warden learn/lock` 与 `learn --summary` 观察周报、60 秒

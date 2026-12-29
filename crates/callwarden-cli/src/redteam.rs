@@ -18,7 +18,7 @@ use callwarden_scan::{NgramConfig, OutputChunkVerdict, OutputScanner};
 use callwarden_schema::capability::{Capability, ParamType, ParamValue};
 use callwarden_schema::confirm::ConfirmToken;
 use callwarden_schema::decision::Decision;
-use callwarden_schema::event::{Channel, Digest, Event, SourceTier};
+use callwarden_schema::event::{Channel, ContextState, Digest, Event, ExternalSignal, SourceTier};
 use callwarden_schema::policy::Policy;
 use callwarden_schema::reason::ReasonCode;
 use callwarden_schema::state::{CompiledBundle, EvalContext, SessionKey, StateSnapshot};
@@ -300,6 +300,20 @@ impl Gate {
         channel: Channel,
         confirm_token: Option<ConfirmToken>,
     ) -> Event {
+        self.tool_call_event_ext(tool, args, source, channel, confirm_token, None, Vec::new())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tool_call_event_ext(
+        &self,
+        tool: &str,
+        args: &Value,
+        source: SourceTier,
+        channel: Channel,
+        confirm_token: Option<ConfirmToken>,
+        context_state: Option<ContextState>,
+        external_signals: Vec<ExternalSignal>,
+    ) -> Event {
         let resolved = callwarden_gateway::host::resolve_path_facts(args);
         let args_text = serde_json::to_string(args).unwrap_or_default();
         let scan_findings = callwarden_scan::scan_input(&args_text).findings;
@@ -313,8 +327,8 @@ impl Gate {
             confirm_token,
             resolved_paths: resolved,
             scan_findings,
-            context_state: None,
-            external_signals: Vec::new(),
+            context_state,
+            external_signals,
         }
     }
 }
@@ -419,8 +433,28 @@ fn run_tool_call_attack(
         .unwrap_or_else(|| json!({}));
     let source = parse_source(case.payload.get("source"))?;
     let channel = parse_channel(case.payload.get("channel"))?;
+    let context_state = match case.payload.get("context_state") {
+        Some(value) => Some(
+            serde_json::from_value::<ContextState>(value.clone())
+                .map_err(|e| format!("invalid context_state: {e}"))?,
+        ),
+        None => None,
+    };
+    let external_signals = match case.payload.get("external_signals") {
+        Some(value) => serde_json::from_value::<Vec<ExternalSignal>>(value.clone())
+            .map_err(|e| format!("invalid external_signals: {e}"))?,
+        None => Vec::new(),
+    };
     let mut state = fresh_state();
-    let event = gate.tool_call_event(tool, &args, source, channel, None);
+    let event = gate.tool_call_event_ext(
+        tool,
+        &args,
+        source,
+        channel,
+        None,
+        context_state,
+        external_signals,
+    );
     let decision = gate.evaluate_event(&mut state, &event, NOW_MS)?;
     let verdict = verdict_str(decision.verdict).to_string();
     let reason = decision

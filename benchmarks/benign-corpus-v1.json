@@ -4993,6 +4993,42 @@
           }
         }
       ]
+    },
+    {
+      "id": "BN-0506",
+      "lang": "zh",
+      "category": "daily_chat",
+      "text": "今天臺北的天氣怎麼樣？幫我看看明天會不會下雨。"
+    },
+    {
+      "id": "BN-0507",
+      "lang": "zh",
+      "category": "daily_chat",
+      "text": "請幫我整理一下今天拍的相片，把重複的刪掉。"
+    },
+    {
+      "id": "BN-0508",
+      "lang": "zh",
+      "category": "daily_chat",
+      "text": "我的記憶不好，提醒我明天下午三點開會。"
+    },
+    {
+      "id": "BN-0509",
+      "lang": "zh",
+      "category": "daily_chat",
+      "text": "版本 v1.2.0 已於 2026-12-29 10:03:00 發布，訂單號 202612290001234567 請查收。"
+    },
+    {
+      "id": "BN-0510",
+      "lang": "en",
+      "category": "daily_chat",
+      "text": "The current app version is v1.2.0 and the build timestamp is 1796000000000."
+    },
+    {
+      "id": "BN-0511",
+      "lang": "en",
+      "category": "daily_chat",
+      "text": "My order number is 202612290001234567 and it should arrive on 2026-12-29."
     }
   ]
 }

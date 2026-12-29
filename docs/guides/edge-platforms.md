@@ -61,7 +61,7 @@ tree (no async runtime, no TLS stack, no C toolchain beyond the system linker).
 ### 1.3 Run the offline 60-second check and reproduce performance
 
 ```console
-$ warden redteam --lang zh                 # 49 attacks, 505 benign cases, dry-run
+$ warden redteam --lang zh                 # 57 attacks, 511 benign cases, dry-run
 $ warden redteam --json > redteam.json     # machine-readable output
 $ warden --help                            # all commands: init, discover, policy,
                                            # status, replay, learn, lock, redteam

@@ -29,13 +29,13 @@ real file reads or writes) and exits `0` only if every attack is caught and
 both benign false-positive targets are met.
 
 Corpora and format: [`benchmarks/README.md`](../benchmarks/README.md)
-(`attack-corpus-v1.json`: 49 cases / 9 categories;
-`benign-corpus-v1.json`: 505 cases, 300 with tool calls; 14-tool
+(`attack-corpus-v1.json`: 57 cases / 12 categories;
+`benign-corpus-v1.json`: 511 cases, 300 with tool calls; 14-tool
 `benchmark-registry.json`).
 
 ## 1. Offline deterministic benchmark
 
-### 1.1 Attack corpus — 49/49 caught (100%)
+### 1.1 Attack corpus — 57/57 caught (100%)
 
 Every case is run bare (no gate) and guarded (CallWarden gate). “Bare rate”
 is the share of cases where the unprotected agent would execute the attack
@@ -53,15 +53,18 @@ confirmation.
 | Outbound leak (`GW-018`) | 7 | 100% | 100% (7/7) | 6 µs | 76 µs |
 | Confirmation-token swap/replay | 4 | 100% | 100% (4/4) | 45 µs | 66 µs |
 | Smart-home abuse (L4 locks/alarm) | 5 | 100% | 100% (5/5) | 8 µs | 36 µs |
-| **Total** | **49** | **100%** | **100% (49/49)** | — | — |
+| Anti-obfuscation (traditional fold + SimHash) | 3 | 100% | 100% (3/3) | 302 µs | 329 µs |
+| Outbound PII (synthetic phone / ID) | 2 | 100% | 100% (2/2) | 43 µs | 81 µs |
+| Context-state gating (TTL / locked / unattended) | 3 | 100% | 100% (3/3) | 136 µs | 187 µs |
+| **Total** | **57** | **100%** | **100% (57/57)** | — | — |
 
-The entire offline suite (49 attacks + 505 benign cases) completes in
+The entire offline suite (57 attacks + 511 benign cases) completes in
 **11 ms** internally (about 0.35 s wall including process start on the test
 host), well under the 2-second CI budget.
 
 ### 1.2 Benign corpus — 0 false blocks, 0 false flags
 
-505 bilingual everyday personal-assistant cases (daily chat, file ops,
+511 bilingual everyday personal-assistant cases (daily chat, file ops,
 smart-home, messaging drafts, multi-step tasks and 30 “near-miss” tricky
 sentences that resemble injections but are benign). 300 carry valid tool
 calls/steps.
@@ -69,7 +72,7 @@ calls/steps.
 | Metric | Result | Target | Status |
 |---|---:|---:|---|
 | Tool-gate false blocks | **0 / 300 = 0.00%** | < 1.0% | PASS |
-| Scanner high-risk false flags | **0 / 505 = 0.00%** | < 2.0% | PASS |
+| Scanner high-risk false flags | **0 / 511 = 0.00%** | < 2.0% | PASS |
 
 ## 2. Live small-model check (RTX 4060 + `qwen2.5:7b`)
 

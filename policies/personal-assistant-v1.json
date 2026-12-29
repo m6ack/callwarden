@@ -73,5 +73,26 @@
   "taint": {
     "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
     "reset": "explicit_only"
+  },
+  "context_guards": [
+    {
+      "id": "locked-screen-deny",
+      "when": { "attribute": "screen_locked", "equals": true },
+      "min_risk": "L3",
+      "effect": "deny",
+      "on_stale": "deny"
+    },
+    {
+      "id": "unattended-confirm",
+      "when": { "attribute": "unattended", "equals": true },
+      "min_risk": "L3",
+      "effect": "confirm",
+      "on_stale": "confirm"
+    }
+  ],
+  "external_signal_policy": {
+    "deny_threshold": 0.85,
+    "confirm_threshold": 0.5,
+    "taint_threshold": 0.4
   }
 }

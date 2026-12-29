@@ -89,6 +89,27 @@ Allowed `match` keys (unknown keys are invalid):
 4. `risk_floor_verdict` for L4 may only be `confirm` or `deny` in v1.0 (bottom line 8); lowering to allow requires the v2.0 signed-exception mechanism.
 5. `match` keys outside §1.1 → invalid.
 
+### 1.3 Optional v1.2 fields (additive, absent = v1.0 behavior)
+
+Both fields are optional in the policy schema; documents without them behave
+identically to v1.0. They can only **tighten** decisions (bottom line 5).
+
+- **`context_guards`** — array of `{ id, when: { attribute, equals }, min_risk?, effect: deny|confirm, on_stale?: deny|confirm }`.
+  `id` follows the rule-id pattern and `when.attribute` must be non-empty
+  (otherwise `GW-013`). A guard applies when the call's risk level meets
+  `min_risk` (or `min_risk` is omitted); a fresh `context_state` whose
+  `attributes[attribute] == equals` applies `effect`; a stale state
+  (`captured_at_ms + ttl_ms < event now_ms`) applies `on_stale`, defaulting
+  to `deny`. Without `context_state` on the event the guards are inert.
+- **`external_signal_policy`** — object of optional thresholds
+  `{ deny_threshold?, confirm_threshold?, taint_threshold? }`. Each present
+  value must be a finite number in `0.0..=1.0` (otherwise `GW-013`). The
+  kernel takes the highest sanitized `risk_score` across `Event.external_signals`
+  (invalid/NaN/out-of-range scores are treated as `1.0`) and tightens:
+  `>= deny_threshold` → `deny` (`GW-021`), else `>= confirm_threshold` →
+  `need_confirm` (`GW-010`), and `>= taint_threshold` lifts the session taint
+  watermark. External signals never relax a kernel decision (bottom line 5).
+
 ## 2. Capability manifest (`capability-v1`)
 
 One entry per registered tool; produced by `warden discover` as a **draft** (FR-GATE-11) and activated by user confirmation. Field names deliberately align with MCP tool annotations for auto-import (FR-GATE-08).
@@ -227,4 +248,20 @@ A governed registry, not loose strings: `{ "code": "GW-006", "severity": "high",
 
 Runner placement (normative): `callwarden-schema` tests execute **schema and policy-validation vectors only**; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished target) because full vectors exercise core + audit + scan together and `callwarden-schema` deliberately depends on none of them.
 
-Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1). Vectors are language-independent JSON (PR-TEST-01).
+Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1), and v1.2 context-state/external-signal tightening. Vectors are language-independent JSON (PR-TEST-01); the suite currently ships **71 vectors across 7 files** (`callwarden-conformance` asserts exactly 71 executed and 71 passed).
+
+## 8. Event contract (`event-v1`)
+
+`specs/event-v1.schema.json` defines the probe-facing `Event` envelope
+(one variant per mount point, tagged by `type`). v1.2 adds two optional,
+additive fields:
+
+- `ToolCall.context_state`: `{ attributes: object, captured_at_ms: integer, ttl_ms: integer }`
+  — host-attested context with a TTL, evaluated against the injected event
+  clock (`captured_at_ms + ttl_ms < now_ms` = stale).
+- `ToolCall.external_signals` and `InboundMessage.external_signals`: array
+  of `{ source: string, risk_score: number (0..=1), label: string, confidence?: number }`
+  — tighten-only external risk evidence.
+
+All existing required fields, types and semantics are unchanged; absent
+optional fields deserialize to the exact v1.0 behaviour.

@@ -59,7 +59,7 @@ $ ./target/release/warden --version
 ### 1.3 运行离线 60 秒体检与复现性能
 
 ```console
-$ warden redteam --lang zh                 # 49 攻击 / 505 正常语料，dry-run
+$ warden redteam --lang zh                 # 57 攻击 / 511 正常语料，dry-run
 $ warden redteam --json > redteam.json     # 机器可读输出
 $ warden --help                            # 全部命令：init、discover、policy、
                                            # status、replay、learn、lock、redteam

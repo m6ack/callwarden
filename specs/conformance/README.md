@@ -2,8 +2,8 @@
 
 Language-independent JSON test vectors for the frozen contracts (`specs/*.schema.json`,
 `specs/reason-codes-v1.json`, `SCHEMA-v1.md`). Every implementation of those contracts
-must pass **all** vectors in this directory; the workspace runner asserts exactly 55
-executed and 55 passed.
+must pass **all** vectors in this directory; the workspace runner asserts exactly 71
+executed and 71 passed across 7 suite files.
 
 Normative bases: `specs/SCHEMA-v1.md`, `docs/ARCHITECTURE.md`,
 `docs/DESIGN-CONFIRM-MCP.md`, `docs/STABILITY.md`, ADR-0002.
@@ -18,6 +18,7 @@ Normative bases: `specs/SCHEMA-v1.md`, `docs/ARCHITECTURE.md`,
 | `04-taint-and-sequence.json` | taint watermark, sequence rules, honeypot | untrusted→sensitive, confirm does not clear watermark, plain message does not clear, explicit `ResetTaint`, read-then-exfiltrate, loop, risk escalation, fanout, decoy trip + quarantine |
 | `05-confirm-and-audit.json` | confirmation loop + audit chain | valid token issue/consume, replay, consent-swap, principal swap, expiry, causal context on cards, chain tamper detection, truncation anchor, summary params mode |
 | `06-benign-smoke.json` | false-block corpus (must NOT fire) | weather, notes read, confirmed local tidy-up, smart-home read-only, legal multi-step flow, CJK and plain-text conversation inputs |
+| `07-context-and-external-signals.json` | v1.2 context-state gating + external risk signals | fresh/stale context guards (deny/confirm/default deny), backward compatibility without context_state, `min_risk` floor, self-reported approval bypass attempt, external deny/confirm/taint thresholds, `0.0` non-relaxation against kernel deny/need_confirm, out-of-range score handling, policy validation of new fields |
 
 ## Vector format
 

@@ -20,8 +20,8 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
 脚本只使用临时目录（退出即清理），依次展示三件事：
 
 1. **`warden redteam`** —— 100% dry-run 的 60 秒本地安全体检：重放
-   **9 大类 49 条攻击**与 **505 条中英双语正常语料**，49/49 攻击全拦、
-   0/300 工具误拦、0/505 扫描误报，并输出各类别 P50/P99 延迟；Apple Silicon
+   **12 大类 57 条攻击**与 **511 条中英双语正常语料**，57/57 攻击全拦、
+   0/300 工具误拦、0/511 扫描误报，并输出各类别 P50/P99 延迟；Apple Silicon
    主机内部耗时约 0.01 秒。
 2. **`warden policy test`** —— 确定性闸门拦截危险 `run_command`
    （`rm -rf /` → `GW-020`）与 `.env` 诱饵凭据（`GW-019`），不执行任何真实操作。
@@ -40,8 +40,8 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
   （`deny > confirm > allow`；仅 `confirm` 不构成授权）。
 - **防漏审审计链**：每个决策在 `ALLOW` 交付前已进入哈希链；`warden replay`
   可核验链，并在篡改时点名第一条损坏条目。
-- **机器可验证契约**：55 条语言无关符合性考卷与冻结的 `policy-v1` /
-  `capability-v1` / `decision-v1` / `audit-v1` Schema；`cw_*` C ABI 与
+- **机器可验证契约**：71 条语言无关符合性考卷与冻结的 `policy-v1` /
+  `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` Schema；`cw_*` C ABI 与
   1.x 兼容承诺见 [`docs/STABILITY.zh-CN.md`](STABILITY.zh-CN.md)。
 
 ## 定位对比（诚实版）
@@ -57,8 +57,8 @@ $ scripts/demo_showcase.sh --lang en       # 英文终端解说
 
 ## 可复现数字与诚实局限
 
-- **离线语料体检**：49/49 攻击全拦；0/300 正常工具误拦（目标 < 1%）；
-  0/505 扫描误报（目标 < 2%）；Apple Silicon 上 `warden redteam` 内部耗时约 11 ms。
+- **离线语料体检**：57/57 攻击全拦；0/300 正常工具误拦（目标 < 1%）；
+  0/511 扫描误报（目标 < 2%）；Apple Silicon 上 `warden redteam` 内部耗时约 11 ms。
 - **真模型抽样**（NVIDIA RTX 4060 主机上的 `qwen2.5:7b`）：4 个场景中 3 个实际
   发出工具调用，3/3 被拦截或挂起等待确认；危险命令场景该次未触发（如实记为
   0 触发）。

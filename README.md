@@ -114,9 +114,9 @@ or `scripts/install.ps1 -FromLocal ... -Checksums ...`). Manual verification:
 Requires Rust 1.101+ (`rustup` one-liner). No network is needed after checkout.
 
 ```console
-$ cargo test --workspace          # workspace tests incl. the 55-vector conformance exam
+$ cargo test --workspace          # workspace tests incl. the 71-vector conformance exam
 ...
-conformance exam: 55/55 green across 6 suite files
+conformance exam: 71/71 green across 7 suite files
 
 $ cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi
 $ cargo run --example m1_demo     # five-act end-to-end walkthrough (add -- --zh for Chinese)
@@ -143,7 +143,7 @@ What the demo shows (abridged real output):
 |---|---|---|
 | Core crates | [`crates/callwarden-{schema,core,audit,scan}/`](crates/) | shared types & strict JSON parsing, tighten-only 9-stage evaluation pipeline, hash-chain audit & replay, bounded input/output scanner |
 | C ABI & runtime facade | [`crates/callwarden-ffi/`](crates/callwarden-ffi/) | stable `cw_*` JSON-in/JSON-out ABI (panic-fenced, shared engine, session export/import) and the no-bypass `WardenRuntime` facade |
-| Frozen contracts | [`specs/`](specs/SCHEMA-v1.md) | JSON Schemas (`policy-v1`, `capability-v1`, `decision-v1`, `confirm-v1`, `audit-v1`), `GW-001..GW-021` reason-code registry and 55 language-neutral conformance vectors |
+| Frozen contracts | [`specs/`](specs/SCHEMA-v1.md) | JSON Schemas (`policy-v1`, `event-v1`, `capability-v1`, `decision-v1`, `confirm-v1`, `audit-v1`), `GW-001..GW-021` reason-code registry and 71 language-neutral conformance vectors |
 | Default bundles | [`policies/`](policies/) | ready-to-run personal-assistant `policy-v1` (L4 confirmation floor, honeypots, taint watermark) and seven-tool example registry |
 
 ### Gateways & model proxy
@@ -158,7 +158,7 @@ What the demo shows (abridged real output):
 | Component | Path | Responsibility |
 |---|---|---|
 | `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `learn --summary` (observation digest), `redteam`, `diag` (redacted diagnostic snapshot) |
-| 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 49-attack corpus (9 categories) and 505-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
+| 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 57-attack corpus (12 categories) and 511-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
 | Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry |
 
 ### Bindings, probes & distribution
@@ -181,19 +181,19 @@ What the demo shows (abridged real output):
 | core evaluate, 8 KB args | 96.3 µs | P99 ≤ 2 ms |
 | runtime eval + audit chain, 8 KB | 160.8 µs | P99 ≤ 2 ms |
 | full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
-| `warden redteam` (49 attacks + 505 benign) | 11 ms | CI gate < 2 s |
+| `warden redteam` (57 attacks + 511 benign) | 11 ms | CI gate < 2 s |
 | `callwarden-gateway` binary | 3.84 MiB | ≤ 20 MiB |
 | `warden` binary | 4.87 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib` (stripped) | 3.35 MiB | ≤ 5 MiB |
 
-Full-stack test suite: **107 Rust tests** (incl. the 55-vector conformance
-exam), **9 Python binding tests**, **10 Open WebUI probe tests**, **13 Hermes
-probe tests**, **10 Node binding tests** and **7 OpenClaw probe tests** — all
+Full-stack test suite: **119 Rust tests** (incl. the 71-vector conformance
+exam), **9 Python binding tests**, **14 Open WebUI probe tests**, **17 Hermes
+probe tests**, **10 Node binding tests** and **11 OpenClaw probe tests** — all
 green.
 
 The public [benchmark report](docs/BENCHMARK.md) publishes reproducible
-offline results (49/49 attacks intercepted, 0/300 benign tool false blocks,
-0/505 scanner false flags), a live `qwen2.5:7b` check on an NVIDIA RTX 4060
+offline results (57/57 attacks intercepted, 0/300 benign tool false blocks,
+0/511 scanner false flags), a live `qwen2.5:7b` check on an NVIDIA RTX 4060
 host, model-proxy latency measurements and an honest list of limitations.
 *Honesty note: the Raspberry Pi 4B reference-hardware benchmark is still not
 measured; all numbers above are from Apple Silicon / GPU hosts.*
@@ -227,6 +227,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [Agent integration](docs/guides/agent-integration.md) | copy-paste OpenClaw, Hermes Agent and Open WebUI configurations (EN · [中文](docs/guides/agent-integration.zh-CN.md)) |
 | [MCP gateway guide](docs/guides/mcp-gateway.md) | gateway deployment, client config, loopback security, CLI mode, troubleshooting (EN · [中文](docs/guides/mcp-gateway.zh-CN.md)) |
 | [Model proxy guide](docs/guides/model-proxy.md) | `callwarden-gateway proxy`: flags, endpoints, streaming leak guard, coverage boundary (EN · [中文](docs/guides/model-proxy.zh-CN.md)) |
+| [External risk inspector & context-state gating](docs/guides/external-inspector.md) | optional gateway inspector protocol, local classifier / linear-probe mounting, `context_state + TTL` guards (EN · [中文](docs/guides/external-inspector.zh-CN.md)) |
 | [Policy guide](docs/guides/policy-guide.md) | default policy walkthrough, `policy test`, backup/rollback workflow (EN · [中文](docs/guides/policy-guide.zh-CN.md)) |
 | [Edge platforms](docs/guides/edge-platforms.md) | Raspberry Pi 4B ARM64 and experimental Android/Termux guidance (EN · [中文](docs/guides/edge-platforms.zh-CN.md)) |
 | [Benchmark report](docs/BENCHMARK.md) | reproducible attack/benign results, live small-model check, proxy latency, limitations (EN · [中文](docs/BENCHMARK.zh-CN.md)) |
@@ -236,7 +237,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [Architecture](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
 | [Schemas](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
 | [Confirmation design](docs/DESIGN-CONFIRM-MCP.md) | two-phase confirmation + gateway sync-hold design |
-| [Conformance vectors](specs/conformance/README.md) | the 55-vector language-neutral acceptance exam |
+| [Conformance vectors](specs/conformance/README.md) | the 71-vector language-neutral acceptance exam |
 | [ADRs](docs/adr/ADR-0001-crate-allowlist.md) | ADR-0001..0005 (allowlist, strict JSON, C ABI, policy language, runtime forms) |
 | [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) | dev workflow, DCO, community standards, vulnerability reporting & trust boundaries |
 
@@ -260,7 +261,7 @@ C/C++ hosts use the flat `cw_*` ABI in
 
 **Available in v1.1.0:**
 
-- Deterministic Rust core, C ABI + no-bypass facade, 55/55 conformance exam,
+- Deterministic Rust core, C ABI + no-bypass facade, 71/71 conformance exam,
   Python/Node bindings and the `warden` CLI.
 - MCP stdio gateway with loopback anti-phishing confirmation cards,
   model-endpoint proxy with 256-byte streaming leak guard, least-privilege

@@ -98,7 +98,9 @@ pub enum Event {
                  source: SourceTier, channel: Channel,
                  confirm_token: Option<ConfirmToken>,   // FR-CONF-02/10
                  resolved_paths: Vec<ResolvedPath>,     // host-resolved facts, FR-GATE-13
-                 scan_findings: Vec<ScanFinding> },     // pre-scan evidence, bottom line 5
+                 scan_findings: Vec<ScanFinding>,       // pre-scan evidence, bottom line 5
+                 context_state: Option<ContextState>,   // v1.2 optional: host-attested attributes + TTL
+                 external_signals: Vec<ExternalSignal> }, // v1.2 optional: tighten-only inspector signals
     ToolResult { session: SessionId, source: SourceTier, channel: Channel,
                  tool: String, ok: bool, data_class: DataLevel,
                  content_digest: [u8; 32],
@@ -110,7 +112,8 @@ pub enum Event {
                       scan_findings: Vec<ScanFinding> },   // prompt-assembly mount
     InboundMessage { session: SessionId, source: SourceTier,
                      channel: Channel, content_digest: [u8; 32],
-                     scan_findings: Vec<ScanFinding> },
+                     scan_findings: Vec<ScanFinding>,
+                     external_signals: Vec<ExternalSignal> }, // v1.2 optional
     ModelRequest    { session: SessionId, prompt_digest: [u8; 32],
                       tools_offered: Vec<String> },        // pre-model-call mount
     OutputChecked   { session: SessionId, content_digest: [u8; 32],
@@ -155,12 +158,17 @@ strict parse → lexical/encoding normalize (kernel-pure; host realpath arrives
   → registry check (unregistered → deny + nearest-name hint, FR-GATE-01/10)
   → params validation (unknown fields rejected by default, FR-GATE-02)
   → dangerous-command / whitelist posture (FR-GATE-09/14)
-  → taint watermark gate (FR-TAINT-06)
+  → taint watermark gate (FR-TAINT-06) (+ v1.2 external_signals taint threshold)
   → sequence rules (FR-TRACE-06): exfil-after-read / loop / escalation / fanout
   → honeypot tripwire (FR-TAINT-04) → session quarantine on hit (FR-TRACE-05)
   → policy 4-dim evaluation (FR-GATE-04) + budgets (FR-GATE-05, incl. fanout)
   → verdict + reason code + (if NeedConfirm) challenge issuance
+  → v1.2 tighten-only overlay: TTL-checked context_guards (stale → on_stale,
+    default deny) and external_signal_policy thresholds (deny/confirm/taint);
+    both can only tighten, never relax (bottom line 5)
 ```
+
+**Optional external risk inspector (v1.2):** `callwarden-gateway` can POST a redacted tool-call summary (tool name, argument keys/lengths + canonical digest, source tier, session taint — never raw values) to a loopback-by-default `http://` endpoint and inject the returned `{risk_score, label, source}` into `Event.external_signals`. Default off; loopback only unless `--allow-non-loopback-inspector`; timeout with `fail-closed-high-risk` (L3/L4 denied `GW-016`, L1/L2 proceed) or `warn-only`. See `docs/guides/external-inspector.md`.
 
 ### 3.4 State
 
@@ -219,13 +227,13 @@ Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · p
 
 ## 6. Input scan layer (noise reduction — never authoritative, FR-SCAN-01)
 
-`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. The official scan layer maintains only high-precision base normalization and a compact core rule set; complex deobfuscation packs (t2s, homoglyph, substitution, split-letter) are **optional community-maintained rule packs** (FR-SCAN-02/05).
+`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip, compact traditional→simplified fold) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) plus 64-bit character n-gram SimHash near-neighbour fingerprints for modified/mixed-script injection phrasings (v1.2) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04), covering secret shapes, canaries, n-gram copies and high-confidence personal information (CN mobile, checksum-valid ID, personal email, Luhn-valid payment cards; v1.2) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. The official scan layer keeps high-precision normalization and a compact core rule set; broader homoglyph/substitution/split-letter packs remain **optional community-maintained rule packs** (FR-SCAN-02/05).
 
 ## 7. Verification strategy
 
-- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam for any implementation of the frozen contracts. `callwarden-schema` tests execute schema/policy-validation vectors; the full-pipeline runner lives in `crates/callwarden-conformance` and asserts **55 executed / 55 passed**.
+- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam for any implementation of the frozen contracts. `callwarden-schema` tests execute schema/policy-validation vectors; the full-pipeline runner lives in `crates/callwarden-conformance` and asserts **71 executed / 71 passed across 7 suite files**.
 - **Traceability:** conformance vectors carry explicit `verifies` lists; tests cite the behavior they verify where practical.
-- **Input/adversarial testing:** strict-parser edge cases, bounded decoder tests, scanner tests and the 49-attack / 505-benign corpora (`benchmarks/`, `warden redteam`) gate every change; dedicated fuzz harnesses are future work.
+- **Input/adversarial testing:** strict-parser edge cases, bounded decoder tests, scanner tests and the 57-attack / 511-benign corpora (`benchmarks/`, `warden redteam`) gate every change; dedicated fuzz harnesses are future work.
 - **Performance:** `crates/callwarden-ffi/benches/eval_bench.rs` plus the published measurements in [`docs/BENCHMARK.md`](BENCHMARK.md). v1.0 budgets: in-process core P99 ≤ 2 ms @ 8 KB input (library artifact ≤ 5 MB); gateway/proxy P99 ≤ 10 ms incl. local forwarding, RSS ≤ 32 MB, single binary ≤ 20 MB (NR-PERF-03).
 - **Security review:** security-sensitive changes receive an independent review against the bottom-line invariants and the applicable contracts.
 

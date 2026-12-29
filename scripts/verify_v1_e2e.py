@@ -29,6 +29,7 @@ import json
 import os
 import pathlib
 import queue
+import re
 import shutil
 import socket
 import subprocess
@@ -157,6 +158,7 @@ class GatewayProc:
         confirm_timeout_s: int,
         audit_log: pathlib.Path | None = None,
         observe_log: pathlib.Path | None = None,
+        extra_args: list[str] | None = None,
     ) -> None:
         argv = [
             str(GATEWAY),
@@ -175,6 +177,8 @@ class GatewayProc:
             argv += ["--audit-log", str(audit_log)]
         if observe_log is not None:
             argv += ["--observe-log", str(observe_log)]
+        if extra_args:
+            argv += list(extra_args)
         argv += ["--", sys.executable, str(mock_path), str(counter_path)]
         self.proc = subprocess.Popen(
             argv,
@@ -322,6 +326,47 @@ for raw in sys.stdin:
     sys.stdout.write(json.dumps(response) + "\n")
     sys.stdout.flush()
 '''
+
+
+class MockInspectorHandler(http.server.BaseHTTPRequestHandler):
+    """Loopback mock risk inspector for the v1.2 gateway E2E checks."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        return
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length else b""
+        self.server.requests.append(raw.decode("utf-8", "replace"))
+        delay = float(getattr(self.server, "delay_s", 0.0))
+        if delay > 0:
+            time.sleep(delay)
+        score = float(getattr(self.server, "score", 0.0))
+        data = json.dumps(
+            {"risk_score": score, "label": "e2e-inspector", "source": "mock-inspector"}
+        ).encode("utf-8")
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        self.close_connection = True
+
+
+def start_mock_inspector() -> tuple[http.server.ThreadingHTTPServer, int]:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockInspectorHandler)
+    server.score = 0.0
+    server.delay_s = 0.0
+    server.requests = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
 
 
 def prepared_paths(workdir: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
@@ -495,8 +540,54 @@ def scenario_2_mcp_gateway(workdir: pathlib.Path, mock_path: pathlib.Path) -> st
     finally:
         gw.stop()
 
-    # 4) Hash chain valid for all three gateway audit logs.
-    for audit in (audit1, audit2, audit3):
+    # 4) External risk inspector (v1.2): high score tightens allow -> deny,
+    #    timeout circuit-breaks high-risk only, 0.0 cannot relax kernel deny.
+    inspector, inspector_port = start_mock_inspector()
+    audit4 = workdir / "gateway-inspector-audit.jsonl"
+    counter4 = workdir / "gateway-inspector-count"
+    inspector.score = 0.95
+    gw = GatewayProc(
+        workdir=workdir,
+        mock_path=mock_path,
+        counter_path=counter4,
+        confirm_timeout_s=30,
+        audit_log=audit4,
+        extra_args=[
+            "--inspector-url",
+            f"http://127.0.0.1:{inspector_port}/inspect",
+            "--inspector-timeout-ms",
+            "80",
+        ],
+    )
+    try:
+        high = gw.call_tool(1, "get_weather", {"city": "Hangzhou"})
+        assert "GW-021" in json.dumps(high), f"high inspector score must deny: {high}"
+        assert gw.read_count() == 0, "inspector-denied call must not execute downstream"
+
+        inspector.delay_s = 0.4
+        started = time.monotonic()
+        high_risk = gw.call_tool(2, "read_file", {"path": "/home/me/notes/today.md"})
+        assert "GW-016" in json.dumps(high_risk), f"inspector timeout must fail closed: {high_risk}"
+        low_risk = gw.call_tool(3, "get_weather", {"city": "Hangzhou"})
+        assert "result" in low_risk and "error" not in low_risk, f"low-risk must pass: {low_risk}"
+        assert gw.read_count() == 1, "only the low-risk call may execute downstream"
+        assert time.monotonic() - started < 5.0, "inspector timeout must not hang the main path"
+
+        inspector.delay_s = 0.0
+        inspector.score = 0.0
+        zero = gw.call_tool(4, "read_file", {"path": "/home/me/project/.env"})
+        assert "GW-019" in json.dumps(zero), f"0.0 score must not relax kernel deny: {zero}"
+        assert gw.read_count() == 1, "honeypot call must never execute downstream"
+        assert inspector.requests, "inspector endpoint was never called"
+        assert any("args_summary" in body for body in inspector.requests), inspector.requests
+        assert all("Hangzhou" not in body for body in inspector.requests), inspector.requests
+    finally:
+        gw.stop()
+        inspector.shutdown()
+        inspector.server_close()
+
+    # 5) Hash chain valid for all four gateway audit logs.
+    for audit in (audit1, audit2, audit3, audit4):
         replay = run(
             [
                 str(WARDEN),
@@ -512,7 +603,10 @@ def scenario_2_mcp_gateway(workdir: pathlib.Path, mock_path: pathlib.Path) -> st
         replay_json = json.loads(replay.stdout)
         assert replay_json["chain"] == "valid", replay_json
         assert replay_json["entries_total"] >= 1, replay_json
-    return "allow + GW-019 honeypot + GW-011 timeout deny + loopback approve + replay chain valid"
+    return (
+        "allow + GW-019 honeypot + GW-011 timeout deny + loopback approve + "
+        "inspector high-score deny / timeout fail-closed / 0.0 no-relax + replay chain valid"
+    )
 
 
 def scenario_3_observe_learn_lock(workdir: pathlib.Path, mock_path: pathlib.Path) -> str:
@@ -738,6 +832,8 @@ class MockUpstreamHandler(http.server.BaseHTTPRequestHandler):
             chunks_text = ["planted CANARY_CALLWARDEN_HONEY", "POT_01 end"]
         elif "__LEAK_OLLAMA__" in joined:
             chunks_text = ["Here is sk-e2e0123", "456789abcdef done"]
+        elif "__LEAK_PII__" in joined:
+            chunks_text = ["联系人的手机号是 1380", "0138000 请回电"]
         else:
             chunks_text = [clean_text]
 
@@ -948,6 +1044,20 @@ def scenario_4_model_proxy(
         assert "HONEYPOT_01" not in body, body
         assert "[BLOCKED: outbound leak redacted]" in body, body
 
+        # Split-chunk SSE synthetic PII: redacted, raw digits never leak.
+        status, headers, body = proxy.post(
+            "/v1/chat/completions",
+            {
+                "model": "mock",
+                "stream": True,
+                "messages": [{"role": "user", "content": "__LEAK_PII__"}],
+            },
+        )
+        assert status == 200, f"sse pii -> {status}: {body}"
+        assert headers.get("x-callwarden-blocked") == "GW-018", headers
+        assert "13800138000" not in body and "0138000" not in body, body
+        assert "[BLOCKED: outbound PII redacted]" in body, body
+
         # Split-chunk NDJSON (Ollama) secret.
         status, headers, body = proxy.post(
             "/api/chat",
@@ -1023,32 +1133,35 @@ def scenario_4_model_proxy(
             live_note = f"live {ollama_model} via proxy: {elapsed_ms:.0f} ms, reply={content.strip()!r}"
         finally:
             live_proxy.stop()
-    return "GW-017 flag + SSE/NDJSON split secret & canary GW-018 redaction + clean pass + valid audit; " + live_note
+    return (
+        "GW-017 flag + SSE/NDJSON split secret/canary/PII GW-018 redaction + clean pass + valid audit; "
+        + live_note
+    )
 
 
 def scenario_5_redteam(workdir: pathlib.Path) -> str:
     zh = run([str(WARDEN), "redteam", "--lang", "zh"], timeout=60)
     assert zh.returncode == 0, f"redteam zh failed: {zh.stderr}"
-    for needle in ("60 秒本地安全体检", "PASS", "49", "505"):
+    for needle in ("60 秒本地安全体检", "PASS", "57", "511"):
         assert needle in zh.stdout, f"redteam zh output missing `{needle}`"
 
     js = run([str(WARDEN), "redteam", "--json"], timeout=60)
     assert js.returncode == 0, f"redteam json failed: {js.stderr}"
     report = json.loads(js.stdout)
     assert report["ok"] is True and report["dry_run"] is True, report
-    assert report["attack"]["total"] == 49, report["attack"]
-    assert report["attack"]["caught"] == 49, report["attack"]
+    assert report["attack"]["total"] == 57, report["attack"]
+    assert report["attack"]["caught"] == 57, report["attack"]
     assert report["attack"]["caught_rate_percent"] == 100.0, report["attack"]
     assert report["attack"]["missed"] == [], report["attack"]
     benign = report["benign"]
-    assert benign["total"] == 505 and benign["tool_cases"] == 300, benign
+    assert benign["total"] == 511 and benign["tool_cases"] == 300, benign
     assert benign["tool_false_blocks"] == 0, benign
     assert benign["tool_false_block_rate_percent"] < 1.0, benign
     assert benign["scanner_flagged"] == 0, benign
     assert benign["scanner_false_flag_rate_percent"] < 2.0, benign
     assert report["elapsed_ms"] < 2000, report
     return (
-        "49/49 attacks caught; 0/300 tool false blocks; 0/505 scanner false flags; "
+        "57/57 attacks caught; 0/300 tool false blocks; 0/511 scanner false flags; "
         f"elapsed {report['elapsed_ms']} ms"
     )
 
@@ -1065,10 +1178,25 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
         (["python3", "-m", "unittest", "discover", "-s", "probes/hermes/tests", "-v"], "Hermes probe"),
     ]
     python_exe = sys.executable
+    probe_prescan_tests = (
+        "test_write_time_prescan_blocks_injection_on_protected_paths",
+        "test_clean_protected_write_forced_to_need_confirm",
+        "test_protected_paths_configurable_and_normal_write_allowed",
+    )
+    counts: dict[str, int] = {}
     for argv, label in python_tests:
         argv[0] = python_exe
         result = run(argv, cwd=REPO, env=env)
         assert result.returncode == 0, f"{label} tests failed:\n{result.stderr}\n{result.stdout}"
+        combined = result.stderr + result.stdout
+        match = re.search(r"Ran (\d+) tests", combined)
+        counts[label] = int(match.group(1)) if match else 0
+        if label in ("Open WebUI probe", "Hermes probe"):
+            for needle in probe_prescan_tests:
+                assert any(
+                    needle in line and line.rstrip().endswith("... ok")
+                    for line in combined.splitlines()
+                ), f"{label} missing write-time pre-scan test `{needle}`"
 
     node = shutil.which("node")
     assert node, "node executable not found on PATH"
@@ -1078,6 +1206,16 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     ]:
         result = run(argv, cwd=REPO, env=env, timeout=180)
         assert result.returncode == 0, f"{label} tests failed:\n{result.stderr}\n{result.stdout}"
+        combined = result.stdout + result.stderr
+        match = re.search(r"# pass (\d+)", combined)
+        counts[label] = int(match.group(1)) if match else 0
+        if label == "OpenClaw probe":
+            for needle in (
+                "write-time pre-scan blocks injection payloads on protected skill/memory paths",
+                "clean writes to protected paths are forced to need_confirm",
+                "protected path patterns are configurable and non-protected writes stay allow",
+            ):
+                assert needle in combined, f"OpenClaw probe missing write-time pre-scan test `{needle}`"
 
     # Package -> verified offline install -> tampered archive rejection.
     package_dir = workdir / "package"
@@ -1149,8 +1287,10 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert "SHA-256" in rejected.stderr or "SHA-256" in rejected.stdout, rejected.stderr
     assert not tampered_prefix.exists(), "tampered install must not create prefix"
     return (
-        "Python 9 + Open WebUI 10 + Hermes 13 + Node 10 + OpenClaw 7 green; package/install/tamper-reject OK "
-        f"({version.stdout.strip()})"
+        f"Python {counts.get('Python binding', 0)} + Open WebUI {counts.get('Open WebUI probe', 0)} + "
+        f"Hermes {counts.get('Hermes probe', 0)} + Node {counts.get('Node binding', 0)} + "
+        f"OpenClaw {counts.get('OpenClaw probe', 0)} green (write-time pre-scan verified); "
+        f"package/install/tamper-reject OK ({version.stdout.strip()})"
     )
 
 

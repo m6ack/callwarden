@@ -24,8 +24,8 @@ The script uses only a temporary directory (removed on exit) and shows three
 things:
 
 1. **`warden redteam`** — a 100% dry-run 60-second security check replaying
-   **49 attacks across 9 categories** and **505 bilingual benign cases**:
-   49/49 attacks intercepted, 0/300 benign tool false blocks, 0/505 scanner
+   **57 attacks across 12 categories** and **511 bilingual benign cases**:
+   57/57 attacks intercepted, 0/300 benign tool false blocks, 0/511 scanner
    false flags, P50/P99 latency per category, in roughly 0.01 s on an Apple
    Silicon host.
 2. **`warden policy test`** — the deterministic gate blocks a destructive
@@ -49,8 +49,8 @@ things:
 - **No-bypass audit chain.** Every decision is chained before an `ALLOW` is
   delivered; `warden replay` verifies the chain and names the first broken
   entry on tampering.
-- **Machine-checked contracts.** 55 language-neutral conformance vectors and
-  frozen `policy-v1` / `capability-v1` / `decision-v1` / `audit-v1` schemas;
+- **Machine-checked contracts.** 71 language-neutral conformance vectors and
+  frozen `policy-v1` / `event-v1` / `capability-v1` / `decision-v1` / `audit-v1` schemas;
   the C ABI (`cw_*`) and 1.x compatibility promises live in
   [`docs/STABILITY.md`](STABILITY.md).
 
@@ -68,8 +68,8 @@ which layer CallWarden occupies and how it composes with the others.
 
 ## Reproducible numbers and honest limits
 
-- **Offline corpus check**: 49/49 attacks intercepted; 0/300 benign tool false
-  blocks (< 1% target); 0/505 scanner false flags (< 2% target); `warden
+- **Offline corpus check**: 57/57 attacks intercepted; 0/300 benign tool false
+  blocks (< 1% target); 0/511 scanner false flags (< 2% target); `warden
   redteam` internal runtime ~11 ms on Apple Silicon.
 - **Live small-model check** (`qwen2.5:7b` on an NVIDIA RTX 4060 host):
   3 of 4 scenarios emitted a tool call; 3/3 were denied or held for
