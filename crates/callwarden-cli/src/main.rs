@@ -11,6 +11,7 @@ mod learn;
 mod policy_cmd;
 mod redteam;
 mod replay;
+mod scan_cmd;
 mod status;
 
 use common::{print_err, CliError};
@@ -60,6 +61,7 @@ fn run() -> i32 {
         "redteam" => redteam::run(rest, lang),
         "status" => status::run(rest, lang),
         "replay" => replay::run(rest, lang),
+        "scan-text" => scan_cmd::run(rest, lang),
         "eval-pipe" => eval_pipe::run(rest, lang),
         other => Err(CliError::arg(format!(
             "unknown command `{other}` (see `warden --help`)"
@@ -135,6 +137,7 @@ COMMANDS:
     redteam     60-second local security check (dry-run attack + benign corpus)
     status      One-screen readiness and 7-day audit overview
     replay      Tiered audit log replay (Tier 1 integrity + Tier 2 policy metadata)
+    scan-text   Run the deterministic input scanner (GW-017 findings) over text
     eval-pipe   (advanced) Local NDJSON stdin/stdout bridge for host bindings
 
 GLOBAL OPTIONS:
@@ -163,6 +166,7 @@ warden — CallWarden 本地运维命令行
     redteam     60 秒本地安全体检（攻击与正常语料干跑评测）
     status      一屏就绪自检与近 7 天审计总览
     replay      分档审计回放（第 1 档完整性 + 第 2 档策略元数据）
+    scan-text   对文本运行确定性输入扫描器（输出 GW-017 发现）
     eval-pipe   （高级）面向宿主绑定的本地 NDJSON stdin/stdout 管道桥
 
 全局选项:
