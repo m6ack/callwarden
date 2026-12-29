@@ -5,15 +5,21 @@
 #   scripts/package-release.sh [--tag vX.Y.Z] [--out dist]
 #
 # Produces:
-#   <out>/callwarden-<tag>-<target>.tar.gz
-#   <out>/SHA256SUMS.txt
+#   <out>/callwarden-<tag>-<target>.tar.gz            (core package, unchanged)
+#   <out>/callwarden-dashboard-<tag>-<target>.tar.gz  (optional standalone dashboard)
+#   <out>/SHA256SUMS.txt                              (both archives)
 #
-# Layout inside the archive:
+# Layout inside the core archive:
 #   bin/warden
 #   bin/callwarden-gateway
 #   lib/libcallwarden_ffi.{dylib,so}
 #   policies/personal-assistant-v1.json
 #   policies/example-registry.json
+#   LICENSE
+#   README.md
+#
+# Layout inside the optional dashboard archive:
+#   bin/callwarden-dashboard
 #   LICENSE
 #   README.md
 set -euo pipefail
@@ -27,8 +33,9 @@ Options:
   --out <dir>      Output directory (default: dist)
   -h, --help       Show this help
 
-Builds the release binaries on demand and writes a deterministic archive plus
-SHA256SUMS.txt containing its SHA-256 checksum.
+Builds the release binaries on demand and writes deterministic archives plus
+SHA256SUMS.txt containing both SHA-256 checksums. The optional dashboard archive
+is separate so the core package stays unchanged and is never bloated by it.
 EOF
 }
 
@@ -82,9 +89,9 @@ if [ -d "target/${TARGET}/release" ] && [ -x "target/${TARGET}/release/warden" ]
     BUILD_DIR="target/${TARGET}/release"
 fi
 
-if [ ! -x "${BUILD_DIR}/warden" ] || [ ! -x "${BUILD_DIR}/callwarden-gateway" ] || [ ! -f "${BUILD_DIR}/${LIB_NAME}" ]; then
+if [ ! -x "${BUILD_DIR}/warden" ] || [ ! -x "${BUILD_DIR}/callwarden-gateway" ] || [ ! -f "${BUILD_DIR}/${LIB_NAME}" ] || [ ! -x "${BUILD_DIR}/callwarden-dashboard" ]; then
     echo "[package] building release binaries for ${TARGET}..."
-    cargo build --release --target "${TARGET}" -p callwarden-cli -p callwarden-gateway -p callwarden-ffi
+    cargo build --release --target "${TARGET}" -p callwarden-cli -p callwarden-gateway -p callwarden-ffi -p callwarden-dashboard
     BUILD_DIR="target/${TARGET}/release"
 fi
 
@@ -96,8 +103,36 @@ fi
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 ARCHIVE_NAME="callwarden-${TAG}-${TARGET}.tar.gz"
+DASHBOARD_ARCHIVE_NAME="callwarden-dashboard-${TAG}-${TARGET}.tar.gz"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-pkg-stage.XXXXXX")"
-trap 'rm -rf "$STAGE"' EXIT
+DASHBOARD_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-dashboard-stage.XXXXXX")"
+trap 'rm -rf "$STAGE" "$DASHBOARD_STAGE"' EXIT
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        echo "error: neither sha256sum nor shasum is available" >&2
+        exit 1
+    fi
+}
+
+merge_checksum() {
+    archive_name="$1"
+    hash="$2"
+    checksums="$3"
+    tmp_sums="${checksums}.tmp"
+    if [ -f "$checksums" ]; then
+        grep -v "  ${archive_name}\$" "$checksums" > "$tmp_sums" || true
+    else
+        : > "$tmp_sums"
+    fi
+    printf '%s  %s\n' "$hash" "$archive_name" >> "$tmp_sums"
+    sort -k2 "$tmp_sums" > "$checksums"
+    rm -f "$tmp_sums"
+}
 
 mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/policies"
 cp "${BUILD_DIR}/warden" "$STAGE/bin/warden"
@@ -114,27 +149,19 @@ chmod 644 "$STAGE/lib/${LIB_NAME}" "$STAGE/policies/personal-assistant-v1.json" 
 
 tar -czf "${OUT_DIR}/${ARCHIVE_NAME}" -C "$STAGE" bin lib policies LICENSE README.md
 
-if command -v sha256sum >/dev/null 2>&1; then
-    HASH="$(sha256sum "${OUT_DIR}/${ARCHIVE_NAME}" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-    HASH="$(shasum -a 256 "${OUT_DIR}/${ARCHIVE_NAME}" | awk '{print $1}')"
-else
-    echo "error: neither sha256sum nor shasum is available" >&2
-    exit 1
-fi
+# Optional standalone dashboard archive (never part of the core archive).
+mkdir -p "$DASHBOARD_STAGE/bin"
+cp "${BUILD_DIR}/callwarden-dashboard" "$DASHBOARD_STAGE/bin/callwarden-dashboard"
+cp "LICENSE" "$DASHBOARD_STAGE/LICENSE"
+cp "README.md" "$DASHBOARD_STAGE/README.md"
+chmod 755 "$DASHBOARD_STAGE/bin/callwarden-dashboard"
+chmod 644 "$DASHBOARD_STAGE/LICENSE" "$DASHBOARD_STAGE/README.md"
+tar -czf "${OUT_DIR}/${DASHBOARD_ARCHIVE_NAME}" -C "$DASHBOARD_STAGE" bin LICENSE README.md
 
-# Merge with existing checksum entries so packaging several targets into the
-# same output directory keeps one complete SHA256SUMS.txt.
 CHECKSUMS="${OUT_DIR}/SHA256SUMS.txt"
-TMP_SUMS="${CHECKSUMS}.tmp"
-if [ -f "$CHECKSUMS" ]; then
-    grep -v "  ${ARCHIVE_NAME}\$" "$CHECKSUMS" > "$TMP_SUMS" || true
-else
-    : > "$TMP_SUMS"
-fi
-printf '%s  %s\n' "$HASH" "$ARCHIVE_NAME" >> "$TMP_SUMS"
-sort -k2 "$TMP_SUMS" > "$CHECKSUMS"
-rm -f "$TMP_SUMS"
+merge_checksum "$ARCHIVE_NAME" "$(sha256_of "${OUT_DIR}/${ARCHIVE_NAME}")" "$CHECKSUMS"
+merge_checksum "$DASHBOARD_ARCHIVE_NAME" "$(sha256_of "${OUT_DIR}/${DASHBOARD_ARCHIVE_NAME}")" "$CHECKSUMS"
 
 echo "[package] wrote ${OUT_DIR}/${ARCHIVE_NAME}"
+echo "[package] wrote ${OUT_DIR}/${DASHBOARD_ARCHIVE_NAME}"
 echo "[package] wrote ${CHECKSUMS}"

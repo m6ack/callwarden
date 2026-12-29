@@ -1225,9 +1225,15 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
         timeout=600,
     )
     assert packaged.returncode == 0, f"package-release failed:\n{packaged.stderr}\n{packaged.stdout}"
-    archives = sorted(package_dir.glob("callwarden-*.tar.gz"))
-    assert len(archives) == 1, f"expected one tarball: {archives}"
+    archives = sorted(
+        p
+        for p in package_dir.glob("callwarden-*.tar.gz")
+        if not p.name.startswith("callwarden-dashboard-")
+    )
+    assert len(archives) == 1, f"expected one core tarball: {archives}"
     archive = archives[0]
+    dashboard_archives = sorted(package_dir.glob("callwarden-dashboard-*.tar.gz"))
+    assert len(dashboard_archives) == 1, f"expected one dashboard tarball: {dashboard_archives}"
     sums = package_dir / "SHA256SUMS.txt"
     assert sums.is_file(), "SHA256SUMS.txt missing"
 

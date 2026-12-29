@@ -4,8 +4,16 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh
 #   scripts/install.sh --version v1.0.0 --prefix "$HOME/.local"
+#   scripts/install.sh --version v1.2.0 --with-dashboard [--prefix "$HOME/.local"]
 #   scripts/install.sh --from-local dist/callwarden-v1.0.0-....tar.gz \
 #                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
+#   scripts/install.sh --from-local dist/callwarden-v1.2.0-<target>.tar.gz \
+#                      --with-dashboard --from-local-dashboard \
+#                      dist/callwarden-dashboard-v1.2.0-<target>.tar.gz \
+#                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
+#
+# The optional dashboard is NEVER installed by default: pass --with-dashboard
+# to additionally verify and install callwarden-dashboard from its own archive.
 #
 # SHA-256 verification is mandatory: a missing entry or a single tampered byte
 # aborts installation with a non-zero exit code before anything is installed.
@@ -17,6 +25,8 @@ PREFIX="${HOME:-/tmp}/.local"
 FROM_LOCAL=""
 CHECKSUMS=""
 DRY_RUN=0
+WITH_DASHBOARD=0
+FROM_LOCAL_DASHBOARD=""
 
 usage() {
     cat <<'EOF'
@@ -27,6 +37,11 @@ Options:
   --prefix <dir>            Install prefix (default: ~/.local)
   --from-local <tarball>    Install from a local release archive (offline)
   --checksums <file>        SHA256SUMS.txt for --from-local
+  --with-dashboard          Also verify and install the optional standalone
+                            callwarden-dashboard binary (default: omitted)
+  --from-local-dashboard <tarball>
+                            Local dashboard archive for --with-dashboard (offline);
+                            defaults to the sibling callwarden-dashboard-*.tar.gz
   --dry-run                 Print the plan without downloading or writing files
   -h, --help                Show this help
 EOF
@@ -46,6 +61,11 @@ while [ "$#" -gt 0 ]; do
         --checksums)
             [ "$#" -ge 2 ] || { echo "error: --checksums requires a path" >&2; exit 2; }
             CHECKSUMS="$2"; shift 2 ;;
+        --with-dashboard)
+            WITH_DASHBOARD=1; shift ;;
+        --from-local-dashboard)
+            [ "$#" -ge 2 ] || { echo "error: --from-local-dashboard requires a path" >&2; exit 2; }
+            FROM_LOCAL_DASHBOARD="$2"; shift 2 ;;
         --dry-run)
             DRY_RUN=1; shift ;;
         -h|--help)
@@ -56,6 +76,11 @@ while [ "$#" -gt 0 ]; do
             exit 2 ;;
     esac
 done
+
+if [ -n "$FROM_LOCAL_DASHBOARD" ] && [ "$WITH_DASHBOARD" -ne 1 ]; then
+    echo "error: --from-local-dashboard requires --with-dashboard" >&2
+    exit 2
+fi
 
 OS="$(uname -s)"
 ARCH="$(uname -m)"
@@ -93,6 +118,20 @@ if [ -n "$FROM_LOCAL" ]; then
     [ -f "$FROM_LOCAL" ] || { echo "error: local archive not found: $FROM_LOCAL" >&2; exit 1; }
     [ -f "$CHECKSUMS" ] || { echo "error: checksums file not found: $CHECKSUMS" >&2; exit 1; }
     ASSET="$(basename "$FROM_LOCAL")"
+    if [ "$WITH_DASHBOARD" -eq 1 ]; then
+        if [ -n "$FROM_LOCAL_DASHBOARD" ]; then
+            [ -f "$FROM_LOCAL_DASHBOARD" ] || { echo "error: local dashboard archive not found: $FROM_LOCAL_DASHBOARD" >&2; exit 1; }
+            DASHBOARD_ARCHIVE="$FROM_LOCAL_DASHBOARD"
+        else
+            case "$ASSET" in
+                callwarden-*)
+                    DASHBOARD_ARCHIVE="$(dirname "$FROM_LOCAL")/callwarden-dashboard-${ASSET#callwarden-}" ;;
+                *)
+                    echo "error: cannot derive dashboard archive name from $ASSET; pass --from-local-dashboard <archive>" >&2; exit 2 ;;
+            esac
+            [ -f "$DASHBOARD_ARCHIVE" ] || { echo "error: local dashboard archive not found: $DASHBOARD_ARCHIVE (pass --from-local-dashboard)" >&2; exit 1; }
+        fi
+    fi
 elif [ -n "$VERSION" ]; then
     case "$VERSION" in
         v*) ;;
@@ -118,6 +157,13 @@ if [ "$DRY_RUN" -eq 1 ]; then
         echo "[dry-run] checksums:  SHA256SUMS.txt from the same release"
     fi
     echo "[dry-run] install to: ${PREFIX}/bin and ${PREFIX}/lib"
+    if [ "$WITH_DASHBOARD" -eq 1 ]; then
+        if [ -n "$FROM_LOCAL_DASHBOARD" ]; then
+            echo "[dry-run] dashboard:  ${FROM_LOCAL_DASHBOARD} (verify SHA-256, install bin/callwarden-dashboard)"
+        else
+            echo "[dry-run] dashboard:  optional archive callwarden-dashboard-<tag>-${TARGET}.tar.gz (verify SHA-256, install bin/callwarden-dashboard)"
+        fi
+    fi
     echo "[dry-run] would verify SHA-256 before installing"
     exit 0
 fi
@@ -152,31 +198,52 @@ else
     echo "[install] downloading ${ASSET} (${VERSION})..."
     curl -fsSL "${BASE_URL}/${ASSET}" -o "$ARCHIVE" || { echo "error: download failed: ${BASE_URL}/${ASSET}" >&2; exit 1; }
     curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$SUMS" || { echo "error: checksum download failed: ${BASE_URL}/SHA256SUMS.txt" >&2; exit 1; }
+    if [ "$WITH_DASHBOARD" -eq 1 ]; then
+        DASHBOARD_ASSET="callwarden-dashboard-${VERSION}-${TARGET}.tar.gz"
+        EXISTS="$(awk -v f="$DASHBOARD_ASSET" '{name=$2; sub(/^\*/,"",name); if (name==f) {found=1}} END {print found+0}' "$SUMS")"
+        if [ "$EXISTS" != "1" ]; then
+            echo "error: release ${VERSION} does not ship ${DASHBOARD_ASSET} (entry missing from SHA256SUMS.txt)" >&2
+            exit 1
+        fi
+        DASHBOARD_ARCHIVE="${TMP_DIR}/${DASHBOARD_ASSET}"
+        echo "[install] downloading ${DASHBOARD_ASSET} (${VERSION})..."
+        curl -fsSL "${BASE_URL}/${DASHBOARD_ASSET}" -o "$DASHBOARD_ARCHIVE" || { echo "error: dashboard download failed: ${BASE_URL}/${DASHBOARD_ASSET}" >&2; exit 1; }
+    fi
 fi
 
+verify_archive() {
+    archive_path="$1"
+    archive_name="$2"
+    expected="$(awk -v f="$archive_name" '{name=$2; sub(/^\*/,"",name); if (name==f) {print tolower($1); exit}}' "$SUMS")"
+    if [ -z "$expected" ]; then
+        echo "error: no SHA-256 entry for ${archive_name} in ${SUMS}" >&2
+        exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$archive_path" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual="$(shasum -a 256 "$archive_path" | awk '{print $1}')"
+    else
+        echo "error: neither sha256sum nor shasum is available for mandatory verification" >&2
+        exit 1
+    fi
+    actual="$(printf '%s' "$actual" | tr 'A-Z' 'a-z')"
+    if [ "$actual" != "$expected" ]; then
+        echo "error: SHA-256 verification FAILED for ${archive_name}" >&2
+        echo "  expected: ${expected}" >&2
+        echo "  actual:   ${actual}" >&2
+        echo "Refusing to install an unverified or tampered artifact." >&2
+        exit 1
+    fi
+    echo "[install] SHA-256 verified: ${actual}"
+}
+
 ASSET="$(basename "$ARCHIVE")"
-EXPECTED="$(awk -v f="$ASSET" '{name=$2; sub(/^\*/,"",name); if (name==f) {print tolower($1); exit}}' "$SUMS")"
-if [ -z "$EXPECTED" ]; then
-    echo "error: no SHA-256 entry for ${ASSET} in ${SUMS}" >&2
-    exit 1
+verify_archive "$ARCHIVE" "$ASSET"
+if [ "$WITH_DASHBOARD" -eq 1 ]; then
+    DASHBOARD_ARCHIVE_NAME="$(basename "$DASHBOARD_ARCHIVE")"
+    verify_archive "$DASHBOARD_ARCHIVE" "$DASHBOARD_ARCHIVE_NAME"
 fi
-if command -v sha256sum >/dev/null 2>&1; then
-    ACTUAL="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-    ACTUAL="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
-else
-    echo "error: neither sha256sum nor shasum is available for mandatory verification" >&2
-    exit 1
-fi
-ACTUAL="$(printf '%s' "$ACTUAL" | tr 'A-Z' 'a-z')"
-if [ "$ACTUAL" != "$EXPECTED" ]; then
-    echo "error: SHA-256 verification FAILED for ${ASSET}" >&2
-    echo "  expected: ${EXPECTED}" >&2
-    echo "  actual:   ${ACTUAL}" >&2
-    echo "Refusing to install an unverified or tampered artifact." >&2
-    exit 1
-fi
-echo "[install] SHA-256 verified: ${ACTUAL}"
 
 EXTRACT="${TMP_DIR}/extract"
 mkdir -p "$EXTRACT"
@@ -203,6 +270,19 @@ done
 echo "[install] installed into ${PREFIX}"
 "${PREFIX}/bin/warden" --version || {
     echo "error: installed warden failed to run" >&2; exit 1; }
+
+if [ "$WITH_DASHBOARD" -eq 1 ]; then
+    DASH_EXTRACT="${TMP_DIR}/dashboard-extract"
+    mkdir -p "$DASH_EXTRACT"
+    tar -xzf "$DASHBOARD_ARCHIVE" -C "$DASH_EXTRACT"
+    [ -x "${DASH_EXTRACT}/bin/callwarden-dashboard" ] || {
+        echo "error: dashboard archive missing bin/callwarden-dashboard" >&2; exit 1; }
+    cp "${DASH_EXTRACT}/bin/callwarden-dashboard" "${PREFIX}/bin/callwarden-dashboard"
+    chmod 755 "${PREFIX}/bin/callwarden-dashboard"
+    echo "[install] installed optional dashboard: ${PREFIX}/bin/callwarden-dashboard"
+    "${PREFIX}/bin/callwarden-dashboard" --version || {
+        echo "error: installed callwarden-dashboard failed to run" >&2; exit 1; }
+fi
 
 case ":${PATH}:" in
     *":${PREFIX}/bin:"*) ;;

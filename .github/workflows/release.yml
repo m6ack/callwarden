@@ -62,7 +62,7 @@ jobs:
             export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
           fi
           cargo build --release --locked --target "$TARGET" \
-            -p callwarden-cli -p callwarden-gateway -p callwarden-ffi
+            -p callwarden-cli -p callwarden-gateway -p callwarden-ffi -p callwarden-dashboard
 
           python - <<'PY'
           import os
@@ -125,6 +125,35 @@ jobs:
                   for rel in files:
                       tf.add(stage / rel, arcname=rel)
           print(f"packaged {archive}")
+
+          # Optional standalone dashboard archive (never part of the core archive).
+          dash_stage = pathlib.Path("dist") / "dashboard-stage"
+          if dash_stage.exists():
+              shutil.rmtree(dash_stage)
+          (dash_stage / "bin").mkdir(parents=True, exist_ok=True)
+          dash_bin = build_dir / f"callwarden-dashboard{exe}"
+          if not dash_bin.is_file():
+              raise SystemExit(f"missing build input: {dash_bin}")
+          shutil.copy2(dash_bin, dash_stage / "bin" / f"callwarden-dashboard{exe}")
+          shutil.copy2(pathlib.Path("LICENSE"), dash_stage / "LICENSE")
+          shutil.copy2(pathlib.Path("README.md"), dash_stage / "README.md")
+          dash_base = f"callwarden-dashboard-{tag}-{target}"
+          dash_files = [
+              "bin/callwarden-dashboard" + exe,
+              "LICENSE",
+              "README.md",
+          ]
+          if is_windows:
+              dash_archive = dist / f"{dash_base}.zip"
+              with zipfile.ZipFile(dash_archive, "w", zipfile.ZIP_DEFLATED) as zf:
+                  for rel in dash_files:
+                      zf.write(dash_stage / rel, arcname=rel)
+          else:
+              dash_archive = dist / f"{dash_base}.tar.gz"
+              with tarfile.open(dash_archive, "w:gz") as tf:
+                  for rel in dash_files:
+                      tf.add(dash_stage / rel, arcname=rel)
+          print(f"packaged {dash_archive}")
           PY
 
       - uses: actions/upload-artifact@v4
