@@ -8,7 +8,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -53,7 +53,7 @@ Agent 与工具之间放一道**确定性规则闸门**：同样输入必得同�
 ```mermaid
 flowchart LR
     subgraph Shells [宿主壳层 —— I/O 只在这里]
-        GW[MCP 网关] & PX[模型端点代理] & CLI[warden CLI] & PY[Python / Node 绑定] & PR[OpenClaw / Open WebUI 探针]
+        GW[MCP 网关] & PX[模型端点代理] & CLI[warden CLI] & PY[Python / Node 绑定] & PR[OpenClaw / Open WebUI / Hermes 探针]
     end
     subgraph Facade [WardenRuntime —— 防漏审门面]
         F[evaluate ⚙ CAS 应用 ⚙ 审计 ⚙ 进链]
@@ -89,11 +89,11 @@ flowchart LR
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local，可用 --prefix 覆盖）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.0.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.0.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.1.0"
 ```
 
 离线/内网环境请自行下载压缩包与 `SHA256SUMS.txt`，再用
@@ -149,7 +149,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 
 | 组件 | 路径 | 作用 |
 |---|---|---|
-| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`redteam` |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`、`discover`、`policy validate/test/backup/rollback`、`status`、`replay`、`eval-pipe`、`learn`/`lock`（最小权限自动合成）、`learn --summary`（观察周报）、`redteam`、`diag`（脱敏诊断快照） |
 | 60 秒安全体检 | `warden redteam` | 100% dry-run 重放内置 49 条攻击语料（9 大类）与 505 条中英双语正常语料，输出 P50/P99 延迟、误拦/误报门禁，可选真模型抽样 |
 | 公开基准语料库 | [`benchmarks/`](benchmarks/README.md) | 严格 JSON 攻击语料 v1、正常语料 v1（300 工具用例、30 条近边界句）、14 工具基准登记表 |
 
@@ -159,7 +159,7 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 |---|---|---|
 | Python 绑定 | [`bindings/python/`](bindings/python/README.md) | 零依赖标准库 `ctypes` 封装 `cw_*` ABI，≤15 行接入 |
 | Node 绑定 | [`bindings/node/`](bindings/node/README.md) | 零依赖 ESM 绑定（默认本地 `warden eval-pipe` 管道，可选 `koffi` FFI 钩子） |
-| 原生探针 | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw 生命周期钩子、Open WebUI Python Filter 插件与 Hermes Agent 探针/装饰器，各含诚实覆盖矩阵与信任边界 |
+| 原生探针 | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw 生命周期钩子、Open WebUI Python Filter 插件与 Hermes Agent 探针/装饰器（含定时/无人在场 `NEED_CONFIRM` fail-closed 防呆），各含诚实覆盖矩阵与信任边界 |
 | 分发与文档 | [`.github/workflows/release.yml`](.github/workflows/release.yml) · [`scripts/`](scripts/) | 四平台发布打包与 `SHA256SUMS.txt`、强制验签安装脚本、本机打包、中英双语文档门禁、六场景端到端验证 |
 | 稳定性承诺 | [`docs/STABILITY.zh-CN.md`](docs/STABILITY.zh-CN.md) | 1.x 的 SemVer 2.0.0 兼容性承诺（Schema、原因码、C ABI、CLI/网关接口与审计链格式） |
 
@@ -175,16 +175,20 @@ $ cargo run --example m1_demo     # 五幕端到端演练（-- --zh 切中文）
 | C ABI JSON 全往返，8KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam`（49 攻击 + 505 正常） | 11 ms | CI 门禁 < 2 s |
 | `callwarden-gateway` 二进制 | 3.84 MiB | ≤ 20 MiB |
-| `warden` 二进制 | 4.77 MiB | ≤ 20 MiB |
+| `warden` 二进制 | 4.87 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib`（strip 后） | 3.35 MiB | ≤ 5 MiB |
 
-全栈测试：**Rust 104 项**（含 55 条符合性考卷）、**Python 绑定 9 项**、
-**Open WebUI 探针 9 项**、**Node 绑定 10 项**、**OpenClaw 探针 6 项**，全部通过。
+全栈测试：**Rust 107 项**（含 55 条符合性考卷）、**Python 绑定 9 项**、
+**Open WebUI 探针 10 项**、**Hermes 探针 13 项**、**Node 绑定 10 项**、
+**OpenClaw 探针 7 项**，全部通过。
 
 公开[基准报告](docs/BENCHMARK.zh-CN.md)给出可复现的离线成绩（49/49 攻击拦截、
 0/300 正常工具误拦、0/505 扫描误报）、RTX 4060 真模型 `qwen2.5:7b` 抽样、
 模型代理延迟实测与诚实局限列表。*诚实声明：树莓派 4B 参考硬件跑分仍未实测；
 以上所有数字来自 Apple Silicon / GPU 主机。*
+
+想 30 秒看完整演示，可运行 `scripts/demo_showcase.sh`（中/英终端解说），
+详见[展示指南](docs/SHOWCASE.zh-CN.md)。
 
 上手入口：[15 分钟上手指南](docs/guides/quickstart-15min.zh-CN.md)，或用真实
 release 二进制跑完整本机六场景验证：
@@ -216,6 +220,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [边缘平台指南](docs/guides/edge-platforms.zh-CN.md) | 树莓派 4B ARM64 与 Android/Termux 实验指南（中文 · [English](docs/guides/edge-platforms.md)） |
 | [基准报告](docs/BENCHMARK.zh-CN.md) | 可复现攻击/正常基准、真模型抽样、代理延迟与局限（中文 · [English](docs/BENCHMARK.md)） |
 | [稳定性承诺](docs/STABILITY.zh-CN.md) | 1.x 的 SemVer 2.0.0 兼容性承诺（中文 · [English](docs/STABILITY.md)） |
+| [展示指南](docs/SHOWCASE.zh-CN.md) | 30 秒社区演示、定位对比与诚实局限（中文 · [English](docs/SHOWCASE.md)） |
 | [OpenClaw 探针覆盖](probes/openclaw/COVERAGE.md) · [Open WebUI 探针覆盖](probes/openwebui/COVERAGE.md) | 覆盖矩阵、信任边界与四大入口对比 |
 | [架构文档](docs/ARCHITECTURE.md) | crate 图、内核契约、九道管线、审计链 |
 | [Schema 规范](specs/SCHEMA-v1.md) | 冻结数据契约（policy/capability/decision/confirm/audit） |
@@ -242,14 +247,16 @@ C/C++ 宿主使用
 
 ## 范围与路线图（诚实版）
 
-**v1.0.0 已具备：**
+**v1.1.0 已具备：**
 
 - 确定性 Rust 内核、C ABI + 防漏审门面、55/55 符合性考卷、Python/Node 绑定
   与 `warden` CLI。
 - MCP stdio 网关与本机防骗确认卡片、带 256 字节流式防泄露的模型端点代理、
-  最小权限 `warden learn/lock`、60 秒 `warden redteam` 体检与公开语料库。
-- OpenClaw 与 Open WebUI 原生探针、四平台预编译发行与强制 SHA-256 验签安装
-  脚本、双语文档与正式 1.x 稳定性承诺。
+  最小权限 `warden learn/lock` 与 `learn --summary` 观察周报、60 秒
+  `warden redteam` 体检、公开语料库与脱敏 `warden diag` 诊断快照。
+- OpenClaw、Open WebUI 与 Hermes Agent 原生探针（含定时/无人在场
+  `triggerSource="scheduled"` fail-closed 防呆）、四平台预编译发行与强制
+  SHA-256 验签安装脚本、双语文档与正式 1.x 稳定性承诺。
 
 **v2.0 规划：**
 

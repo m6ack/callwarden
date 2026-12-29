@@ -256,6 +256,17 @@ gateway can instead record a **privacy-preserving observation log** and
        --from .callwarden/backups/policy.<ts>.<sha256-prefix>.json
    ```
 
+### Weekly observation digest
+
+Before synthesizing a draft, `warden learn --summary` prints a weekly digest
+without writing any file: time range, allow/allow_flagged/deny/need_confirm
+distribution, top tools and risk levels, filtered attack/honeypot probe
+counts and a copy-paste learn + lock next command (`--json` and `--lang zh|en`
+supported). For issue reports, `warden diag --config-dir .callwarden --out
+diag.json` exports a redacted policy/registry/audit-chain snapshot that never
+includes environment variables, secrets, raw messages, raw arguments or local
+paths.
+
 If you already have a hand-tuned base policy (custom honeypots, budgets or
 command allowlists), pass it with `--base-policy`; `learn` inherits its
 guard floors and only tightens what it observes.

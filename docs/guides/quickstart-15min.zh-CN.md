@@ -133,6 +133,22 @@ $ ./target/release/warden replay \
 （退出码 0 / 1）。`replay` 核验哈希链（篡改时精确报告首个断裂条目索引），
 并明确声明默认脱敏模式下未执行参数级决策重演（FR-AUDIT-12）。
 
+观察一周后，可先输出观察周报与可复制粘贴的下一步命令（不写草案）：
+
+```console
+$ ./target/release/warden learn --summary \
+    --observe-log .callwarden/observe.jsonl \
+    --registry .callwarden/registry.json \
+    --out .callwarden/learned-policy.json
+```
+
+提交 GitHub Issue 时，可用 `warden diag` 导出脱敏诊断快照（不含环境变量、密钥、
+原始消息、原始参数或本机路径）：
+
+```console
+$ ./target/release/warden diag --config-dir .callwarden --out diag.json
+```
+
 ## 下一步
 
 | 我想… | 阅读 |

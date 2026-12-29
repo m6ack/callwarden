@@ -8,7 +8,7 @@ Millisecond verdicts · zero cloud · zero second model · fully offline.
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/m6ack/callwarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -58,7 +58,7 @@ its audit entry in the hash chain.
 ```mermaid
 flowchart LR
     subgraph Shells [host shells — I/O lives here]
-        GW[MCP gateway] & PX[model-endpoint proxy] & CLI[warden CLI] & PY[Python / Node bindings] & PR[OpenClaw / Open WebUI probes]
+        GW[MCP gateway] & PX[model-endpoint proxy] & CLI[warden CLI] & PY[Python / Node bindings] & PR[OpenClaw / Open WebUI / Hermes probes]
     end
     subgraph Facade [WardenRuntime — no-bypass facade]
         F[evaluate ⚙ apply CAS ⚙ audit ⚙ chain]
@@ -97,11 +97,11 @@ single tampered byte aborts before anything is written):
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local, override with --prefix)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.0.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.1.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.0.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.1.0"
 ```
 
 For offline or air-gapped machines, download the archive plus `SHA256SUMS.txt`
@@ -157,7 +157,7 @@ What the demo shows (abridged real output):
 
 | Component | Path | Responsibility |
 |---|---|---|
-| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `redteam` |
+| `warden` CLI | [`crates/callwarden-cli/`](crates/callwarden-cli/) | `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn` / `lock` (least-privilege synthesis), `learn --summary` (observation digest), `redteam`, `diag` (redacted diagnostic snapshot) |
 | 60-second security check | `warden redteam` | 100% dry-run replay of the bundled 49-attack corpus (9 categories) and 505-case bilingual benign corpus with P50/P99 latency, false-block and false-flag gates, plus optional live Ollama sampling |
 | Public benchmark corpora | [`benchmarks/`](benchmarks/README.md) | strict-JSON attack corpus v1, benign corpus v1 (300 tool cases, 30 near-miss cases), 14-tool benchmark registry |
 
@@ -167,7 +167,7 @@ What the demo shows (abridged real output):
 |---|---|---|
 | Python binding | [`bindings/python/`](bindings/python/README.md) | zero-dependency stdlib `ctypes` binding over the `cw_*` ABI, ≤15-line quickstart |
 | Node binding | [`bindings/node/`](bindings/node/README.md) | zero-dependency ESM binding (default local `warden eval-pipe` transport, optional `koffi` FFI hook) |
-| Native probes | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw lifecycle hooks, Open WebUI Python Filter plugin and Hermes Agent probe/decorator, each with an honest coverage matrix & trust boundary |
+| Native probes | [`probes/openclaw/`](probes/openclaw/COVERAGE.md) · [`probes/openwebui/`](probes/openwebui/COVERAGE.md) · [`probes/hermes/`](probes/hermes/COVERAGE.md) | OpenClaw lifecycle hooks, Open WebUI Python Filter plugin and Hermes Agent probe/decorator (including unattended/scheduled `NEED_CONFIRM` fail-closed guards), each with an honest coverage matrix & trust boundary |
 | Distribution & docs | [`.github/workflows/release.yml`](.github/workflows/release.yml) · [`scripts/`](scripts/) | four-target release packaging with `SHA256SUMS.txt`, mandatory-verified installers, local packaging, EN/ZH documentation parity gate, six-scenario E2E verifier |
 | Stability policy | [`docs/STABILITY.md`](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` schemas, reason codes, C ABI, CLI/gateway interfaces and audit chain format |
 
@@ -183,12 +183,13 @@ What the demo shows (abridged real output):
 | full C ABI JSON round-trip, 8 KB | 1.20 ms | P99 ≤ 2 ms |
 | `warden redteam` (49 attacks + 505 benign) | 11 ms | CI gate < 2 s |
 | `callwarden-gateway` binary | 3.84 MiB | ≤ 20 MiB |
-| `warden` binary | 4.77 MiB | ≤ 20 MiB |
+| `warden` binary | 4.87 MiB | ≤ 20 MiB |
 | `libcallwarden_ffi.dylib` (stripped) | 3.35 MiB | ≤ 5 MiB |
 
-Full-stack test suite: **104 Rust tests** (incl. the 55-vector conformance
-exam), **9 Python binding tests**, **9 Open WebUI probe tests**, **10 Node
-binding tests** and **6 OpenClaw probe tests** — all green.
+Full-stack test suite: **107 Rust tests** (incl. the 55-vector conformance
+exam), **9 Python binding tests**, **10 Open WebUI probe tests**, **13 Hermes
+probe tests**, **10 Node binding tests** and **7 OpenClaw probe tests** — all
+green.
 
 The public [benchmark report](docs/BENCHMARK.md) publishes reproducible
 offline results (49/49 attacks intercepted, 0/300 benign tool false blocks,
@@ -196,6 +197,9 @@ offline results (49/49 attacks intercepted, 0/300 benign tool false blocks,
 host, model-proxy latency measurements and an honest list of limitations.
 *Honesty note: the Raspberry Pi 4B reference-hardware benchmark is still not
 measured; all numbers above are from Apple Silicon / GPU hosts.*
+
+For a 30-second narrated terminal tour (Chinese or English), run
+`scripts/demo_showcase.sh` and see the [showcase guide](docs/SHOWCASE.md).
 
 Start with the [15-minute quickstart](docs/guides/quickstart-15min.md), or
 run the full local six-scenario verification against release binaries:
@@ -227,6 +231,7 @@ $ python3 examples/m2_ollama_lab.py --mode guarded --keep-ui-open
 | [Edge platforms](docs/guides/edge-platforms.md) | Raspberry Pi 4B ARM64 and experimental Android/Termux guidance (EN · [中文](docs/guides/edge-platforms.zh-CN.md)) |
 | [Benchmark report](docs/BENCHMARK.md) | reproducible attack/benign results, live small-model check, proxy latency, limitations (EN · [中文](docs/BENCHMARK.zh-CN.md)) |
 | [Stability policy](docs/STABILITY.md) | SemVer 2.0.0 compatibility promises for `1.x` (EN · [中文](docs/STABILITY.zh-CN.md)) |
+| [Showcase](docs/SHOWCASE.md) | 30-second community demo, positioning and honest limits (EN · [中文](docs/SHOWCASE.zh-CN.md)) |
 | [Probe coverage](probes/openclaw/COVERAGE.md) · [Open WebUI coverage](probes/openwebui/COVERAGE.md) | coverage matrices, trust boundaries and four-entry comparison |
 | [Architecture](docs/ARCHITECTURE.md) | crate graph, kernel contract, 9-stage pipeline, audit chain |
 | [Schemas](specs/SCHEMA-v1.md) | frozen data contracts (policy/capability/decision/confirm/audit) |
@@ -253,16 +258,19 @@ C/C++ hosts use the flat `cw_*` ABI in
 
 ## Scope & roadmap (honest version)
 
-**Available in v1.0.0:**
+**Available in v1.1.0:**
 
 - Deterministic Rust core, C ABI + no-bypass facade, 55/55 conformance exam,
   Python/Node bindings and the `warden` CLI.
 - MCP stdio gateway with loopback anti-phishing confirmation cards,
   model-endpoint proxy with 256-byte streaming leak guard, least-privilege
-  `warden learn/lock`, 60-second `warden redteam` check and public corpora.
-- OpenClaw and Open WebUI native probes, four-platform prebuilt releases
-  with SHA-256-verified installers, bilingual user documentation and a formal
-  1.x stability policy.
+  `warden learn/lock` + `learn --summary` observation digest, 60-second
+  `warden redteam` check, public corpora and redacted `warden diag`
+  diagnostic snapshots.
+- OpenClaw, Open WebUI and Hermes Agent native probes with unattended
+  `triggerSource="scheduled"` fail-closed guards, four-platform prebuilt
+  releases with SHA-256-verified installers, bilingual user documentation and
+  a formal 1.x stability policy.
 
 **Planned for v2.0:**
 

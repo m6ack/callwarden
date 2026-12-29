@@ -142,6 +142,23 @@ conclusion (exit code 0 / 1). `replay` verifies the hash chain, reports the
 first broken entry index if tampered, and explicitly states that default
 summary-mode logs were not re-executed at the parameter level (FR-AUDIT-12).
 
+After a week of observations, print a digest and copy-paste next command
+without writing a draft:
+
+```console
+$ ./target/release/warden learn --summary \
+    --observe-log .callwarden/observe.jsonl \
+    --registry .callwarden/registry.json \
+    --out .callwarden/learned-policy.json
+```
+
+When filing a bug report, export a redacted diagnostic snapshot (no
+environment variables, secrets, raw messages, raw arguments or local paths):
+
+```console
+$ ./target/release/warden diag --config-dir .callwarden --out diag.json
+```
+
 ## Next steps
 
 | I want to… | Read |

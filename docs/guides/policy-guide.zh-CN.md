@@ -231,5 +231,14 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
        --from .callwarden/backups/policy.<时间戳>.<sha256 前缀>.json
    ```
 
+### 观察摘要周报
+
+生成草案前，可先用 `warden learn --summary` 查看观察周报（不写任何文件）：
+时间范围、放行/标记放行/拦截/需确认分布、按工具与风险等级 Top 统计、已过滤
+的攻击/蜜罐试探次数，以及可复制粘贴的 learn + lock 下一步命令（支持 `--json`
+与 `--lang zh|en`）。提交 Issue 时，`warden diag --config-dir .callwarden --out
+diag.json` 可导出脱敏的策略/能力清单/审计链快照，绝不含环境变量、密钥、原始
+消息、原始参数或本机路径。
+
 如果你已有手调基座策略（自定义蜜罐、预算或命令白名单），用
 `--base-policy` 传入即可：`learn` 会继承其防线，只做基于观察的收紧。

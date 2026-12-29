@@ -20,10 +20,10 @@ Use a 64-bit Raspberry Pi OS (aarch64) image. Download the ARM64 archive and
 
 ```console
 $ cd /tmp
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.0.0/callwarden-v1.0.0-aarch64-unknown-linux-gnu.tar.gz
-$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.0.0/SHA256SUMS.txt
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz
+$ curl -fLO https://github.com/m6ack/callwarden/releases/download/v1.1.0/SHA256SUMS.txt
 $ sha256sum --ignore-missing -c SHA256SUMS.txt
-$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.0.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
+$ mkdir -p /tmp/cw-pi && tar -xzf callwarden-v1.1.0-aarch64-unknown-linux-gnu.tar.gz -C /tmp/cw-pi
 $ /tmp/cw-pi/bin/warden --version
 ```
 
@@ -31,7 +31,7 @@ Or use the one-line installer with explicit SHA-256 verification:
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh \
-    | sh -s -- --version v1.0.0 --prefix "$HOME/.local"
+    | sh -s -- --version v1.1.0 --prefix "$HOME/.local"
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
 ```

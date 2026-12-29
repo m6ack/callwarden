@@ -4,6 +4,65 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.1.0] - 2026-12-29
+
+Community ecosystem and operations release: a native Hermes Agent probe,
+one-command redacted diagnostics, an observation summary digest, unattended
+scheduled-trigger fail-closed guards, automated Release notes and a 30-second
+community showcase.
+
+### Added
+
+- **Hermes Agent native probe** (`probes/hermes/`): zero-dependency Python
+  3.9+ `CallWardenHermesProbe` with `before_tool_call` (structured verdicts,
+  confirmation callback or fail-closed default, `GW-016` fail-closed when the
+  engine is unavailable), `after_tool_result` (secret/canary redaction `GW-018`
+  + session taint lift), `on_user_message` (injection flags `GW-017` + taint
+  lift), skill/memory SHA-256 integrity drift checks, a one-line
+  `guard_tool(probe, tool_name)` decorator, bilingual `COVERAGE.md` and a
+  13-test stdlib `unittest` suite wired into CI and the E2E verifier.
+- **`warden diag`**: redacted one-command diagnostic snapshot
+  (`--config-dir`, `--audit`, `--out`, `--json`) with version, OS/arch,
+  policy/registry validity and counts, risk distribution, audit-chain health
+  (entries, latest hash, broken index, recent error count) — never including
+  environment variables, secrets, raw messages, raw arguments or local paths.
+- **`warden learn --summary`**: weekly observation digest with time range,
+  total calls, allow/allow_flagged/deny/need_confirm distribution, top tools
+  and risk levels, filtered attack/honeypot probe counts and a copy-paste
+  learn + lock next command (bilingual human report and `--json`).
+- **Unattended / scheduled trigger fail-closed guard**: all three native
+  probes (OpenClaw `triggerSource:"scheduled"`, Open WebUI and Hermes
+  `trigger_source` / `triggerSource`) now fail closed immediately on
+  `NEED_CONFIRM` with a clear scheduled/unattended `how_to_fix`, without
+  invoking interactive confirmation callbacks; coverage matrices and tests
+  updated.
+- **Automated GitHub Release notes**: `release.yml` now extracts the matching
+  `CHANGELOG.md` section into `release-notes.md` and passes it to
+  `softprops/action-gh-release@v2` via `body_path`, falling back to generated
+  notes when no section matches.
+- **Community showcase**: `scripts/demo_showcase.sh` (zero-dependency
+  30-second terminal demo in Chinese/English) and bilingual
+  `docs/SHOWCASE{.zh-CN}.md` with quickstart, positioning and honest limits.
+
+### Changed
+
+- Versions aligned to **1.1.0** across Cargo workspace, Python/Node bindings,
+  OpenClaw/Open WebUI probes and the Hermes probe header.
+- README (EN/ZH), quickstart and policy guides updated for the Hermes probe,
+  `warden diag`, `warden learn --summary` and the showcase link.
+- Agent integration guide adds Hermes "Method 2" native probe setup and
+  cross-links `probes/hermes/COVERAGE.md`.
+
+### Verification
+
+- Rust workspace: 107 tests (incl. the 55-vector conformance exam);
+  Python binding 9, Open WebUI probe 10, Hermes probe 13, Node binding 10,
+  OpenClaw probe 7 — all green.
+- `scripts/verify_v1_e2e.py`: 6/6 scenarios pass.
+- Real online install of the `v1.0.0` GitHub Release archive verified with
+  SHA-256 check, `warden --version` and `warden redteam` (49/49, 0/300,
+  0/505).
+
 ## [1.0.0] - 2026-12-28
 
 First stable release: CallWarden 1.0 packages the deterministic on-device
