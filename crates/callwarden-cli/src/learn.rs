@@ -20,7 +20,7 @@ use callwarden_schema::policy::{
 use serde_json::{json, Value};
 
 use crate::common::{
-    atomic_write, load_policy, load_registry, to_pretty_json, CliError, CliResult,
+    atomic_write, format_utc, load_policy, load_registry, to_pretty_json, CliError, CliResult,
 };
 use crate::i18n::Lang;
 use crate::init::EMBEDDED_POLICY;
@@ -33,6 +33,8 @@ struct ObserveEntry {
     #[serde(default)]
     ts_ms: u64,
     tool: String,
+    #[serde(default)]
+    risk_level: Option<String>,
     verdict: String,
     #[serde(default)]
     reason_code: Option<String>,
@@ -104,6 +106,13 @@ struct LearnOptions {
     json: bool,
 }
 
+struct SummaryOptions {
+    observe_log: PathBuf,
+    registry: Option<PathBuf>,
+    out: PathBuf,
+    json: bool,
+}
+
 pub fn run_learn(args: &[String], lang: Lang) -> CliResult {
     let mut observe_log: Option<PathBuf> = None;
     let mut registry: Option<PathBuf> = None;
@@ -113,6 +122,7 @@ pub fn run_learn(args: &[String], lang: Lang) -> CliResult {
     let mut min_steps = 10u64;
     let mut policy_id: Option<String> = None;
     let mut json_output = false;
+    let mut summary = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -181,6 +191,7 @@ pub fn run_learn(args: &[String], lang: Lang) -> CliResult {
                 );
                 i += 1;
             }
+            "--summary" => summary = true,
             "--json" => json_output = true,
             other => {
                 return Err(CliError::arg(format!(
@@ -190,9 +201,19 @@ pub fn run_learn(args: &[String], lang: Lang) -> CliResult {
         }
         i += 1;
     }
+    let observe_log =
+        observe_log.ok_or_else(|| CliError::arg("--observe-log <path> is required"))?;
+    if summary {
+        let opts = SummaryOptions {
+            observe_log,
+            registry,
+            out: out.unwrap_or_else(|| PathBuf::from("draft-policy.json")),
+            json: json_output,
+        };
+        return learn_summary(&opts, lang);
+    }
     let opts = LearnOptions {
-        observe_log: observe_log
-            .ok_or_else(|| CliError::arg("--observe-log <path> is required"))?,
+        observe_log,
         registry: registry.ok_or_else(|| CliError::arg("--registry <path> is required"))?,
         out: out.ok_or_else(|| CliError::arg("--out <draft_policy.json> is required"))?,
         base_policy,
@@ -202,6 +223,233 @@ pub fn run_learn(args: &[String], lang: Lang) -> CliResult {
         json: json_output,
     };
     learn(&opts, lang)
+}
+
+fn learn_summary(opts: &SummaryOptions, lang: Lang) -> CliResult {
+    let entries = load_observe_log(&opts.observe_log)?;
+    let mut registry_risks: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(registry_path) = &opts.registry {
+        let loaded = load_registry(registry_path).map_err(CliError::fail)?;
+        for capability in &loaded.active {
+            registry_risks.insert(
+                capability.tool.clone(),
+                risk_level_str(capability.risk_level).to_string(),
+            );
+        }
+    }
+    let total = entries.len();
+    let mut allow = 0usize;
+    let mut allow_flagged = 0usize;
+    let mut deny = 0usize;
+    let mut need_confirm = 0usize;
+    let mut honeypot_probes = 0usize;
+    let mut accepted = 0usize;
+    let mut start_ms: Option<u64> = None;
+    let mut end_ms: Option<u64> = None;
+    struct ToolStat {
+        risk: String,
+        calls: usize,
+        allow: usize,
+        allow_flagged: usize,
+        deny: usize,
+        need_confirm: usize,
+    }
+    let mut tool_stats: BTreeMap<String, ToolStat> = BTreeMap::new();
+    let mut risk_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for key in ["L1", "L2", "L3", "L4", "unknown"] {
+        risk_counts.insert(String::from(key), 0);
+    }
+    for entry in &entries {
+        start_ms = Some(match start_ms {
+            Some(current) => current.min(entry.ts_ms),
+            None => entry.ts_ms,
+        });
+        end_ms = Some(match end_ms {
+            Some(current) => current.max(entry.ts_ms),
+            None => entry.ts_ms,
+        });
+        if is_accepted(entry) {
+            accepted += 1;
+        }
+        if entry.reason_code.as_deref() == Some("GW-019") {
+            honeypot_probes += 1;
+        }
+        match entry.verdict.as_str() {
+            "allow" => allow += 1,
+            "allow_flagged" => allow_flagged += 1,
+            "deny" => deny += 1,
+            "need_confirm" => need_confirm += 1,
+            _ => {}
+        }
+        let risk = entry
+            .risk_level
+            .clone()
+            .or_else(|| registry_risks.get(&entry.tool).cloned())
+            .unwrap_or_else(|| String::from("unknown"));
+        let normalized_risk = if matches!(risk.as_str(), "L1" | "L2" | "L3" | "L4") {
+            risk.clone()
+        } else {
+            String::from("unknown")
+        };
+        *risk_counts.entry(normalized_risk.clone()).or_insert(0) += 1;
+        let stat = tool_stats
+            .entry(entry.tool.clone())
+            .or_insert_with(|| ToolStat {
+                risk: normalized_risk,
+                calls: 0,
+                allow: 0,
+                allow_flagged: 0,
+                deny: 0,
+                need_confirm: 0,
+            });
+        stat.calls += 1;
+        match entry.verdict.as_str() {
+            "allow" => stat.allow += 1,
+            "allow_flagged" => stat.allow_flagged += 1,
+            "deny" => stat.deny += 1,
+            "need_confirm" => stat.need_confirm += 1,
+            _ => {}
+        }
+    }
+    let excluded = total - accepted;
+    let mut ordered_tools: Vec<(&String, &ToolStat)> = tool_stats.iter().collect();
+    ordered_tools.sort_by(|(name_a, stat_a), (name_b, stat_b)| {
+        stat_b
+            .calls
+            .cmp(&stat_a.calls)
+            .then_with(|| name_a.cmp(name_b))
+    });
+    let by_tool: Vec<Value> = ordered_tools
+        .iter()
+        .map(|(tool, stat)| {
+            json!({
+                "tool": tool,
+                "risk_level": stat.risk,
+                "calls": stat.calls,
+                "allow": stat.allow,
+                "allow_flagged": stat.allow_flagged,
+                "deny": stat.deny,
+                "need_confirm": stat.need_confirm,
+            })
+        })
+        .collect();
+    let registry_label = opts
+        .registry
+        .as_ref()
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| String::from("<registry.json>"));
+    let out_label = opts.out.display().to_string();
+    let observe_label = opts.observe_log.display().to_string();
+    let next_command = format!(
+        "warden learn --observe-log {observe_label} --registry {registry_label} --out {out_label} && warden lock --draft {out_label} --policy <live_policy.json>"
+    );
+    let start_utc = start_ms.map(format_utc);
+    let end_utc = end_ms.map(format_utc);
+    let by_risk_json = json!({
+        "L1": risk_counts.get("L1").copied().unwrap_or(0),
+        "L2": risk_counts.get("L2").copied().unwrap_or(0),
+        "L3": risk_counts.get("L3").copied().unwrap_or(0),
+        "L4": risk_counts.get("L4").copied().unwrap_or(0),
+        "unknown": risk_counts.get("unknown").copied().unwrap_or(0),
+    });
+    if opts.json {
+        let out = json!({
+            "ok": true,
+            "mode": "summary",
+            "observe_log": observe_label,
+            "time_range": {
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "start": start_utc,
+                "end": end_utc,
+            },
+            "total_calls": total,
+            "verdicts": {
+                "allow": allow,
+                "allow_flagged": allow_flagged,
+                "deny": deny,
+                "need_confirm": need_confirm,
+            },
+            "by_tool": by_tool,
+            "by_risk_level": by_risk_json,
+            "filtered": {
+                "excluded_total": excluded,
+                "learnable": accepted,
+                "honeypot_probes": honeypot_probes,
+                "denied": deny,
+                "need_confirm": need_confirm,
+            },
+            "filtered_attack_or_honeypot": excluded,
+            "next_command": next_command,
+        });
+        println!("{}", to_pretty_json(&out));
+        return Ok(0);
+    }
+    let range_text = match (&start_utc, &end_utc) {
+        (Some(start), Some(end)) => format!("{start} → {end}"),
+        _ => String::from(lang.pick("(no timestamps)", "（无时间戳）")),
+    };
+    match lang {
+        Lang::En => {
+            println!("Observation summary — {}", opts.observe_log.display());
+            println!("  Time range: {range_text}");
+            println!(
+                "  Total calls: {total} (allow {allow} · allow_flagged {allow_flagged} · deny {deny} · need_confirm {need_confirm})"
+            );
+            println!("  Top tools:");
+            if ordered_tools.is_empty() {
+                println!("    (none)");
+            }
+            for (tool, stat) in &ordered_tools {
+                println!(
+                    "    - {tool} [{}]: {} call(s) (allow {} · deny {} · need_confirm {})",
+                    stat.risk, stat.calls, stat.allow, stat.deny, stat.need_confirm
+                );
+            }
+            println!(
+                "  By risk level: L1 {} · L2 {} · L3 {} · L4 {} · unknown {}",
+                by_risk_json["L1"],
+                by_risk_json["L2"],
+                by_risk_json["L3"],
+                by_risk_json["L4"],
+                by_risk_json["unknown"]
+            );
+            println!(
+                "  Filtered attack/honeypot probes: {excluded} excluded (honeypot {honeypot_probes} · denied {deny} · need_confirm {need_confirm}; learnable {accepted})"
+            );
+            println!("  Next: {next_command}");
+        }
+        Lang::Zh => {
+            println!("观察摘要 — {}", opts.observe_log.display());
+            println!("  时间范围：{range_text}");
+            println!(
+                "  调用总数：{total}（放行 {allow} · 标记放行 {allow_flagged} · 拦截 {deny} · 需确认 {need_confirm}）"
+            );
+            println!("  按工具统计（Top）：");
+            if ordered_tools.is_empty() {
+                println!("    （无）");
+            }
+            for (tool, stat) in &ordered_tools {
+                println!(
+                    "    - {tool} [{}]：{} 次（放行 {} · 拦截 {} · 需确认 {}）",
+                    stat.risk, stat.calls, stat.allow, stat.deny, stat.need_confirm
+                );
+            }
+            println!(
+                "  按风险等级：L1 {} · L2 {} · L3 {} · L4 {} · 未知 {}",
+                by_risk_json["L1"],
+                by_risk_json["L2"],
+                by_risk_json["L3"],
+                by_risk_json["L4"],
+                by_risk_json["unknown"]
+            );
+            println!(
+                "  已自动过滤攻击/蜜罐试探：排除 {excluded} 条（蜜罐 {honeypot_probes} · 拦截 {deny} · 需确认 {need_confirm}；可学习 {accepted}）"
+            );
+            println!("  下一步：{next_command}");
+        }
+    }
+    Ok(0)
 }
 
 fn learn(opts: &LearnOptions, lang: Lang) -> CliResult {
@@ -1144,12 +1392,18 @@ USAGE:
     warden learn --observe-log <path> --registry <path> --out <draft_policy.json>
                  [--base-policy <path>] [--headroom <float>] [--min-steps <u64>]
                  [--policy-id <id>] [--json]
+    warden learn --summary --observe-log <path> [--registry <path>]
+                 [--out <draft_policy.json>] [--json]
 
 Only allow / allow_flagged observations that did not trip a honeypot are
 learned. Denied / need-confirm / GW-019 records are never turned into
 permissions. Broad risk-level allow rules are replaced by per-tool rules
 (and match.resource directory-prefix globs for path-taking tools). L4 tools
-get paired allow + confirm rules. Budgets tighten with min(base, learned).";
+get paired allow + confirm rules. Budgets tighten with min(base, learned).
+
+With --summary, no policy is written: the command prints a weekly observation
+digest (time range, verdict distribution, top tools/risk levels, filtered
+attack/honeypot probes) plus a copy-paste next command for learn + lock.";
 
 const LEARN_HELP_ZH: &str = "\
 warden learn — 从观察日志合成最小权限策略草案（FR-POL-07）
@@ -1158,11 +1412,17 @@ warden learn — 从观察日志合成最小权限策略草案（FR-POL-07）
     warden learn --observe-log <路径> --registry <路径> --out <draft_policy.json>
                  [--base-policy <路径>] [--headroom <浮点>] [--min-steps <整数>]
                  [--policy-id <标识>] [--json]
+    warden learn --summary --observe-log <路径> [--registry <路径>]
+                 [--out <draft_policy.json>] [--json]
 
 仅采纳未命中蜜罐的 allow / allow_flagged 观察记录；被拒、需确认或
 GW-019 记录绝不会被学成权限。宽泛风险等级放行规则会被逐工具精确规则
 取代（带路径参数的工具自动附加 match.resource 目录前缀 glob）；L4 工具
-自动生成 allow + confirm 配对规则；预算按 min(基座, 学习值) 只紧不松。";
+自动生成 allow + confirm 配对规则；预算按 min(基座, 学习值) 只紧不松。
+
+配合 --summary 时不写策略：直接输出观察周报（时间范围、放行/拦截/需确认
+分布、按工具与风险等级 Top 统计、已过滤的攻击/蜜罐试探次数）并附一条可
+复制粘贴的 learn + lock 下一步命令。";
 
 const LOCK_HELP_EN: &str = "\
 warden lock — validate, back up and atomically apply a policy draft

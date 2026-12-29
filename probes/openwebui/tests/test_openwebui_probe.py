@@ -213,6 +213,35 @@ class OpenWebUIProbeTests(unittest.TestCase):
         finally:
             probe.close()
 
+    def test_scheduled_trigger_need_confirm_fails_closed(self):
+        probe = self.make_filter()
+        try:
+            result = probe.guard_tool_call(
+                "file_delete",
+                {"path": "/tmp/scheduled.txt"},
+                __user__={"id": "scheduled-user"},
+                trigger_source="scheduled",
+            )
+            self.assertTrue(result["blocked"], result)
+            self.assertEqual(result["verdict"], "need_confirm")
+            self.assertEqual(result["reason_code"], "GW-010")
+            self.assertEqual(result["trigger_source"], "scheduled")
+            self.assertTrue(result.get("unattended_blocked"))
+            self.assertIn("Scheduled/unattended", result["how_to_fix"])
+            self.assertIn("Scheduled/unattended", result["summary"])
+            # The triggerSource camelCase alias works identically.
+            alias = probe.guard_tool_call(
+                "file_delete",
+                {"path": "/tmp/scheduled2.txt"},
+                __user__={"id": "scheduled-user-2"},
+                triggerSource="scheduled",
+            )
+            self.assertTrue(alias["blocked"], alias)
+            self.assertEqual(alias["reason_code"], "GW-010")
+            self.assertEqual(alias["trigger_source"], "scheduled")
+        finally:
+            probe.close()
+
     # ── engine unavailable: high-risk fail-closed GW-016 ────────────────
     def test_engine_unavailable_fails_closed_gw016_for_high_risk(self):
         probe = self.make_filter(policy_path="/nonexistent/policy.json")

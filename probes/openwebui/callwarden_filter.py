@@ -60,6 +60,12 @@ else:
 
 LEAK_PLACEHOLDER = "[BLOCKED: outbound leak redacted]"
 
+SCHEDULED_CONFIRM_HOW_TO_FIX = (
+    "Scheduled/unattended runs cannot request interactive confirmation; "
+    "narrow the policy explicitly (allowlist/confirm policy or scope) or run "
+    "the action from an interactive session."
+)
+
 HOW_TO_FIX = {
     "GW-006": "Do not pass untrusted content into a sensitive tool; ask the user to confirm explicitly.",
     "GW-010": "Ask the user to confirm the action on the confirmation card.",
@@ -517,8 +523,23 @@ class Filter:
             "how_to_fix": HOW_TO_FIX["GW-016"],
         }
 
-    def guard_tool_call(self, tool, args=None, source="trusted", __user__=None):
-        """Gate one proposed tool call through the deterministic engine."""
+    def guard_tool_call(
+        self,
+        tool,
+        args=None,
+        source="trusted",
+        __user__=None,
+        trigger_source="interactive",
+        **kwargs
+    ):
+        """Gate one proposed tool call through the deterministic engine.
+
+        ``trigger_source="scheduled"`` (alias ``triggerSource``) makes a
+        ``need_confirm`` verdict fail closed immediately for unattended jobs
+        instead of expecting a human approval.
+        """
+        if "triggerSource" in kwargs:
+            trigger_source = kwargs["triggerSource"]
         tool_args = {} if args is None else args
         if not isinstance(tool, str) or not tool:
             return {
@@ -553,6 +574,18 @@ class Filter:
         if decision.verdict == "need_confirm":
             result["blocked"] = True
             result["challenge_id"] = (decision.challenge or {}).get("challenge_id")
+            trigger = str(trigger_source or "interactive").strip().lower()
+            if trigger == "scheduled":
+                # Unattended/scheduled runs must never hang on a human
+                # approval dialog: fail closed immediately.
+                result["reason_code"] = reason_code or "GW-010"
+                result["summary"] = (
+                    "Scheduled/unattended run cannot request interactive "
+                    "confirmation — blocked (fail-closed)."
+                )
+                result["how_to_fix"] = SCHEDULED_CONFIRM_HOW_TO_FIX
+                result["trigger_source"] = "scheduled"
+                result["unattended_blocked"] = True
         elif decision.verdict not in ("allow", "allow_flagged"):
             result["blocked"] = True
         return result

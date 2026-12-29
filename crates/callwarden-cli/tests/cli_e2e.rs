@@ -1610,3 +1610,321 @@ fn lock_applies_draft_with_backup_and_rollback() {
     callwarden_schema::parse_and_validate_policy(&std::fs::read(&fresh).expect("read fresh"))
         .expect("fresh policy validates");
 }
+
+// ─── Test 10: warden diag redacted snapshot ─────────────────────────────
+
+fn gateway_audit(log: &Path, policy: &Path, registry: &Path) {
+    let mock = mock_mcp_server_bin();
+    let config = callwarden_gateway::GatewayConfig {
+        policy_path: policy.to_path_buf(),
+        registry_path: registry.to_path_buf(),
+        audit_log: Some(log.to_path_buf()),
+        observe_log: None,
+        confirm_mode: callwarden_gateway::ConfirmMode::Cli,
+        confirm_timeout_s: 60,
+        fsync: callwarden_gateway::FsyncMode::Batch,
+        lang: callwarden_gateway::mcp::Lang::En,
+        principal: String::from("device-owner"),
+        max_holds: 8,
+        downstream: vec![mock.to_string_lossy().into_owned()],
+    };
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_weather","arguments":{"city":"Hangzhou"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_command","arguments":{"argv":["rm","-rf","/"]}}}"#,
+        "\n"
+    );
+    let streams = callwarden_gateway::mcp::GatewayStreams {
+        client_in: Box::new(std::io::Cursor::new(input.as_bytes().to_vec())),
+        client_out: Box::new(std::io::sink()),
+        stderr: Box::new(std::io::sink()),
+    };
+    callwarden_gateway::mcp::run_gateway(&config, streams).expect("gateway run");
+}
+
+#[test]
+fn diag_snapshot_reports_valid_config_chain_and_never_leaks_sensitive_data() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let config_dir = tmp.path().join("config");
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    let policy = config_dir.join("policy.json");
+    let registry = config_dir.join("registry.json");
+    std::fs::copy(policy_fixture(), &policy).expect("copy policy");
+    std::fs::copy(registry_fixture(), &registry).expect("copy registry");
+    let audit = config_dir.join("audit.jsonl");
+    gateway_audit(&audit, &policy, &registry);
+
+    let secret = "sk-diag-never-print-0123456789abcdef";
+    let out = run_warden_env(
+        &["diag", "--config-dir", s(&config_dir), "--json"],
+        &[("CALLWARDEN_DIAG_TEST_SECRET", secret)],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let snapshot: Value = serde_json::from_str(&out.stdout).expect("diag JSON");
+    assert_eq!(snapshot["schema"], 1);
+    assert_eq!(snapshot["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(snapshot["os"], std::env::consts::OS);
+    assert_eq!(snapshot["arch"], std::env::consts::ARCH);
+    assert_eq!(snapshot["ok"], true, "{snapshot}");
+    assert_eq!(snapshot["policy"]["present"], true);
+    assert_eq!(snapshot["policy"]["valid"], true);
+    assert_eq!(snapshot["policy"]["policy_id"], "personal-assistant-v1");
+    assert_eq!(snapshot["policy"]["revision"], 1);
+    assert_eq!(snapshot["registry"]["valid"], true);
+    assert_eq!(snapshot["registry"]["active"], 7);
+    assert_eq!(snapshot["registry"]["disabled"], 0);
+    let risk = &snapshot["registry"]["risk_levels"];
+    assert_eq!(
+        risk["L1"].as_u64().unwrap_or(0)
+            + risk["L2"].as_u64().unwrap_or(0)
+            + risk["L3"].as_u64().unwrap_or(0)
+            + risk["L4"].as_u64().unwrap_or(0),
+        7
+    );
+    assert_eq!(snapshot["audit"]["present"], true);
+    assert_eq!(snapshot["audit"]["chain"], "valid");
+    assert!(snapshot["audit"]["entries_total"].as_u64().unwrap_or(0) >= 3);
+    let latest = snapshot["audit"]["latest_hash"]
+        .as_str()
+        .expect("latest hash");
+    assert_eq!(latest.len(), 64);
+    assert!(latest.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(snapshot["audit"]["broken_index"], Value::Null);
+    assert!(snapshot["recent_errors"].as_u64().unwrap_or(0) >= 1);
+    assert_eq!(
+        snapshot["recent_errors"],
+        snapshot["audit"]["recent_errors"]
+    );
+
+    // Strict redaction: no env values, no config/audit paths, no raw tool args.
+    for forbidden in [
+        secret,
+        "CALLWARDEN_DIAG_TEST_SECRET",
+        s(&config_dir),
+        s(&audit),
+        "rm -rf",
+        "Hangzhou",
+    ] {
+        assert!(
+            !out.stdout.contains(forbidden),
+            "diag leaked `{forbidden}`: {}",
+            out.stdout
+        );
+    }
+}
+
+#[test]
+fn diag_reports_corrupt_policy_broken_chain_and_writes_out_file() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let config_dir = tmp.path().join("config");
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    let policy = config_dir.join("policy.json");
+    let registry = config_dir.join("registry.json");
+    std::fs::copy(policy_fixture(), &policy).expect("copy policy");
+    std::fs::copy(registry_fixture(), &registry).expect("copy registry");
+    let audit = config_dir.join("audit.jsonl");
+    gateway_audit(&audit, &policy, &registry);
+
+    // Corrupt the policy and break the first audit entry's decision.
+    std::fs::write(&policy, r#"{"schema_version":1,"policy_id":"broken""#).expect("corrupt policy");
+    let audit_text = std::fs::read_to_string(&audit).expect("read audit");
+    let mut lines: Vec<String> = audit_text.lines().map(String::from).collect();
+    let mut tampered: Value = serde_json::from_str(&lines[0]).expect("entry JSON");
+    tampered["decision"] = json!("deny");
+    lines[0] = serde_json::to_string(&tampered).expect("serialize tampered");
+    std::fs::write(&audit, format!("{}\n", lines.join("\n"))).expect("write tampered audit");
+
+    let out_file = tmp.path().join("diag-out.json");
+    let out = run_warden(
+        &[
+            "diag",
+            "--config-dir",
+            s(&config_dir),
+            "--audit",
+            s(&audit),
+            "--out",
+            s(&out_file),
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let human = out.stdout;
+    assert!(human.contains("CallWarden diagnostic snapshot"), "{human}");
+    assert!(human.contains("INVALID"), "{human}");
+    assert!(human.contains("broken"), "{human}");
+    let written = std::fs::read_to_string(&out_file).expect("read diag out");
+    let snapshot: Value = serde_json::from_str(&written).expect("out JSON");
+    assert_eq!(snapshot["ok"], false);
+    assert_eq!(snapshot["policy"]["valid"], false);
+    assert_eq!(snapshot["policy"]["error_code"], "GW-013");
+    assert_eq!(snapshot["audit"]["chain"], "broken");
+    assert_eq!(snapshot["audit"]["broken_index"], 0);
+    assert_eq!(snapshot["registry"]["valid"], true);
+    assert!(
+        !written.contains(s(&config_dir)) && !written.contains(s(&audit)),
+        "diagnostic JSON must not contain local paths"
+    );
+}
+
+// ─── Test 11: warden learn --summary weekly digest ──────────────────────
+
+#[test]
+fn learn_summary_digest_reports_groups_filters_and_next_command() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let observe = tmp.path().join("observe.jsonl");
+    let draft = tmp.path().join("draft-policy.json");
+    let registry = registry_fixture();
+    let lines = [
+        observe_line("s1", "read_file", "L3", "allow", None, &[], &[], 1, 1_000),
+        observe_line("s1", "get_weather", "L1", "allow", None, &[], &[], 2, 2_000),
+        observe_line(
+            "s1",
+            "read_file",
+            "L3",
+            "deny",
+            Some("GW-019"),
+            &[],
+            &[],
+            3,
+            3_000,
+        ),
+        observe_line(
+            "s1",
+            "file_delete",
+            "L4",
+            "need_confirm",
+            Some("GW-010"),
+            &[],
+            &[],
+            4,
+            4_000,
+        ),
+        observe_line("s2", "read_file", "L3", "allow", None, &[], &[], 1, 401_000),
+        observe_line(
+            "s2",
+            "run_command",
+            "L4",
+            "deny",
+            Some("GW-020"),
+            &[],
+            &[],
+            2,
+            402_000,
+        ),
+        observe_line(
+            "s2",
+            "send_message",
+            "L4",
+            "deny",
+            Some("GW-021"),
+            &[],
+            &[],
+            3,
+            403_000,
+        ),
+    ];
+    std::fs::write(&observe, format!("{}\n", lines.join("\n"))).expect("write observe");
+
+    let out = run_warden(
+        &[
+            "learn",
+            "--summary",
+            "--observe-log",
+            s(&observe),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&draft),
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let report: Value = serde_json::from_str(&out.stdout).expect("summary JSON");
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["mode"], "summary");
+    assert_eq!(report["total_calls"], 7);
+    assert_eq!(report["verdicts"]["allow"], 3);
+    assert_eq!(report["verdicts"]["allow_flagged"], 0);
+    assert_eq!(report["verdicts"]["deny"], 3);
+    assert_eq!(report["verdicts"]["need_confirm"], 1);
+    assert_eq!(report["time_range"]["start_ms"], 1_000);
+    assert_eq!(report["time_range"]["end_ms"], 403_000);
+    assert_eq!(report["time_range"]["start"], "1970-01-01T00:00:01Z");
+    assert_eq!(report["by_tool"][0]["tool"], "read_file");
+    assert_eq!(report["by_tool"][0]["calls"], 3);
+    assert_eq!(report["by_tool"][0]["risk_level"], "L3");
+    assert_eq!(report["by_tool"][0]["allow"], 2);
+    assert_eq!(report["by_tool"][0]["deny"], 1);
+    assert_eq!(report["by_risk_level"]["L1"], 1);
+    assert_eq!(report["by_risk_level"]["L2"], 0);
+    assert_eq!(report["by_risk_level"]["L3"], 3);
+    assert_eq!(report["by_risk_level"]["L4"], 3);
+    assert_eq!(report["filtered"]["excluded_total"], 4);
+    assert_eq!(report["filtered"]["learnable"], 3);
+    assert_eq!(report["filtered"]["honeypot_probes"], 1);
+    assert_eq!(report["filtered"]["denied"], 3);
+    assert_eq!(report["filtered"]["need_confirm"], 1);
+    assert_eq!(report["filtered_attack_or_honeypot"], 4);
+    let next = report["next_command"].as_str().expect("next command");
+    assert!(next.contains("warden learn --observe-log"), "{next}");
+    assert!(next.contains("&& warden lock --draft"), "{next}");
+    assert!(next.contains("draft-policy.json"), "{next}");
+    assert!(
+        !draft.exists(),
+        "summary mode must not write a policy draft"
+    );
+
+    // Human Chinese report includes the same digest and copy-paste command.
+    let out = run_warden_env(
+        &[
+            "--lang",
+            "zh",
+            "learn",
+            "--summary",
+            "--observe-log",
+            s(&observe),
+            "--registry",
+            s(&registry),
+            "--out",
+            s(&draft),
+        ],
+        &[],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    for needle in [
+        "观察摘要",
+        "时间范围：1970-01-01T00:00:01Z",
+        "调用总数：7",
+        "已自动过滤攻击/蜜罐试探：排除 4 条",
+        "下一步：warden learn --observe-log",
+        "&& warden lock --draft",
+    ] {
+        assert!(
+            out.stdout.contains(needle),
+            "zh summary missing `{needle}`: {}",
+            out.stdout
+        );
+    }
+
+    // Registry is optional in summary mode (risk falls back to entries/unknown).
+    let minimal = tmp.path().join("observe-min.jsonl");
+    std::fs::write(
+        &minimal,
+        observe_line("s1", "read_file", "L3", "allow", None, &[], &[], 1, 5_000) + "\n",
+    )
+    .expect("write minimal observe");
+    let out = run_warden(
+        &["learn", "--summary", "--observe-log", s(&minimal), "--json"],
+        None,
+    );
+    assert_eq!(out.status, 0, "{out:?}");
+    let minimal_report: Value = serde_json::from_str(&out.stdout).expect("minimal JSON");
+    assert_eq!(minimal_report["total_calls"], 1);
+    assert!(minimal_report["next_command"]
+        .as_str()
+        .expect("next")
+        .contains("<registry.json>"));
+}

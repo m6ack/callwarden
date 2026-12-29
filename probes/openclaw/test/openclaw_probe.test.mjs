@@ -69,6 +69,34 @@ test("beforeToolCall allows benign calls and need_confirm fails closed", async (
   }
 });
 
+test("beforeToolCall scheduled trigger fails closed without calling onNeedConfirm", async () => {
+  let called = 0;
+  const plugin = makePlugin({
+    onNeedConfirm: async () => {
+      called += 1;
+      return { approved: true };
+    },
+  });
+  try {
+    const result = await plugin.beforeToolCall({
+      tool: "file_delete",
+      args: { path: "/tmp/scheduled.txt" },
+      triggerSource: "scheduled",
+    });
+    assert.equal(result.blocked, true);
+    assert.equal(result.verdict, "need_confirm");
+    assert.equal(result.reasonCode, "GW-010");
+    assert.equal(result.retryBudget, 1);
+    assert.equal(result.triggerSource, "scheduled");
+    assert.match(result.howToFix, /Scheduled\/unattended/);
+    assert.match(result.summary, /Scheduled\/unattended/);
+    assert.ok(result.challengeId);
+    assert.equal(called, 0, "scheduled trigger must not invoke the interactive callback");
+  } finally {
+    await plugin.close();
+  }
+});
+
 test("beforeToolCall honeypot returns structured deny with GW-019", async () => {
   const plugin = makePlugin();
   try {

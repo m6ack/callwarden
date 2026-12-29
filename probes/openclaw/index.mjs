@@ -14,6 +14,9 @@ export { snapshotIntegrity, verifyIntegrity } from "./integrity.mjs";
 
 export const LEAK_PLACEHOLDER = "[BLOCKED: outbound leak redacted]";
 
+export const SCHEDULED_CONFIRM_HOW_TO_FIX =
+  "Scheduled/unattended runs cannot request interactive confirmation; narrow the policy explicitly (allowlist/confirm policy or scope) or run the action from an interactive session.";
+
 const SECRET_PATTERNS = [
   { re: /sk-[A-Za-z0-9]{16,}/g, kind: "key-openai" },
   { re: /AKIA[0-9A-Z]{16}/g, kind: "key-aws" },
@@ -145,6 +148,26 @@ export function createOpenClawPlugin({
       const challengeId = decision.challenge?.challenge_id ?? null;
       const causalWarning = decision.causalWarning;
       const reasonCode = decision.reasonCode ?? "GW-010";
+      const triggerSource = String(ctx.triggerSource ?? ctx.trigger_source ?? "interactive")
+        .trim()
+        .toLowerCase();
+      if (triggerSource === "scheduled") {
+        // Unattended/scheduled runs must never hang on a human approval
+        // dialog: fail closed immediately.
+        return {
+          blocked: true,
+          verdict: "need_confirm",
+          reasonCode,
+          summary:
+            "Scheduled/unattended run cannot request interactive confirmation — blocked (fail-closed).",
+          howToFix: SCHEDULED_CONFIRM_HOW_TO_FIX,
+          challengeId,
+          causalWarning,
+          retryBudget: 1,
+          triggerSource: "scheduled",
+          decision,
+        };
+      }
       if (typeof onNeedConfirm === "function") {
         let approved = false;
         try {

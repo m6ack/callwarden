@@ -1149,7 +1149,7 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert "SHA-256" in rejected.stderr or "SHA-256" in rejected.stdout, rejected.stderr
     assert not tampered_prefix.exists(), "tampered install must not create prefix"
     return (
-        "Python 9 + Open WebUI 9 + Hermes 12 + Node 10 + OpenClaw 6 green; package/install/tamper-reject OK "
+        "Python 9 + Open WebUI 10 + Hermes 13 + Node 10 + OpenClaw 7 green; package/install/tamper-reject OK "
         f"({version.stdout.strip()})"
     )
 

@@ -119,6 +119,39 @@ class HermesProbeTests(unittest.TestCase):
             finally:
                 denied.close()
 
+    def test_scheduled_trigger_need_confirm_fails_closed_without_callback(self):
+        calls = []
+        probe = self.make_probe(on_need_confirm=lambda info: calls.append(info) or {"approved": True})
+        try:
+            verdict = probe.before_tool_call(
+                "file_delete",
+                {"path": "/tmp/scheduled.txt"},
+                trigger_source="scheduled",
+                session_id="scheduled-user",
+            )
+            self.assertTrue(verdict["blocked"], verdict)
+            self.assertEqual(verdict["verdict"], "need_confirm")
+            self.assertEqual(verdict["reason_code"], "GW-010")
+            self.assertTrue(verdict["challenge_id"])
+            self.assertEqual(verdict["trigger_source"], "scheduled")
+            self.assertIn("Scheduled/unattended", verdict["how_to_fix"])
+            self.assertIn("Scheduled/unattended", verdict["summary"])
+            self.assertEqual(verdict["retry_budget"], 1)
+            self.assertEqual(calls, [], "scheduled trigger must not invoke the confirmation callback")
+
+            # camelCase alias works too.
+            alias = probe.before_tool_call(
+                "file_delete",
+                {"path": "/tmp/scheduled2.txt"},
+                triggerSource="scheduled",
+                session_id="scheduled-user-2",
+            )
+            self.assertTrue(alias["blocked"], alias)
+            self.assertEqual(alias["reason_code"], "GW-010")
+            self.assertEqual(calls, [])
+        finally:
+            probe.close()
+
     # ── after_tool_result: redaction + taint lift ───────────────────────
     def test_after_tool_result_redacts_and_lifts_taint(self):
         probe = self.make_probe()

@@ -465,9 +465,12 @@ class CallWardenHermesProbe:
         *,
         source="user",
         trigger_source="interactive",
+        triggerSource=None,
         session_id="default"
     ):
         """Evaluate one proposed tool call through the deterministic gate."""
+        if triggerSource is not None:
+            trigger_source = triggerSource
         tool_args = {} if args is None else args
         if not isinstance(tool_name, str) or not tool_name:
             return {

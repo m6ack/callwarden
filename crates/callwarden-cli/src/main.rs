@@ -2,6 +2,7 @@
 //! FR-AUDIT-12, NR-UX-05). Pure `std` argument parsing, no CLI framework.
 
 mod common;
+mod diag;
 mod discover;
 mod eval_pipe;
 mod i18n;
@@ -52,6 +53,7 @@ fn run() -> i32 {
     let result: Result<i32, CliError> = match command {
         "init" => init::run(rest, lang),
         "discover" => discover::run(rest, lang),
+        "diag" => diag::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
         "learn" => learn::run_learn(rest, lang),
         "lock" => learn::run_lock(rest, lang),
@@ -126,6 +128,7 @@ USAGE:
 COMMANDS:
     init        Write default policy.json, registry.json and backups/
     discover    Scan an MCP server and draft (then approve) a capability registry
+    diag        Export a redacted diagnostic snapshot for bug reports
     policy      validate | test | backup | rollback
     learn       Synthesize a least-privilege policy draft from a gateway --observe-log
     lock        Validate, back up and atomically apply a policy draft
@@ -153,6 +156,7 @@ warden — CallWarden 本地运维命令行
 命令:
     init        写出默认 policy.json、registry.json 与 backups/ 目录
     discover    扫描 MCP Server 生成能力清单草稿，并确认后生效
+    diag        导出脱敏诊断快照（用于提交 GitHub Issue）
     policy      validate | test | backup | rollback
     learn       从网关 --observe-log 观察日志合成最小权限策略草案
     lock        校验、备份并原子锁定应用策略草案
