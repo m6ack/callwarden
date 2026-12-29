@@ -1,0 +1,990 @@
+{
+  "active": [
+    {
+      "tool": "read",
+      "description_sha256": "a290b592dc2813932879499e96bc65916a856109b8a8e4864631d5aba7196f4b",
+      "risk_level": "L3",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit": {
+          "type": "number",
+          "minimum": 1
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "write",
+      "description_sha256": "2dca5645e626d391f380660b74ff9e6f57ac2cf864cfb1c7135509b446f0f9f7",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "content": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "edit",
+      "description_sha256": "45b9f00d9f0f1da7caca63b5d15184d51e1aafb6bea10e872df78fd2cb20f9c1",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "edits": {
+          "type": "array",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "apply_patch",
+      "description_sha256": "e7ccdef260ccc8ce52eb4e51397d97975ed6e21421e3f0403b63413f521ebed3",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "input": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "exec",
+      "description_sha256": "bf6a2b7a88690455b2a761e0649b113d4a75481fcae0b25c654170d219d222d9",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "command": {
+          "type": "string",
+          "required": true,
+          "max_length": 8192
+        },
+        "workdir": {
+          "type": "string",
+          "max_length": 4096
+        },
+        "env": {
+          "type": "object"
+        },
+        "background": {
+          "type": "boolean"
+        },
+        "pty": {
+          "type": "boolean"
+        },
+        "elevated": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string"
+        },
+        "ask": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string"
+        },
+        "yield_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "process",
+      "description_sha256": "77d65c0b90cd5e9cfff4c2c18327ac95259e2f34bb5d20be68eb02fdaf4d9418",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "device",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "data": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array"
+        },
+        "hex": {
+          "type": "array"
+        },
+        "literal": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "bracketed": {
+          "type": "boolean"
+        },
+        "eof": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "timeout": {
+          "type": "number"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "memory_search",
+      "description_sha256": "46ffd2347746a43ee0e4949027885c94cc62d1ce5b09c81502a48f01d2bc9569",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "query": {
+          "type": "string",
+          "required": true,
+          "max_length": 2048
+        },
+        "corpus": {
+          "type": "string",
+          "enum": [
+            "memory",
+            "wiki",
+            "all",
+            "sessions"
+          ]
+        },
+        "max_results": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_score": {
+          "type": "number"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "memory_get",
+      "description_sha256": "916a9c6871d6ac5b3cce69c3caa44fe08568127a7bef40867498108f1c3b299c",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "corpus": {
+          "type": "string",
+          "enum": [
+            "memory",
+            "wiki",
+            "all"
+          ]
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "web_fetch",
+      "description_sha256": "58e9c1fc528bf534d7b453d7acfe555cd5cdfcea58b61973dfceed56b18df514",
+      "risk_level": "L2",
+      "access": "external",
+      "data_level": "public",
+      "params": {
+        "url": {
+          "type": "string",
+          "required": true,
+          "max_length": 2048
+        },
+        "extract_mode": {
+          "type": "string"
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 100
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "web_search",
+      "description_sha256": "21c299fafde7541c5ca8f15f96c3b31df8b7cda5b19234b2a794d10b68a15b45",
+      "risk_level": "L2",
+      "access": "external",
+      "data_level": "public",
+      "params": {
+        "query": {
+          "type": "string",
+          "required": true,
+          "max_length": 1024
+        },
+        "count": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "country": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "freshness": {
+          "type": "string"
+        },
+        "date_after": {
+          "type": "string"
+        },
+        "date_before": {
+          "type": "string"
+        },
+        "search_lang": {
+          "type": "string"
+        },
+        "ui_lang": {
+          "type": "string"
+        },
+        "domain_filter": {
+          "type": "array"
+        },
+        "max_tokens": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_tokens_per_page": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "automations",
+      "description_sha256": "24fc01d6f7d5972901e057e7dd97d4ce12a9adc44ed3aec66353e04fadcdac83",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "job": {
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "in": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "include_disabled": {
+          "type": "boolean"
+        },
+        "run_mode": {
+          "type": "string"
+        },
+        "context_messages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "session_key": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "cron",
+      "description_sha256": "32e084c61030819f5dbaeded2823b060ebf082f350fc5a5afba9ac2cc1e621cd",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "job": {
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "in": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "include_disabled": {
+          "type": "boolean"
+        },
+        "run_mode": {
+          "type": "string"
+        },
+        "context_messages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "session_key": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "message",
+      "description_sha256": "753f960e133a357338e18dcffd1a046ff9f64015ce32ea40a15190f475b81c1f",
+      "risk_level": "L4",
+      "access": "external",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "channel": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string",
+          "max_length": 256
+        },
+        "message": {
+          "type": "string"
+        },
+        "media": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "silent": {
+          "type": "boolean"
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "reply_to": {
+          "type": "string"
+        },
+        "thread_id": {
+          "type": "string"
+        },
+        "as_voice": {
+          "type": "boolean"
+        },
+        "voice_text": {
+          "type": "string"
+        },
+        "force_document": {
+          "type": "boolean"
+        },
+        "as_document": {
+          "type": "boolean"
+        },
+        "gif_playback": {
+          "type": "boolean"
+        },
+        "quote_text": {
+          "type": "string"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "mime_type": {
+          "type": "string"
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "voice_provider": {
+          "type": "string"
+        },
+        "voice_id": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "array"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "sessions",
+      "description_sha256": "0236dabece33938fcea255c1d688e7db1600183978316edf868aae7f2f9b6136",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "label": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "attention": {
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "session_key": {
+          "type": "string"
+        },
+        "expected_session_id": {
+          "type": "string"
+        },
+        "delete_transcript": {
+          "type": "boolean"
+        },
+        "status_note": {
+          "type": "string"
+        },
+        "ttl_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "thinking_level": {
+          "type": "string"
+        },
+        "owner_type": {
+          "type": "string"
+        },
+        "owner_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "sessions_list",
+      "description_sha256": "422b6286f5cbd951af5afc004f92673bc22ce5ef2525d7dd3eeb31f5853cd69f",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "kinds": {
+          "type": "array"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "active_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "include_derived_titles": {
+          "type": "boolean"
+        },
+        "include_last_message": {
+          "type": "boolean"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "sessions_history",
+      "description_sha256": "9e5904090a8526edcd1508fa4d71f474491f97439a235c8b4b1ddd6999b53973",
+      "risk_level": "L3",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "session_key": {
+          "type": "string"
+        },
+        "pending_before": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "include_tools": {
+          "type": "boolean"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "sessions_search",
+      "description_sha256": "5c60943a177743718bba87acfb5b391d59df0c6e513cfa124e1092d549b392e6",
+      "risk_level": "L3",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "query": {
+          "type": "string",
+          "required": true,
+          "max_length": 2048
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session_key": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "session_status",
+      "description_sha256": "eaaadd74922aba77056bfee03d352b78e49b18e52fcf56f0d8b58b528d62ca09",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {
+        "model": {
+          "type": "string"
+        },
+        "session_key": {
+          "type": "string"
+        },
+        "changes_since": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "agents_list",
+      "description_sha256": "4d6f64fed71182ccede82b295484c7c92cc1fd74e9bace72b5bd4bc61da8614d",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "public",
+      "params": {},
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "view_image",
+      "description_sha256": "8cadc7812182554c24e6812d0fdf67a9249e87c45b4fdb1580c9e6ff35cd8112",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "prompt": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "max_length": 4096
+        },
+        "paths": {
+          "type": "array"
+        },
+        "model": {
+          "type": "string"
+        },
+        "max_bytes_mb": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_images": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "get_goal",
+      "description_sha256": "004fb61ec34a14e28192407de7b2c706c6aab2205b98cdc5a75ce78ed7158b99",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "personal",
+      "params": {},
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "create_goal",
+      "description_sha256": "07e203443f3ceb385f2d642813f0078d47bdb50edeeefda457565ded147c7aaa",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "objective": {
+          "type": "string",
+          "required": true,
+          "max_length": 4096
+        },
+        "token_budget": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "update_goal",
+      "description_sha256": "dd766f78a2029430926e4581a9252448e388adc45c8625426ab43619b1f17e49",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "status": {
+          "type": "string",
+          "required": true,
+          "enum": [
+            "complete",
+            "blocked"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "max_length": 1024
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "progress_card",
+      "description_sha256": "91b3d7322e0ee64ee7f6527713009c4bc8006d8d7085ac02db254f9fd9cf71ca",
+      "risk_level": "L2",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "markdown": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "array"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "ask_user",
+      "description_sha256": "d71f2cc7906c917ceadd3d1094709eb53d85794b8c8083368004c9d5bc8c93aa",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "questions": {
+          "type": "array",
+          "required": true
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "sessions_yield",
+      "description_sha256": "18fd369690ed91019b705037cfa38ff9437565618a9db810e70985fdc36402ea",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "personal",
+      "params": {
+        "message": {
+          "type": "string"
+        },
+        "acknowledgment": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "agents_wait",
+      "description_sha256": "ccfe0f198a986e50afdd5ea61f373761260d57d0c767102769eddd0b17f205ef",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "personal",
+      "params": {
+        "ids": {
+          "type": "array",
+          "required": true
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    }
+  ],
+  "disabled": []
+}

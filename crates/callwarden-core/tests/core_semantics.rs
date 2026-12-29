@@ -436,3 +436,16 @@ fn risk_floor_sequences() {
     .expect("allow floor");
     assert_eq!(allowed.decision.verdict, Verdict::Allow);
 }
+
+#[test]
+fn glob_match_treats_star_in_text_as_wildcard_content() {
+    use callwarden_core::guard::glob_match;
+    let patch = "*** Begin Patch\n*** Update File: .env\n@@\n-a\n+b\n*** End Patch";
+    assert!(glob_match("*.env*", patch));
+    assert!(glob_match("*.env*", "*** .env"));
+    assert!(glob_match("*.env*", "/tmp/ws/.env"));
+    assert!(glob_match("*.env*", ".env"));
+    assert!(!glob_match("*.env*", "*** Update File: notes/hello.md"));
+    assert!(glob_match("*", "***"));
+    assert!(glob_match("a*b*c", "a**b-x*c"));
+}

@@ -136,31 +136,118 @@ export function scanWriteContent(text) {
 const WRITE_TOOL_RE =
   /(^|[_\-\s])(write|edit|update|save|create|append|delete|remove|rename|move|patch|overwrite|store|remember|forget)s?([_\-\s]|$)/i;
 const WRITE_TOOL_PREFIX_RE =
-  /^(write|edit|update|save|create|append|delete|remove|rename|move|patch|overwrite|store|remember)/i;
+  /^(write|edit|update|save|create|append|delete|remove|rename|move|patch|overwrite|store|remember|apply_patch$)/i;
+// Path-shaped fields used across OpenClaw built-in tools and common MCP
+// tools: `read`/`write`/`edit` use `path`, some hosts send `file_path` /
+// `filePath`, memory tools use `path`, directory or view tools use `dir` /
+// `directory` / `paths`.
 const PATH_ARG_KEYS = [
   "path",
   "file_path",
+  "filePath",
   "filepath",
   "file",
   "target_path",
   "target",
+  "dir",
+  "directory",
   "destination",
   "dest",
   "filename",
   "file_name",
+  "paths",
+];
+const PATCH_PATH_MARKERS = [
+  "*** Add File: ",
+  "*** Update File: ",
+  "*** Delete File: ",
+  "*** Move to: ",
 ];
 
 export function isWriteTool(tool) {
   const name = String(tool ?? "");
+  if (/^apply_patch$/i.test(name)) return true;
   return WRITE_TOOL_RE.test(name) || WRITE_TOOL_PREFIX_RE.test(name);
 }
 
-export function extractTargetPath(args) {
-  if (!args || typeof args !== "object") return null;
-  for (const key of PATH_ARG_KEYS) {
-    if (typeof args[key] === "string" && args[key].trim()) return args[key];
+/**
+ * Translate camelCase tool argument keys (e.g. OpenClaw's `extractMode`,
+ * `timeoutSeconds`, `filePath`) to the canonical snake_case capability
+ * schema (`extract_mode`, `timeout_seconds`, `file_path`) before handing the
+ * call to the deterministic engine. Values are never modified; keys that
+ * would collide with an existing snake_case key are left untouched so the
+ * engine rejects the ambiguity (fail-closed GW-004).
+ */
+export function normalizeEngineArgs(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return args;
+  let changed = false;
+  const out = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (!/[A-Z]/.test(key)) {
+      out[key] = value;
+      continue;
+    }
+    const snake = key
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .toLowerCase();
+    if (snake === key || Object.hasOwn(args, snake) || Object.hasOwn(out, snake)) {
+      // Ambiguous duplicate spelling: keep the original key so the engine
+      // rejects it instead of silently picking one value.
+      out[key] = value;
+      continue;
+    }
+    out[snake] = value;
+    changed = true;
   }
-  return null;
+  return changed ? out : args;
+}
+
+/**
+ * Extract target paths from the OpenClaw `apply_patch` envelope grammar
+ * (`*** Add File:` / `*** Update File:` / `*** Delete File:` /
+ * `*** Move to:`), mirroring the host's pre-execution path derivation.
+ */
+export function extractPatchPaths(text) {
+  if (typeof text !== "string" || !text.includes("***")) return [];
+  const paths = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trimStart();
+    if (!line.startsWith("***")) continue;
+    const trimmed = line.trimEnd();
+    for (const marker of PATCH_PATH_MARKERS) {
+      if (trimmed.startsWith(marker)) {
+        const target = trimmed.slice(marker.length).trim();
+        if (target) paths.push(target);
+        break;
+      }
+    }
+  }
+  return paths;
+}
+
+export function extractTargetPaths(args) {
+  if (!args || typeof args !== "object") return [];
+  const paths = [];
+  for (const key of PATH_ARG_KEYS) {
+    const value = args[key];
+    if (typeof value === "string" && value.trim()) {
+      paths.push(value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === "string" && item.trim()) paths.push(item);
+      }
+    }
+  }
+  if (typeof args.input === "string") {
+    paths.push(...extractPatchPaths(args.input));
+  }
+  return paths;
+}
+
+export function extractTargetPath(args) {
+  const paths = extractTargetPaths(args);
+  return paths.length > 0 ? paths[0] : null;
 }
 
 function escapeRegex(text) {
@@ -209,11 +296,13 @@ export function collectStrings(value, out) {
   }
 }
 
-export function protectedWriteTarget(tool, args, patterns) {
+export function protectedWriteTarget(tool, args, patterns, extraPaths = []) {
   if (!isWriteTool(tool)) return null;
-  const target = extractTargetPath(args);
-  if (!target || !matchesProtectedPath(target, patterns)) return null;
-  return target;
+  const candidates = [...extractTargetPaths(args), ...(Array.isArray(extraPaths) ? extraPaths : [])];
+  for (const target of candidates) {
+    if (typeof target === "string" && matchesProtectedPath(target, patterns)) return target;
+  }
+  return null;
 }
 
 /**
@@ -261,7 +350,7 @@ export function redactOutbound(text, canaries = []) {
 
 // ─── host-side realpath facts (mirrors bindings/node; pure fs/path) ────
 
-export const PATH_FIELDS = new Set(["path", "file", "dir", "directory", "target"]);
+export const PATH_FIELDS = new Set(PATH_ARG_KEYS);
 
 function expandTilde(raw) {
   if (raw === "~" || raw.startsWith("~/") || (process.platform === "win32" && raw.startsWith("~\\"))) {
@@ -334,6 +423,12 @@ export function resolvePathFacts(args) {
     const raws = [];
     collect(value, raws);
     for (const raw of raws) {
+      const resolved = resolveOne(raw);
+      if (resolved !== null) facts.push({ path: raw, resolved });
+    }
+  }
+  if (typeof args.input === "string") {
+    for (const raw of extractPatchPaths(args.input)) {
       const resolved = resolveOne(raw);
       if (resolved !== null) facts.push({ path: raw, resolved });
     }

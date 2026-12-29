@@ -73,6 +73,29 @@ $ openclaw plugins list
 $ openclaw plugins inspect callwarden
 ```
 
+OpenClaw ships a dedicated capability registry for its built-in tools:
+[`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json).
+It registers the real OpenClaw tool names (`read`, `write`, `edit`,
+`apply_patch`, `exec`, `process`, `memory_search`, `memory_get`, `web_fetch`,
+`web_search`, `automations`/`cron`, `message`, `sessions*`, goal/progress
+helpers and more) with their parameter schemas and L1–L4 risk levels;
+`exec`/`write`/`edit`/`apply_patch`/`automations`/`message` are L4
+confirmation-gated. Use it as the plugin's `registryPath` so normal
+reads/writes/searches are not rejected as `GW-001`:
+
+```console
+$ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
+```
+
+The plugin adapts OpenClaw's real argument shapes before evaluation: `path`
+(plus `file_path`/`filePath`/`file`/`target`/`dir`/`directory` aliases for
+legacy hosts), `apply_patch` `input` patch envelopes (including the host's
+`derivedPaths`), `exec` `{ "command": "..." }` strings, and camelCase OpenClaw
+fields such as `extractMode`/`timeoutSeconds` normalized to their snake_case
+capability names. Honeypot reads (e.g. `.env`) are still blocked with `GW-019`,
+destructive `exec` commands with `GW-020`, and protected skill/memory writes
+are pre-scanned (`GW-017`) or approval-gated.
+
 Restart the OpenClaw gateway after installing. Optional configuration
 (`policyPath`, `registryPath`, `auditLogPath`, `wardenBin`, `protectedPaths`,
 `lang`) lives under `plugins.entries.callwarden.config`:

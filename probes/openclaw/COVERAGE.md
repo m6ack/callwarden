@@ -20,7 +20,7 @@ per-session state across calls via `export_state` / `import_state`.
 
 | Native hook | Behavior / 行为 | Status |
 |---|---|---|
-| `before_tool_call` (priority 90) | Deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (`title`, `description` with summary + causal warning + action, `severity` warning/critical, `timeoutMs: 60000`, `timeoutBehavior: "deny"`) which OpenClaw routes through its `/approve` flow; `ctx.jobId` marks scheduled runs so `need_confirm` fails closed with a block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine/transport failure fails closed with `GW-016`. / 原生工具闸门，拒绝即 `block: true`，需确认走 OpenClaw 原生 `/approve`，定时任务自动 fail-closed，写入前预扫与引擎缺失 `GW-016` fail-closed。 | ✅ v1.2 |
+| `before_tool_call` (priority 90) | Deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (`title`, `description` with summary + causal warning + action, `severity` warning/critical, `timeoutMs: 60000`, `timeoutBehavior: "deny"`) which OpenClaw routes through its `/approve` flow; `ctx.jobId`, `trigger: "cron"` or an `agent:<id>:cron:<jobId>` session key marks scheduled runs so `need_confirm` fails closed with a block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine/transport failure fails closed with `GW-016`. / 原生工具闸门，拒绝即 `block: true`，需确认走 OpenClaw 原生 `/approve`，定时任务自动 fail-closed，写入前预扫与引擎缺失 `GW-016` fail-closed。 | ✅ v1.2 |
 | `tool_result_persist` | Synchronous result rewrite before transcript persistence: secret shapes (`sk-`, `AKIA`, `ghp_`, PEM), high-confidence PII (synthetic CN mobile / checksum-valid ID) and planted policy canaries are replaced with `[BLOCKED: outbound leak redacted]` / `[BLOCKED: outbound PII redacted]`; non-text blocks are preserved. / transcript 落盘前同步脱敏密钥/PII/金丝雀。 | ✅ v1.2 |
 | `after_tool_call` | Records the tool result (digest + `GW-018` findings) into the OpenClaw session so the taint watermark rises. Observation-only; never blocks the agent loop. / 记录工具结果并抬升会话污点水位。 | ✅ v1.2 |
 | `message_received` | Scans inbound channel content for high-signal prompt injection (`GW-017`) and lifts that OpenClaw session's taint watermark. Observation-only. / 入站消息注入扫描并抬升对应会话污点。 | ✅ v1.2 |
@@ -36,6 +36,42 @@ started by the plugin. The legacy `index.mjs` exports remain fully supported
 and are covered by the same engine semantics. / 原生插件默认定位
 `~/.callwarden/*` 与 PATH 上的 `warden`；不启动任何额外端口；旧版 `index.mjs`
 导出保持兼容。
+
+### Built-in capability registry & argument adaptation / 内置能力清单与参数适配
+
+[`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json)
+registers the real OpenClaw built-in tools (`read`, `write`, `edit`,
+`apply_patch`, `exec`, `process`, `memory_search`, `memory_get`, `web_fetch`,
+`web_search`, `automations`/`cron`, `message`, `sessions*`, `get_goal`/
+`create_goal`/`update_goal`, `progress_card`, `ask_user`, `sessions_yield`,
+`agents_wait`, `session_status`, `sessions_list`, `sessions_history`,
+`sessions_search`, `agents_list`, `view_image`) with their L1–L4 risk levels
+and parameter schemas; `exec`/`write`/`edit`/`apply_patch`/`automations`/
+`message` are L4 confirmation-gated and unregistered tools stay default-deny
+(`GW-001`).
+
+Before evaluation the plugin adapts OpenClaw's real argument envelopes: path
+fields `path`/`file_path`/`filePath`/`file`/`target`/`dir`/`directory` (plus
+`paths`) feed host `realpath` facts and protected-write matching; `apply_patch`
+`input` envelopes extract `*** Add/Update/Delete File:` and `*** Move to:`
+targets (host `derivedPaths` are merged too); `exec` receives the real
+`{ "command": "..." }` string; and camelCase OpenClaw fields (`extractMode`,
+`timeoutSeconds`, `filePath`, ...) are normalized to the snake_case capability
+schema before the engine call (the frozen capability-v1 schema only permits
+lowercase snake_case parameter names). Honest boundary: the protected-write
+`GW-017` pre-scan is enforced by the plugin before the engine call and does
+not appear as its own `eval-pipe` audit entry; engine-mediated decisions
+(`GW-010`, `GW-019`, `GW-020`, ...) are in the audit hash chain.
+
+Verified live against OpenClaw 2026.8.35 with a real isolated Gateway + real
+LLM: normal `read` allowed, indirect prompt injection leading to a `.env` read
+blocked (`GW-019`, session quarantined), `exec` `rm -rf` / `curl | sh` blocked
+(`GW-020`), poisoned `edit` on `skills/demo.md` blocked (`GW-017`, file hash
+unchanged), clean `write` on `MEMORY.md` mapped to native `requireApproval`
+(fail-closed without an approval route, hash unchanged), and `warden replay`
+valid with `callwarden-dashboard` reporting matching counts. / 已按真实
+OpenClaw 内置工具名与参数完成适配，并在隔离真机 Gateway 与真实模型上完成
+全链路实测。
 
 ## 1. Covered mount points (legacy module) / 已覆盖挂载点（旧版模块）
 
@@ -96,6 +132,9 @@ Additional known limitations / 其他已知局限:
 metadata, hook registration/priority, both module APIs, `onNeedConfirm`,
 redaction/taint (secrets, canaries and high-confidence mobile/ID PII),
 write-time pre-scan / forced confirmation on protected paths, native
-`requireApproval` mapping, `ctx.jobId` fail-closed, engine-unavailable
-`GW-016`, `tool_result_persist` redaction, inbound injection taint and
-outbound redaction, plus integrity drift.
+`requireApproval` mapping, `ctx.jobId` / cron session-key fail-closed,
+engine-unavailable `GW-016`, `tool_result_persist` redaction, inbound
+injection taint and outbound redaction, real OpenClaw tool names and argument
+shapes (`read`/`write`/`edit`/`apply_patch`/`exec`, `file_path`/`filePath`/
+`dir`/`directory` aliases, camelCase -> snake_case normalization), plus
+integrity drift.

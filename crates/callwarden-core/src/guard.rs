@@ -17,13 +17,16 @@ pub fn glob_match(pattern: &str, text: &str) -> bool {
     let (mut pi, mut ti) = (0usize, 0usize);
     let (mut star_p, mut star_t) = (None::<usize>, 0usize);
     while ti < t.len() {
-        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
-            pi += 1;
-            ti += 1;
-        } else if pi < p.len() && p[pi] == '*' {
+        // Wildcard `*` is handled before literal equality so text that
+        // itself contains `*` (e.g. an apply_patch envelope beginning with
+        // `*** Begin Patch`) still matches globs like `*.env*`.
+        if pi < p.len() && p[pi] == '*' {
             star_p = Some(pi);
             star_t = ti;
             pi += 1;
+        } else if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
         } else if let Some(sp) = star_p {
             // Backtrack: let the last `*` absorb one more character.
             pi = sp + 1;

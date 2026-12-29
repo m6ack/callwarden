@@ -67,6 +67,27 @@ $ openclaw plugins list
 $ openclaw plugins inspect callwarden
 ```
 
+仓库内置了 OpenClaw 专属能力清单
+[`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json)：
+按真实 OpenClaw 内置工具名（`read`、`write`、`edit`、`apply_patch`、`exec`、
+`process`、`memory_search`、`memory_get`、`web_fetch`、`web_search`、
+`automations`/`cron`、`message`、`sessions*`、goal/progress 辅助工具等）、
+参数 Schema 与 L1–L4 风险等级注册，其中 `exec`/`write`/`edit`/`apply_patch`/
+`automations`/`message` 为 L4 确认门控。直接把它作为 `registryPath`，真实
+OpenClaw 的读写与检索就不会被误判为 `GW-001` 未注册：
+
+```console
+$ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
+```
+
+插件会在送审前适配 OpenClaw 的真实参数形状：`path`（以及面向旧宿主的
+`file_path`/`filePath`/`file`/`target`/`dir`/`directory` 别名）、`apply_patch`
+的 `input` 补丁信封（含宿主 `derivedPaths`）、`exec` 的
+`{ "command": "..." }` 字符串，以及 `extractMode`/`timeoutSeconds` 等
+camelCase 字段（自动归一化为能力清单的 snake_case 参数名）。蜜罐读取（如
+`.env`）仍以 `GW-019` 拦截，危险 `exec` 命令以 `GW-020` 拦截，受保护技能/
+记忆写入则先做注入预扫（`GW-017`）或强制审批。
+
 安装后重启 OpenClaw 网关。可选配置（`policyPath`、`registryPath`、
 `auditLogPath`、`wardenBin`、`protectedPaths`、`lang`）写在
 `plugins.entries.callwarden.config` 下：

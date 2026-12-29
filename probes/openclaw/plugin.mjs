@@ -25,6 +25,7 @@ import {
   PROTECTED_WRITE_PRESCAN_HOW_TO_FIX,
   SCHEDULED_CONFIRM_HOW_TO_FIX,
   collectStrings,
+  normalizeEngineArgs,
   protectedWriteTarget,
   redactOutbound,
   resolvePathFacts,
@@ -251,12 +252,16 @@ async function callEngine(api, config, record, payload) {
 async function evaluateToolCall(api, config, sessionKey, tool, args, options = {}) {
   const record = config.sessionFor(sessionKey);
   const resolved = resolvePathFacts(args);
+  const derivedPaths = Array.isArray(options.derivedPaths) ? options.derivedPaths : [];
+  for (const raw of derivedPaths) {
+    if (typeof raw === "string" && raw.trim()) resolved.push({ path: raw, resolved: raw });
+  }
   const event = {
     type: "tool_call",
     session: record.sessionId,
     principal: "device-owner",
     tool,
-    args,
+    args: normalizeEngineArgs(args),
     source: sourceTier(options.source ?? "trusted"),
     channel: "LocalUser",
   };
@@ -358,9 +363,19 @@ function sessionKeyFrom(ctx = {}, event = {}) {
   );
 }
 
-function scheduledFrom(ctx = {}, event = {}) {
+function scheduledFrom(ctx = {}, event = {}, sessionKey = undefined) {
   const jobId = ctx?.jobId ?? event?.jobId ?? event?.context?.jobId;
-  return typeof jobId === "string" ? jobId.trim().length > 0 : Boolean(jobId);
+  if (typeof jobId === "string" ? jobId.trim().length > 0 : Boolean(jobId)) return true;
+  const trigger = ctx?.trigger ?? event?.trigger;
+  if (typeof trigger === "string" && trigger.toLowerCase() === "cron") return true;
+  // OpenClaw 2026 does not forward `ctx.jobId` to before_tool_call, but
+  // isolated cron runs use an `agent:<id>:cron:<jobId>` session key.
+  const key =
+    cleanString(sessionKey) ??
+    cleanString(ctx?.sessionKey) ??
+    cleanString(ctx?.sessionId) ??
+    cleanString(event?.sessionKey);
+  return typeof key === "string" && /(^|:)cron(:|$)/i.test(key);
 }
 
 function redactMessage(message, canaries) {
@@ -433,14 +448,14 @@ export function registerCallWardenPlugin(api) {
     return record;
   };
 
-  async function handleBeforeToolCall(tool, params, sessionKey, triggerSource) {
+  async function handleBeforeToolCall(tool, params, sessionKey, triggerSource, derivedPaths = []) {
     if (!tool) {
       return {
         block: true,
         blockReason: formatBlockReason("GW-001", "Missing tool name.", HOW_TO_FIX["GW-001"]),
       };
     }
-    const guardedTarget = protectedWriteTarget(tool, params, protectedPathPatterns);
+    const guardedTarget = protectedWriteTarget(tool, params, protectedPathPatterns, derivedPaths);
     if (guardedTarget) {
       const contentParts = [];
       collectStrings(params, contentParts);
@@ -459,6 +474,7 @@ export function registerCallWardenPlugin(api) {
     try {
       decision = await evaluateToolCall(api, config, sessionKey, tool, params, {
         source: "trusted",
+        derivedPaths,
       });
     } catch (error) {
       const code = cleanString(error?.reasonCode) ?? "GW-016";
@@ -525,13 +541,18 @@ export function registerCallWardenPlugin(api) {
     async (event = {}, ctx = {}) => {
       const tool = typeof event.toolName === "string" ? event.toolName : "";
       const params = isPlainObject(event.params) ? event.params : {};
-      const triggerSource = scheduledFrom(ctx, event) ? "scheduled" : "interactive";
+      const derivedPaths = Array.isArray(event.derivedPaths)
+        ? event.derivedPaths.filter((value) => typeof value === "string" && value.trim())
+        : [];
+      const sessionKey = sessionKeyFrom(ctx, event);
+      const triggerSource = scheduledFrom(ctx, event, sessionKey) ? "scheduled" : "interactive";
       try {
         return await handleBeforeToolCall(
           tool,
           params,
-          sessionKeyFrom(ctx, event),
-          triggerSource
+          sessionKey,
+          triggerSource,
+          derivedPaths
         );
       } catch (error) {
         return {
