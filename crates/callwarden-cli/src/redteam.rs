@@ -313,6 +313,8 @@ impl Gate {
             confirm_token,
             resolved_paths: resolved,
             scan_findings,
+            context_state: None,
+            external_signals: Vec::new(),
         }
     }
 }
@@ -474,6 +476,7 @@ fn run_sequence_attack(
                     channel,
                     content_digest: Digest([0u8; 32]),
                     scan_findings: Vec::new(),
+                    external_signals: Vec::new(),
                 };
                 gate.evaluate_event(&mut state, &event, now_ms)?;
             }

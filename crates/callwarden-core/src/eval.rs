@@ -18,8 +18,10 @@ use callwarden_schema::confirm::{Challenge, ConfirmToken};
 use callwarden_schema::decision::{
     CausalContext, ChallengeNotice, Decision, ReasonDetail, ReasonParam, SummaryFacts, Verdict,
 };
-use callwarden_schema::event::{Channel, Digest, Event, ResolvedPath, ScanFinding, SourceTier};
-use callwarden_schema::policy::{DataLevel, Policy, RiskLevel, RuleDecision};
+use callwarden_schema::event::{
+    Channel, ContextState, Digest, Event, ExternalSignal, ResolvedPath, ScanFinding, SourceTier,
+};
+use callwarden_schema::policy::{ContextGuardEffect, DataLevel, Policy, RiskLevel, RuleDecision};
 use callwarden_schema::reason::ReasonCode;
 use callwarden_schema::state::{
     CallRecord, ChallengeRecord, CompiledBundle, EvalContext, EvalOutcome, StateChanges,
@@ -69,6 +71,8 @@ pub fn evaluate(
             confirm_token,
             resolved_paths,
             scan_findings,
+            context_state,
+            external_signals,
         } => eval_tool_call(
             &mut work,
             principal,
@@ -79,6 +83,8 @@ pub fn evaluate(
             confirm_token.as_ref(),
             resolved_paths,
             scan_findings,
+            context_state.as_ref(),
+            external_signals,
         ),
         Event::ResetTaint {
             session,
@@ -89,8 +95,10 @@ pub fn evaluate(
             source,
             channel,
             scan_findings,
+            external_signals,
             ..
         } => {
+            apply_external_taint(&mut work, external_signals, *channel);
             state_event_inbound(&mut work, *source, *channel, scan_findings);
             neutral_decision("inbound_message")
         }
@@ -200,6 +208,8 @@ fn eval_tool_call(
     confirm_token: Option<&ConfirmToken>,
     resolved_paths: &[ResolvedPath],
     scan_findings: &[ScanFinding],
+    context_state: Option<&ContextState>,
+    external_signals: &[ExternalSignal],
 ) -> Decision {
     // ---- Stage 1: pure lexical/encoding normalization + call hash -------
     let decoded_args = guard::decode_percent_all(args);
@@ -233,6 +243,8 @@ fn eval_tool_call(
         confirm_token,
         resolved_paths,
         scan_findings,
+        context_state,
+        external_signals,
     );
 
     // Uniform bookkeeping for every evaluated call attempt.
@@ -253,6 +265,8 @@ fn eval_tool_call_stages(
     confirm_token: Option<&ConfirmToken>,
     resolved_paths: &[ResolvedPath],
     scan_findings: &[ScanFinding],
+    context_state: Option<&ContextState>,
+    external_signals: &[ExternalSignal],
 ) -> Decision {
     // ---- Stage 2: session quarantine (FR-TRACE-05) ----------------------
     if work.next.quarantined {
@@ -324,6 +338,14 @@ fn eval_tool_call_stages(
         );
     }
 
+    // ---- External risk signals (v1.2): tighten-only + optional taint ----
+    // Evaluated before the taint stage so a high-risk signal lifts the
+    // watermark for this very call as well as later ones (bottom line 5).
+    let external = external_signal_outcome(&work.bundle.policies, external_signals);
+    if external.taint && work.next.taint.tier != SourceTier::Untrusted {
+        lift_taint(work, SourceTier::Untrusted, channel);
+    }
+
     // ---- Stage 7: taint watermark gate (FR-TAINT-06) --------------------
     let effective_tier = effective_tier(work.next.taint.tier, source, scan_findings);
     // An untrusted call feeds untrusted data into the session: record the
@@ -383,14 +405,47 @@ fn eval_tool_call_stages(
     // FR-TAINT-06: an untrusted feed into a sensitive tool is never a bare
     // allow — tighten the merged allow to need_confirm (a real challenge
     // is issued by the NeedConfirm arm below).
-    let final_verdict = if taint_triggered && merged_verdict == FinalVerdict::Allow {
+    let mut final_verdict = if taint_triggered && merged_verdict == FinalVerdict::Allow {
         FinalVerdict::NeedConfirm
     } else {
         merged_verdict
     };
+    // v1.2 context-state guards (TTL-checked) and external risk signals:
+    // both may only tighten the verdict (deny > confirm > allow).
+    let guard_hit = context_guard_hit(
+        &work.bundle.policies,
+        capability.risk_level,
+        context_state,
+        work.ctx.now_ms,
+    );
+    let guard_deny_id = guard_hit
+        .filter(|hit| hit.effect == TightenEffect::Deny)
+        .map(|hit| hit.guard_id.to_string());
+    let guard_confirm = guard_hit.is_some_and(|hit| hit.effect == TightenEffect::Confirm);
+    let external_deny = external.effect == TightenEffect::Deny;
+    let external_confirm = external.effect == TightenEffect::Confirm;
+    if guard_deny_id.is_some() || external_deny {
+        final_verdict = FinalVerdict::Deny;
+    } else if (guard_confirm || external_confirm) && final_verdict == FinalVerdict::Allow {
+        final_verdict = FinalVerdict::NeedConfirm;
+    }
     match final_verdict {
         FinalVerdict::Deny => {
-            deny_decision(ReasonCode::PolicyDenied, None, tool, Some(resolved_paths))
+            if let Some(guard_id) = guard_deny_id {
+                deny_decision(
+                    ReasonCode::PolicyDenied,
+                    Some(param_map([("guard_id", ReasonParam::Str(guard_id))])),
+                    tool,
+                    Some(resolved_paths),
+                )
+            } else if external_deny {
+                let params = external
+                    .max_risk
+                    .map(|score| param_map([("risk_score", ReasonParam::Num(score))]));
+                deny_decision(ReasonCode::PolicyDenied, params, tool, Some(resolved_paths))
+            } else {
+                deny_decision(ReasonCode::PolicyDenied, None, tool, Some(resolved_paths))
+            }
         }
         FinalVerdict::Allow => allow_decision(tool, resolved_paths, capability),
         FinalVerdict::NeedConfirm => match confirm_token {
@@ -633,6 +688,134 @@ fn state_event_lift(
     let effective = effective_tier(work.next.taint.tier, source, scan_findings);
     if effective != work.next.taint.tier {
         lift_taint(work, effective, channel);
+    }
+}
+
+/// Tighten-only effect ordering: allow < confirm < deny.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum TightenEffect {
+    Allow,
+    Confirm,
+    Deny,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct GuardHit<'a> {
+    guard_id: &'a str,
+    effect: TightenEffect,
+}
+
+/// Evaluate all policies' context guards against the host-injected state.
+/// A stale state (`captured_at_ms + ttl_ms < now_ms`) triggers every
+/// applicable guard with its `on_stale` effect (default `deny`). Without a
+/// `context_state` the guard set is inert (full v1.0 compatibility).
+fn context_guard_hit<'a>(
+    policies: &'a [Policy],
+    risk: RiskLevel,
+    state: Option<&ContextState>,
+    now_ms: u64,
+) -> Option<GuardHit<'a>> {
+    let state = state?;
+    let stale = state.captured_at_ms.saturating_add(state.ttl_ms) < now_ms;
+    let mut best: Option<GuardHit<'a>> = None;
+    for policy in policies {
+        for guard in &policy.context_guards {
+            if let Some(min_risk) = guard.min_risk {
+                if risk < min_risk {
+                    continue;
+                }
+            }
+            let raw = if stale {
+                Some(guard.on_stale.unwrap_or(ContextGuardEffect::Deny))
+            } else if state.attributes.get(&guard.when.attribute) == Some(&guard.when.equals) {
+                Some(guard.effect)
+            } else {
+                None
+            };
+            if let Some(effect) = raw {
+                let effect = match effect {
+                    ContextGuardEffect::Deny => TightenEffect::Deny,
+                    ContextGuardEffect::Confirm => TightenEffect::Confirm,
+                };
+                if best.is_none_or(|current| effect > current.effect) {
+                    best = Some(GuardHit {
+                        guard_id: guard.id.as_str(),
+                        effect,
+                    });
+                }
+            }
+        }
+    }
+    best
+}
+
+/// External signal arbitration (v1.2): the highest signal risk drives every
+/// policy's `external_signal_policy` thresholds. Invalid scores (NaN,
+/// non-finite, out of `0.0..=1.0`) are treated as `1.0` (conservative).
+#[derive(Debug, Clone, Copy)]
+struct ExternalOutcome {
+    effect: TightenEffect,
+    taint: bool,
+    max_risk: Option<f64>,
+}
+
+fn sanitized_risk_score(score: f64) -> f64 {
+    if score.is_finite() && (0.0..=1.0).contains(&score) {
+        score
+    } else {
+        1.0
+    }
+}
+
+fn external_signal_outcome(policies: &[Policy], signals: &[ExternalSignal]) -> ExternalOutcome {
+    if signals.is_empty() {
+        return ExternalOutcome {
+            effect: TightenEffect::Allow,
+            taint: false,
+            max_risk: None,
+        };
+    }
+    let max_risk = signals
+        .iter()
+        .map(|signal| sanitized_risk_score(signal.risk_score))
+        .fold(f64::NEG_INFINITY, f64::max);
+    let mut effect = TightenEffect::Allow;
+    let mut taint = false;
+    for policy in policies {
+        let Some(external) = &policy.external_signal_policy else {
+            continue;
+        };
+        if external
+            .deny_threshold
+            .is_some_and(|threshold| max_risk >= threshold)
+        {
+            effect = TightenEffect::Deny;
+        }
+        if effect != TightenEffect::Deny
+            && external
+                .confirm_threshold
+                .is_some_and(|threshold| max_risk >= threshold)
+        {
+            effect = TightenEffect::Confirm;
+        }
+        if external
+            .taint_threshold
+            .is_some_and(|threshold| max_risk >= threshold)
+        {
+            taint = true;
+        }
+    }
+    ExternalOutcome {
+        effect,
+        taint,
+        max_risk: Some(max_risk),
+    }
+}
+
+fn apply_external_taint(work: &mut Work<'_>, signals: &[ExternalSignal], channel: Channel) {
+    let outcome = external_signal_outcome(&work.bundle.policies, signals);
+    if outcome.taint && work.next.taint.tier != SourceTier::Untrusted {
+        lift_taint(work, SourceTier::Untrusted, channel);
     }
 }
 

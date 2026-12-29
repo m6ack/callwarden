@@ -135,6 +135,40 @@
         "on_untrusted_watermark": { "enum": ["confirm_or_deny_for_L3_L4"] },
         "reset": { "enum": ["explicit_only"] }
       }
+    },
+    "context_guards": {
+      "type": "array",
+      "description": "Additive v1.2 tighten-only context-state guards (host-attested attributes with TTL; stale state falls back to on_stale, default deny).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "when", "effect"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "minLength": 1, "maxLength": 64 },
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["attribute", "equals"],
+            "properties": {
+              "attribute": { "type": "string", "minLength": 1 },
+              "equals": {}
+            }
+          },
+          "min_risk": { "enum": ["L1", "L2", "L3", "L4"] },
+          "effect": { "enum": ["deny", "confirm"] },
+          "on_stale": { "enum": ["deny", "confirm"] }
+        }
+      }
+    },
+    "external_signal_policy": {
+      "type": "object",
+      "description": "Additive v1.2 external risk-signal thresholds (0.0..=1.0). External signals may only tighten (deny/confirm) or lift taint, never relax a kernel decision.",
+      "additionalProperties": false,
+      "properties": {
+        "deny_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "confirm_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "taint_threshold": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
     }
   }
 }

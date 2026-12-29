@@ -62,6 +62,8 @@ fn event_1kb() -> callwarden_schema::event::Event {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     }
 }
 
@@ -77,6 +79,8 @@ fn event_8kb() -> callwarden_schema::event::Event {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     }
 }
 

@@ -76,6 +76,8 @@ fn tool_call(path: &str) -> Event {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     }
 }
 
@@ -302,6 +304,8 @@ fn nfc_key_collision_denied() {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     let outcome = evaluate(&state(), &bundle, &ctx(1), &event).expect("run");
     assert_eq!(outcome.decision.verdict, Verdict::Deny);
@@ -362,6 +366,8 @@ fn decisions_carry_no_human_text() {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     let outcome = evaluate(&state(), &bundle, &ctx(1), &event).expect("run");
     assert_eq!(outcome.decision.verdict, Verdict::Deny);

@@ -142,6 +142,35 @@ pub struct ScanFinding {
     pub detail: Option<String>,
 }
 
+/// Host-injected, time-bounded context state (v1.2 optional field).
+/// The kernel never reads a clock: freshness is judged against
+/// `EvalContext.now_ms` (`captured_at_ms + ttl_ms < now_ms` = stale).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextState {
+    /// Host-attested attributes (e.g. `screen_locked: true`).
+    #[serde(default)]
+    pub attributes: std::collections::BTreeMap<String, serde_json::Value>,
+    pub captured_at_ms: u64,
+    pub ttl_ms: u64,
+}
+
+/// External risk signal produced by a host-side inspector (v1.2 optional
+/// field). Signals may only tighten decisions and lift taint (bottom line 5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalSignal {
+    /// Signal origin label (e.g. `local-inspector`).
+    pub source: String,
+    /// Risk score in `0.0..=1.0`; non-finite/out-of-range values are
+    /// treated conservatively by the kernel (effective score `1.0`).
+    pub risk_score: f64,
+    /// Human/machine label supplied by the inspector.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f64>,
+}
+
 /// An extractable (URL / path / canary) found inside a result or message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -180,6 +209,12 @@ pub enum Event {
         resolved_paths: Vec<ResolvedPath>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         scan_findings: Vec<ScanFinding>,
+        /// Optional host-injected context state (v1.2, additive).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context_state: Option<ContextState>,
+        /// Optional external inspector signals (v1.2, additive).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        external_signals: Vec<ExternalSignal>,
     },
     ToolResult {
         session: String,
@@ -218,6 +253,9 @@ pub enum Event {
         content_digest: Digest,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         scan_findings: Vec<ScanFinding>,
+        /// Optional external inspector signals (v1.2, additive).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        external_signals: Vec<ExternalSignal>,
     },
     ModelRequest {
         session: String,

@@ -4,6 +4,8 @@
 
 use std::path::PathBuf;
 
+use crate::inspector::{InspectorClient, InspectorFailMode};
+
 /// Where human confirmations happen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmMode {
@@ -39,6 +41,8 @@ pub struct GatewayConfig {
     pub principal: String,
     pub max_holds: usize,
     pub downstream: Vec<String>,
+    /// Optional external risk inspector (v1.2, disabled by default).
+    pub inspector: Option<InspectorClient>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +67,10 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
     let mut max_holds = 8usize;
     let mut downstream: Vec<String> = Vec::new();
     let mut past_separator = false;
+    let mut inspector_url: Option<String> = None;
+    let mut inspector_timeout_ms = 500u64;
+    let mut inspector_fail_mode = InspectorFailMode::FailClosedHighRisk;
+    let mut allow_non_loopback_inspector = false;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -161,6 +169,45 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
                 principal = value.clone();
                 i += 1;
             }
+            "--inspector-url" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--inspector-url requires a value",
+                    )));
+                };
+                inspector_url = Some(value.clone());
+                i += 1;
+            }
+            "--inspector-timeout-ms" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--inspector-timeout-ms requires a value",
+                    )));
+                };
+                inspector_timeout_ms = value.parse::<u64>().map_err(|_| {
+                    ArgError::Invalid(String::from(
+                        "--inspector-timeout-ms requires a positive integer",
+                    ))
+                })?;
+                if inspector_timeout_ms == 0 {
+                    return Err(ArgError::Invalid(String::from(
+                        "--inspector-timeout-ms must be >= 1",
+                    )));
+                }
+                i += 1;
+            }
+            "--inspector-fail-mode" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--inspector-fail-mode requires fail-closed-high-risk|warn-only",
+                    )));
+                };
+                inspector_fail_mode = InspectorFailMode::parse(value).map_err(ArgError::Invalid)?;
+                i += 1;
+            }
+            "--allow-non-loopback-inspector" => {
+                allow_non_loopback_inspector = true;
+            }
             other => {
                 return Err(ArgError::Invalid(format!(
                     "unknown argument `{other}` (see --help)"
@@ -175,6 +222,18 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
             "downstream MCP server command missing (use `-- <cmd> [args...]`)",
         )));
     }
+    let inspector = match inspector_url {
+        Some(url) => Some(
+            InspectorClient::new(
+                &url,
+                inspector_timeout_ms,
+                inspector_fail_mode,
+                allow_non_loopback_inspector,
+            )
+            .map_err(ArgError::Invalid)?,
+        ),
+        None => None,
+    };
     Ok(GatewayConfig {
         policy_path: policy_path.unwrap_or_else(|| PathBuf::from("policy.json")),
         registry_path: registry_path.unwrap_or_else(|| PathBuf::from("registry.json")),
@@ -187,6 +246,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         principal,
         max_holds,
         downstream,
+        inspector,
     })
 }
 
@@ -209,6 +269,11 @@ FLAGS:\n\
     --lang <lang>              Confirmation card language: en (default) | zh\n\
     --principal <id>           Server-bound principal [default: device-owner]\n\
     --max-holds <n>            Bounded confirmation hold slots [default: 8]\n\
+    --inspector-url <url>      Optional external risk inspector (plain http://;\n\
+                               loopback only unless explicitly allowed; disabled by default)\n\
+    --inspector-timeout-ms <ms> Inspector timeout in milliseconds [default: 500]\n\
+    --inspector-fail-mode <m>  fail-closed-high-risk (default) | warn-only\n\
+    --allow-non-loopback-inspector  Allow a non-loopback --inspector-url\n\
     --version, -V              Print version\n\
     --help, -h                 This help\n\
 \n\

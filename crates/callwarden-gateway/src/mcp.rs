@@ -11,7 +11,9 @@ use callwarden_schema::audit::{AuditEntry, AuditSink};
 use callwarden_schema::capability::{CapabilityRegistry, RegistryLookup};
 use callwarden_schema::confirm::ConfirmToken;
 use callwarden_schema::decision::{Decision, ReasonDetail, SummaryFacts, Verdict};
-use callwarden_schema::event::{Channel, Digest, Event, ResolvedPath, ScanFinding, SourceTier};
+use callwarden_schema::event::{
+    Channel, Digest, Event, ExternalSignal, ResolvedPath, ScanFinding, SourceTier,
+};
 use callwarden_schema::parse_strict_json;
 use callwarden_schema::policy::RiskLevel;
 use callwarden_schema::reason::{ReasonCode, ReasonRegistry};
@@ -522,6 +524,79 @@ fn handle_tools_call(
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .insert(id.clone(), tx);
+    // Observation metadata comes from the active registry capability,
+    // so denied early-stage calls still carry the registered risk level.
+    let risk_level = {
+        let rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());
+        match rt.bundle().registry.lookup(&tool) {
+            RegistryLookup::Active(capability) => Some(capability.risk_level),
+            _ => None,
+        }
+    };
+    // Optional external risk inspector (v1.2, disabled by default). The
+    // request carries only redacted argument metadata; the returned signal
+    // enters the kernel as tighten-only evidence (bottom line 5).
+    let mut external_signals: Vec<ExternalSignal> = Vec::new();
+    if let Some(inspector) = &cfg.inspector {
+        let session_taint = {
+            let sess = gateway.session.lock().unwrap_or_else(|p| p.into_inner());
+            sess.taint.tier
+        };
+        match inspector.inspect(&tool, &arguments, SourceTier::Trusted, session_taint) {
+            Ok(signal) => external_signals.push(signal),
+            Err(error) => {
+                let high_risk = matches!(risk_level, Some(RiskLevel::L3 | RiskLevel::L4));
+                let fail_closed = inspector.fail_mode
+                    == crate::inspector::InspectorFailMode::FailClosedHighRisk
+                    && high_risk;
+                if let Ok(mut log) = gateway.stderr_log.lock() {
+                    let _ = writeln!(
+                        log,
+                        "[callwarden] inspector unavailable for `{tool}`: {error} (fail-mode {})",
+                        inspector.fail_mode.as_str()
+                    );
+                }
+                if fail_closed {
+                    let event = tool_call_event(
+                        &gateway,
+                        &tool,
+                        &arguments,
+                        SourceTier::Trusted,
+                        resolved.clone(),
+                        scan_report.findings.clone(),
+                        None,
+                        external_signals.clone(),
+                    );
+                    let facts = SummaryFacts {
+                        tool: tool.clone(),
+                        canonical_target: resolved.first().map(|p| p.resolved.clone()),
+                        risk_level,
+                        irreversible: None,
+                        causal_context: None,
+                    };
+                    let decision =
+                        terminal_decision(facts, ReasonCode::EngineUnavailableFailClosed);
+                    {
+                        let mut rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());
+                        let sess = gateway.session.lock().unwrap_or_else(|p| p.into_inner());
+                        let ctx = gateway.audit_ctx();
+                        let _ = rt.record_terminal_decision(&sess, &ctx, &event, &decision);
+                    }
+                    gateway.observe_decision(
+                        &tool,
+                        &arguments,
+                        &resolved,
+                        &decision,
+                        risk_level,
+                        step_in_session,
+                    );
+                    gateway.remove_intercepted(&id);
+                    gateway.send_client(&gateway.deny_line(&id, -32002, &decision));
+                    return;
+                }
+            }
+        }
+    }
     let event = tool_call_event(
         &gateway,
         &tool,
@@ -530,16 +605,11 @@ fn handle_tools_call(
         resolved.clone(),
         scan_report.findings.clone(),
         None,
+        external_signals.clone(),
     );
-    let (evaluation, risk_level) = {
+    let evaluation = {
         let mut rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());
         let mut sess = gateway.session.lock().unwrap_or_else(|p| p.into_inner());
-        // Observation metadata comes from the active registry capability,
-        // so denied early-stage calls still carry the registered risk level.
-        let risk_level = match rt.bundle().registry.lookup(&tool) {
-            RegistryLookup::Active(capability) => Some(capability.risk_level),
-            _ => None,
-        };
         let ctx = match gateway.ctx() {
             Ok(c) => c,
             Err(e) => {
@@ -550,7 +620,7 @@ fn handle_tools_call(
                 return;
             }
         };
-        (rt.evaluate_and_audit(&mut sess, &ctx, &event), risk_level)
+        rt.evaluate_and_audit(&mut sess, &ctx, &event)
     };
     let decision = match evaluation {
         Ok((d, _, _)) => d,
@@ -637,6 +707,7 @@ fn handle_tools_call(
                 arguments,
                 resolved,
                 scan_report,
+                external_signals,
                 rx,
                 progress_token,
                 step_in_session,
@@ -854,6 +925,7 @@ fn terminal_decision(summary_facts: SummaryFacts, code: ReasonCode) -> Decision 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tool_call_event(
     gateway: &Gateway,
     tool: &str,
@@ -862,6 +934,7 @@ fn tool_call_event(
     resolved: Vec<ResolvedPath>,
     findings: Vec<ScanFinding>,
     confirm_token: Option<ConfirmToken>,
+    external_signals: Vec<ExternalSignal>,
 ) -> Event {
     Event::ToolCall {
         session: String::from("gateway"),
@@ -873,6 +946,8 @@ fn tool_call_event(
         confirm_token,
         resolved_paths: resolved,
         scan_findings: findings,
+        context_state: None,
+        external_signals,
     }
 }
 
@@ -886,6 +961,7 @@ fn start_hold(
     arguments: Value,
     resolved: Vec<ResolvedPath>,
     scan_report: callwarden_scan::ScanReport,
+    external_signals: Vec<ExternalSignal>,
     rx: Receiver<String>,
     progress_token: Option<Value>,
     step_in_session: u64,
@@ -954,6 +1030,7 @@ fn start_hold(
             arguments,
             resolved,
             scan_report,
+            external_signals,
             progress_token,
             step_in_session,
             risk_level,
@@ -986,6 +1063,7 @@ fn hold_wait(
     arguments: Value,
     resolved: Vec<ResolvedPath>,
     scan_report: callwarden_scan::ScanReport,
+    external_signals: Vec<ExternalSignal>,
     progress_token: Option<Value>,
     step_in_session: u64,
     risk_level: Option<RiskLevel>,
@@ -1039,6 +1117,7 @@ fn hold_wait(
         resolved.clone(),
         scan_report.findings.clone(),
         None,
+        external_signals.clone(),
     );
     // Cloned once for observation after `tool`/`arguments` are handed to the
     // forwarder on the approved path; the closure itself only borrows them.
@@ -1114,6 +1193,7 @@ fn hold_wait(
                 resolved.clone(),
                 scan_report.findings.clone(),
                 Some(token),
+                external_signals.clone(),
             );
             let evaluation = {
                 let mut rt = gateway.runtime.lock().unwrap_or_else(|p| p.into_inner());

@@ -5,8 +5,8 @@
 //! - `pipeline` → `callwarden-core`
 //! - `audit-verify` → `callwarden-audit`
 //!
-//! The runner returns observed outcomes; the hard 55/55 assertion lives in
-//! `tests/all_green.rs`. No vector is ever silently skipped.
+//! The runner returns observed outcomes; the hard all-green assertion lives
+//! in `tests/all_green.rs`. No vector is ever silently skipped.
 
 #![forbid(unsafe_code)]
 
@@ -27,13 +27,14 @@ const DEFAULT_SESSION_KEY_HEX: &str = "00112233445566778899aabbccddeeff";
 const LAYER_ORDER: [&str; 4] = ["console", "fleet", "device", "agent"];
 
 /// Every suite file, in order.
-pub const SUITE_FILES: [&str; 6] = [
+pub const SUITE_FILES: [&str; 7] = [
     "01-entry-parsing.json",
     "02-policy-validation.json",
     "03-registry-and-params.json",
     "04-taint-and-sequence.json",
     "05-confirm-and-audit.json",
     "06-benign-smoke.json",
+    "07-context-and-external-signals.json",
 ];
 
 pub fn specs_dir() -> PathBuf {

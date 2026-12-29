@@ -23,6 +23,14 @@ pub struct Policy {
     pub rules: Vec<PolicyRule>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taint: Option<TaintConfig>,
+    /// Optional context-state guards (v1.2, additive): tighten-only rules
+    /// keyed on host-attested context attributes with stale-state fallback.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub context_guards: Vec<ContextGuard>,
+    /// Optional external risk-signal thresholds (v1.2, additive): only
+    /// tighten (deny/confirm) and lift taint; out-of-range values rejected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_signal_policy: Option<ExternalSignalPolicy>,
 }
 
 /// Global posture defaults. At least one field must be present
@@ -186,6 +194,52 @@ pub enum OnUntrustedWatermark {
 #[serde(rename_all = "snake_case")]
 pub enum TaintReset {
     ExplicitOnly,
+}
+
+/// Context-state guard (v1.2 additive policy field). A guard applies when
+/// its optional `min_risk` floor is met and either the fresh context state
+/// attribute equals `when.equals`, or the state is stale (`on_stale`,
+/// defaulting conservatively to `deny`). Effects only tighten.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextGuard {
+    pub id: String,
+    pub when: ContextGuardWhen,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_risk: Option<RiskLevel>,
+    pub effect: ContextGuardEffect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_stale: Option<ContextGuardEffect>,
+}
+
+/// Attribute equality predicate for a context guard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextGuardWhen {
+    pub attribute: String,
+    pub equals: serde_json::Value,
+}
+
+/// Tighten-only effect of a context guard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContextGuardEffect {
+    Deny,
+    Confirm,
+}
+
+/// External risk-signal thresholds (v1.2 additive policy field). Each
+/// threshold is a risk score in `0.0..=1.0`; reaching it tightens the
+/// verdict (deny / confirm) or lifts the session taint watermark.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalSignalPolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny_threshold: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm_threshold: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taint_threshold: Option<f64>,
 }
 
 /// Tool risk levels (FR-GATE-03): L1 read-only, L2 read-user-data,

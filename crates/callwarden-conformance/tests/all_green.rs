@@ -1,12 +1,12 @@
 //! The hard gate: every vector in `specs/conformance` executes and passes.
-//! 55/55 — no vector may ever be silently skipped (SCHEMA-v1 §7).
+//! 71/71 — no vector may ever be silently skipped (SCHEMA-v1 §7).
 
 use callwarden_conformance::{run_all, SUITE_FILES};
 
 // verifies: PR-TEST-01 — the generated requirements→tests matrix is the
 // acceptance exam for the whole workspace.
 #[test]
-fn full_conformance_exam_55_of_55() {
+fn full_conformance_exam_71_of_71() {
     let outcomes = run_all();
     let total = outcomes.len();
     let passed = outcomes.iter().filter(|o| o.passed).count();
@@ -30,8 +30,8 @@ fn full_conformance_exam_55_of_55() {
         SUITE_FILES.len()
     );
     assert_eq!(
-        total, 55,
-        "expected exactly 55 vectors across the 6 suite files (found {total})"
+        total, 71,
+        "expected exactly 71 vectors across the 7 suite files (found {total})"
     );
     assert!(
         failures.is_empty(),
@@ -39,5 +39,5 @@ fn full_conformance_exam_55_of_55() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(passed, 55, "all 55 vectors must pass");
+    assert_eq!(passed, 71, "all 71 vectors must pass");
 }

@@ -62,8 +62,49 @@ pub fn validate_policy(policy: &Policy) -> Result<(), WardenError> {
     for rule in &policy.rules {
         validate_rule(rule)?;
     }
+    for guard in &policy.context_guards {
+        validate_context_guard(guard)?;
+    }
+    if let Some(external) = &policy.external_signal_policy {
+        validate_external_signal_policy(external)?;
+    }
     // Taint posture is enum-constrained by the type itself; presence is
     // optional (engine defaults apply, FR-TAINT-06).
+    Ok(())
+}
+
+fn validate_context_guard(guard: &crate::policy::ContextGuard) -> Result<(), WardenError> {
+    let invalid = |detail: String| Err(WardenError::PolicyInvalid(detail));
+    if !id_format::is_valid_rule_id(&guard.id) {
+        return invalid(format!("invalid context_guard id `{}`", guard.id));
+    }
+    if guard.when.attribute.trim().is_empty() {
+        return invalid(format!(
+            "context_guard `{}` has an empty when.attribute",
+            guard.id
+        ));
+    }
+    Ok(())
+}
+
+fn validate_external_signal_policy(
+    external: &crate::policy::ExternalSignalPolicy,
+) -> Result<(), WardenError> {
+    let invalid = |detail: String| Err(WardenError::PolicyInvalid(detail));
+    let thresholds = [
+        ("deny_threshold", external.deny_threshold),
+        ("confirm_threshold", external.confirm_threshold),
+        ("taint_threshold", external.taint_threshold),
+    ];
+    for (name, value) in thresholds {
+        if let Some(score) = value {
+            if !score.is_finite() || !(0.0..=1.0).contains(&score) {
+                return invalid(format!(
+                    "external_signal_policy.{name} must be within 0.0..=1.0, got {score}"
+                ));
+            }
+        }
+    }
     Ok(())
 }
 

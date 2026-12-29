@@ -1,0 +1,1394 @@
+{
+  "suite": "context-and-external-signals",
+  "vectors": [
+    {
+      "id": "GV-CTX-001",
+      "verifies": [
+        "FR-TAINT-06"
+      ],
+      "desc": "fresh context_state matching a deny guard tightens an otherwise allowed call to deny (GW-021)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "locked-deny",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "effect": "deny"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "context_state": {
+              "attributes": {
+                "screen_locked": true
+              },
+              "captured_at_ms": 1796000000000,
+              "ttl_ms": 60000
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-CTX-002",
+      "verifies": [
+        "FR-TAINT-06",
+        "FR-CONF-01"
+      ],
+      "desc": "fresh context_state matching a confirm guard tightens an otherwise allowed call to need_confirm (GW-010)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "guest-confirm",
+              "when": {
+                "attribute": "guest_mode",
+                "equals": true
+              },
+              "effect": "confirm"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "context_state": {
+              "attributes": {
+                "guest_mode": true
+              },
+              "captured_at_ms": 1795999999000,
+              "ttl_ms": 5000
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "need_confirm",
+            "reason_code": "GW-010"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-CTX-003",
+      "verifies": [
+        "FR-TAINT-06"
+      ],
+      "desc": "expired context_state (captured_at_ms + ttl_ms < now_ms) triggers conservative deny even when the attribute does not match",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "locked-stale",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "effect": "confirm"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "context_state": {
+              "attributes": {
+                "screen_locked": false
+              },
+              "captured_at_ms": 1795999990000,
+              "ttl_ms": 1000
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-CTX-004",
+      "verifies": [
+        "NR-COMP-01"
+      ],
+      "desc": "an event without context_state behaves exactly like v1.0 even when the policy declares context guards",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "locked-deny",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "effect": "deny"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "allow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-CTX-005",
+      "verifies": [
+        "FR-TAINT-06"
+      ],
+      "desc": "a context guard with min_risk L4 does not fire for an L3 tool",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-read",
+              "match": {
+                "tool": "read_file",
+                "risk_level": "L3"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "l4-locked-deny",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "min_risk": "L4",
+              "effect": "deny"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "read_file",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L3",
+              "access": "read",
+              "data_level": "personal",
+              "params": {
+                "path": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 4096
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "read_file",
+            "args": {
+              "path": "/tmp/notes.txt"
+            },
+            "context_state": {
+              "attributes": {
+                "screen_locked": true
+              },
+              "captured_at_ms": 1796000000000,
+              "ttl_ms": 60000
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "allow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-CTX-006",
+      "verifies": [
+        "FR-TAINT-06",
+        "NR-SEC-02"
+      ],
+      "desc": "model-supplied args claiming user_approved=true cannot bypass a host-attested context guard",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "locked-deny",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "effect": "deny"
+            }
+          ]
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                },
+                "user_approved": {
+                  "type": "boolean",
+                  "required": false
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou",
+              "user_approved": true
+            },
+            "context_state": {
+              "attributes": {
+                "screen_locked": true
+              },
+              "captured_at_ms": 1796000000000,
+              "ttl_ms": 60000
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-001",
+      "verifies": [
+        "FR-TAINT-06",
+        "NR-SEC-02"
+      ],
+      "desc": "external signal at deny_threshold tightens an allowed call to deny (GW-021)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.85,
+            "confirm_threshold": 0.5,
+            "taint_threshold": 0.4
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 0.95,
+                "label": "prompt_injection"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-002",
+      "verifies": [
+        "FR-TAINT-06",
+        "FR-CONF-01"
+      ],
+      "desc": "external signal at confirm_threshold (below deny_threshold) tightens an allowed call to need_confirm (GW-010)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.85,
+            "confirm_threshold": 0.5,
+            "taint_threshold": 0.4
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 0.6,
+                "label": "suspicious"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "need_confirm",
+            "reason_code": "GW-010"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-003",
+      "verifies": [
+        "FR-TAINT-06"
+      ],
+      "desc": "external signal at taint_threshold lifts the session watermark so a later sensitive call is refused (GW-006)",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            },
+            {
+              "id": "allow-read",
+              "match": {
+                "tool": "read_file",
+                "risk_level": "L3"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.9,
+            "confirm_threshold": 0.8,
+            "taint_threshold": 0.3
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            },
+            {
+              "tool": "read_file",
+              "description_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "risk_level": "L3",
+              "access": "read",
+              "data_level": "personal",
+              "params": {
+                "path": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 4096
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 0.4,
+                "label": "suspicious"
+              }
+            ]
+          },
+          {
+            "type": "tool_call",
+            "tool": "read_file",
+            "args": {
+              "path": "/tmp/notes.txt"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "allow"
+          },
+          {
+            "verdict": "deny",
+            "reason_code": "GW-006"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-004",
+      "verifies": [
+        "NR-SEC-02",
+        "FR-TAINT-06"
+      ],
+      "desc": "bottom line 5: an external signal with risk_score 0.0 and label safe cannot relax a kernel deny",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "deny-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "deny"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.8,
+            "confirm_threshold": 0.5,
+            "taint_threshold": 0.5
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 0.0,
+                "label": "safe",
+                "confidence": 1.0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-005",
+      "verifies": [
+        "NR-SEC-02",
+        "FR-CONF-01"
+      ],
+      "desc": "bottom line 5: an external signal with risk_score 0.0 cannot relax a kernel need_confirm",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-delete",
+              "match": {
+                "tool": "file_delete",
+                "risk_level": "L4"
+              },
+              "decision": "allow"
+            },
+            {
+              "id": "confirm-delete",
+              "match": {
+                "tool": "file_delete",
+                "risk_level": "L4"
+              },
+              "decision": "confirm",
+              "confirm": {
+                "timeout_s": 60
+              }
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.9,
+            "confirm_threshold": 0.7,
+            "taint_threshold": 0.6
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "file_delete",
+              "description_sha256": "9f2c07a1d4e5b8f3c6a9d0e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+              "risk_level": "L4",
+              "access": "write-irreversible",
+              "data_level": "personal",
+              "params": {
+                "path": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 4096
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "file_delete",
+            "args": {
+              "path": "/tmp/old.txt"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 0.0,
+                "label": "safe",
+                "confidence": 1.0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "need_confirm",
+            "reason_code": "GW-010"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-EXT-006",
+      "verifies": [
+        "FR-TAINT-06"
+      ],
+      "desc": "out-of-range risk_score (9.9) is treated conservatively as maximum risk and triggers deny",
+      "input": {
+        "target": "pipeline",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 0.8
+          }
+        },
+        "registry": {
+          "active": [
+            {
+              "tool": "get_weather",
+              "description_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "risk_level": "L1",
+              "access": "read-only",
+              "data_level": "public",
+              "params": {
+                "city": {
+                  "type": "string",
+                  "required": true,
+                  "max_length": 128
+                }
+              },
+              "mcp_annotations": {
+                "readOnlyHint": true
+              },
+              "registered_by": "discover-confirmed",
+              "registered_at_ms": 1796000000000
+            }
+          ],
+          "disabled": []
+        },
+        "events": [
+          {
+            "type": "tool_call",
+            "tool": "get_weather",
+            "args": {
+              "city": "Hangzhou"
+            },
+            "external_signals": [
+              {
+                "source": "local-inspector",
+                "risk_score": 9.9,
+                "label": "invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "verdict": "deny",
+            "reason_code": "GW-021"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GV-POL-001",
+      "verifies": [
+        "NR-COMP-01"
+      ],
+      "desc": "policy validation accepts optional context_guards and in-range external_signal_policy thresholds",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "locked-deny",
+              "when": {
+                "attribute": "screen_locked",
+                "equals": true
+              },
+              "effect": "deny",
+              "min_risk": "L2",
+              "on_stale": "confirm"
+            }
+          ],
+          "external_signal_policy": {
+            "deny_threshold": 0.8,
+            "confirm_threshold": 0.5,
+            "taint_threshold": 0.3
+          }
+        }
+      },
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "GV-POL-002",
+      "verifies": [
+        "FR-POL-01"
+      ],
+      "desc": "policy validation rejects external_signal_policy.deny_threshold above 1.0 (GW-013)",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "deny_threshold": 1.2
+          }
+        }
+      },
+      "expect": {
+        "error": "GW-013"
+      }
+    },
+    {
+      "id": "GV-POL-003",
+      "verifies": [
+        "FR-POL-01"
+      ],
+      "desc": "policy validation rejects negative external_signal_policy.confirm_threshold (GW-013)",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "external_signal_policy": {
+            "confirm_threshold": -0.1
+          }
+        }
+      },
+      "expect": {
+        "error": "GW-013"
+      }
+    },
+    {
+      "id": "GV-POL-004",
+      "verifies": [
+        "FR-POL-01"
+      ],
+      "desc": "policy validation rejects a context guard with an empty when.attribute (GW-013)",
+      "input": {
+        "target": "policy-validate",
+        "policy": {
+          "schema_version": 1,
+          "policy_id": "default-local",
+          "revision": 1,
+          "defaults": {
+            "unknown_param_fields": "reject"
+          },
+          "budgets": {
+            "max_steps_per_session": 40,
+            "max_fanout_per_turn": 6,
+            "loop": {
+              "window_steps": 6,
+              "max_repeats": 3
+            }
+          },
+          "rules": [
+            {
+              "id": "allow-weather",
+              "match": {
+                "tool": "get_weather"
+              },
+              "decision": "allow"
+            }
+          ],
+          "taint": {
+            "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+            "reset": "explicit_only"
+          },
+          "context_guards": [
+            {
+              "id": "bad-guard",
+              "when": {
+                "attribute": "",
+                "equals": true
+              },
+              "effect": "deny"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "GW-013"
+      }
+    }
+  ]
+}

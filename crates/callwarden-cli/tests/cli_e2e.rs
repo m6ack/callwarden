@@ -705,6 +705,7 @@ fn replay_real_gateway_audit_chain_and_tamper_detection() {
         principal: String::from("device-owner"),
         max_holds: 8,
         downstream: vec![mock.to_string_lossy().into_owned()],
+        inspector: None,
     };
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_weather","arguments":{"city":"Hangzhou"}}}"#,
@@ -1627,6 +1628,7 @@ fn gateway_audit(log: &Path, policy: &Path, registry: &Path) {
         principal: String::from("device-owner"),
         max_holds: 8,
         downstream: vec![mock.to_string_lossy().into_owned()],
+        inspector: None,
     };
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_weather","arguments":{"city":"Hangzhou"}}}"#,

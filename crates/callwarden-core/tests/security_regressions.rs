@@ -63,6 +63,8 @@ fn tool_call(path: &str, source: SourceTier) -> Event {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     }
 }
 
@@ -287,6 +289,8 @@ fn security_3b_layered_allowlists_cannot_be_widened() {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     // run_command is not registered in this fixture; the registry check
     // fires first, so register it properly instead.
@@ -389,6 +393,8 @@ fn security_4_expired_challenges_pruned() {
         confirm_token: Some(token),
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     let o2 = evaluate(&s1, &bundle, &ctx(base + 61_000), &expired_call).expect("2");
     assert_eq!(reason_code(&o2), Some(ReasonCode::InvalidConfirmationToken));
@@ -428,6 +434,8 @@ fn security_5_nfd_resolved_path_hits_nfc_honeypot() {
             resolved: nfd_resolved,
         }],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     let outcome = evaluate(&state(), &bundle, &ctx(1), &event).expect("run");
     assert_eq!(outcome.decision.verdict, Verdict::Deny);
@@ -467,6 +475,8 @@ fn resource_dimension_semantics() {
             resolved: String::from("/home/user/notes/today.md"),
         }],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     };
     // The host fact "/home/user/..." does NOT match "~/notes/*" — allow
     // requires ALL candidates to hit, so this is denied by default. That is
@@ -531,4 +541,41 @@ fn cross_layer_timeout_takes_minimum() {
         .expect("challenge")
         .expires_at_ms;
     assert_eq!(expires, base + 30_000, "strictest (min) timeout must win");
+}
+
+// verifies: FR-TAINT-06 — invalid external risk scores (NaN / out of
+// range) are treated conservatively as maximum risk and never panic.
+#[test]
+fn security_nan_and_out_of_range_external_signals_deny_conservatively() {
+    let registry = CapabilityRegistry::from_parts(vec![notes_capability()], vec![]).expect("reg");
+    let policy: Policy = serde_json::from_value(json!({
+        "schema_version": 1,
+        "policy_id": "bad-signal",
+        "revision": 1,
+        "defaults": { "unknown_param_fields": "reject" },
+        "budgets": base_budgets(),
+        "rules": [
+            { "id": "allow-notes", "match": { "tool": "read_notes" }, "decision": "allow" }
+        ],
+        "external_signal_policy": { "deny_threshold": 0.8 }
+    }))
+    .expect("policy fixture");
+    for score in [f64::NAN, f64::NEG_INFINITY, f64::INFINITY, -0.5, 9.0] {
+        let bundle = CompiledBundle::single(policy.clone(), registry.clone());
+        let mut event = tool_call("~/a.md", SourceTier::Trusted);
+        if let Event::ToolCall {
+            external_signals, ..
+        } = &mut event
+        {
+            external_signals.push(callwarden_schema::event::ExternalSignal {
+                source: String::from("probe"),
+                risk_score: score,
+                label: String::from("invalid"),
+                confidence: None,
+            });
+        }
+        let outcome = evaluate(&state(), &bundle, &ctx(1), &event).expect("must not panic");
+        assert_eq!(outcome.decision.verdict, Verdict::Deny, "score {score}");
+        assert_eq!(reason_code(&outcome), Some(ReasonCode::PolicyDenied));
+    }
 }

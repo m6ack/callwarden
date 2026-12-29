@@ -419,6 +419,8 @@ fn tool_call(tool: &str, args: serde_json::Value) -> Event {
         confirm_token: None,
         resolved_paths: vec![],
         scan_findings: vec![],
+        context_state: None,
+        external_signals: Vec::new(),
     }
 }
 

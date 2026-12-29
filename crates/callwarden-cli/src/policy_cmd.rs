@@ -242,6 +242,8 @@ fn test(args: &[String], lang: Lang) -> CliResult {
         confirm_token: None::<ConfirmToken>,
         resolved_paths: resolved,
         scan_findings: scan_report.findings,
+        context_state: None,
+        external_signals: Vec::new(),
     };
     let outcome = callwarden_core::evaluate(&state, &bundle, &ctx, &event)
         .map_err(|e| CliError::fail(format!("evaluation failed: {e} ({})", e.reason_code())))?;

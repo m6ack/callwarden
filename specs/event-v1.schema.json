@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWarden event-v1",
+  "description": "Probe-facing event contract (ARCHITECTURE.md section 3.1). Events carry digests, host-resolved facts and pre-computed findings. v1.2 optional fields (context_state, external_signals) are additive: absent fields are exactly equivalent to v1.0 events.",
+  "oneOf": [
+    { "$ref": "#/$defs/toolCall" },
+    { "$ref": "#/$defs/toolResult" },
+    { "$ref": "#/$defs/contextInjected" },
+    { "$ref": "#/$defs/inboundMessage" },
+    { "$ref": "#/$defs/modelRequest" },
+    { "$ref": "#/$defs/outputChecked" },
+    { "$ref": "#/$defs/assetChange" },
+    { "$ref": "#/$defs/scheduleTrigger" },
+    { "$ref": "#/$defs/resetTaint" },
+    { "$ref": "#/$defs/sessionBegin" },
+    { "$ref": "#/$defs/sessionEnd" }
+  ],
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "confirmToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["challenge_id", "mac"],
+      "properties": {
+        "challenge_id": { "type": "string", "minLength": 1 },
+        "mac": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+      }
+    },
+    "resolvedPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "resolved"],
+      "properties": {
+        "path": { "type": "string" },
+        "resolved": { "type": "string" }
+      }
+    },
+    "scanFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": { "type": "string", "minLength": 1 },
+        "code": { "type": "string", "pattern": "^GW-[0-9]{3}$" },
+        "detail": { "type": "string" }
+      }
+    },
+    "extractable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": { "enum": ["url", "path", "canary"] },
+        "value": { "type": "string" }
+      }
+    },
+    "contextState": {
+      "type": "object",
+      "description": "Host-attested context attributes with capture time and TTL. Stale when captured_at_ms + ttl_ms < event now_ms.",
+      "additionalProperties": false,
+      "required": ["attributes", "captured_at_ms", "ttl_ms"],
+      "properties": {
+        "attributes": { "type": "object" },
+        "captured_at_ms": { "type": "integer", "minimum": 0 },
+        "ttl_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "externalSignal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "risk_score", "label"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "risk_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "label": { "type": "string" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "toolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "principal", "tool", "args"],
+      "properties": {
+        "type": { "const": "tool_call" },
+        "session": { "type": "string", "minLength": 1 },
+        "principal": { "type": "string", "minLength": 1 },
+        "tool": { "type": "string", "minLength": 1 },
+        "args": {},
+        "source": { "enum": ["trusted", "semi", "untrusted"] },
+        "channel": { "enum": ["LocalUser", "PeerMessage", "Web", "File", "ToolReturn", "Scheduler"] },
+        "confirm_token": { "$ref": "#/$defs/confirmToken" },
+        "resolved_paths": { "type": "array", "items": { "$ref": "#/$defs/resolvedPath" } },
+        "scan_findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } },
+        "context_state": { "$ref": "#/$defs/contextState" },
+        "external_signals": { "type": "array", "items": { "$ref": "#/$defs/externalSignal" } }
+      }
+    },
+    "toolResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "tool", "data_class", "content_digest"],
+      "properties": {
+        "type": { "const": "tool_result" },
+        "session": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["trusted", "semi", "untrusted"] },
+        "channel": { "enum": ["LocalUser", "PeerMessage", "Web", "File", "ToolReturn", "Scheduler"] },
+        "tool": { "type": "string", "minLength": 1 },
+        "ok": { "type": "boolean" },
+        "data_class": { "enum": ["public", "personal", "credentials", "device"] },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "extractables": { "type": "array", "items": { "$ref": "#/$defs/extractable" } },
+        "scan_findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } }
+      }
+    },
+    "contextInjected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "content_digest"],
+      "properties": {
+        "type": { "const": "context_injected" },
+        "session": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["trusted", "semi", "untrusted"] },
+        "channel": { "enum": ["LocalUser", "PeerMessage", "Web", "File", "ToolReturn", "Scheduler"] },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "extractables": { "type": "array", "items": { "$ref": "#/$defs/extractable" } },
+        "scan_findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } }
+      }
+    },
+    "inboundMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "content_digest"],
+      "properties": {
+        "type": { "const": "inbound_message" },
+        "session": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["trusted", "semi", "untrusted"] },
+        "channel": { "enum": ["LocalUser", "PeerMessage", "Web", "File", "ToolReturn", "Scheduler"] },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "scan_findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } },
+        "external_signals": { "type": "array", "items": { "$ref": "#/$defs/externalSignal" } }
+      }
+    },
+    "modelRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "prompt_digest"],
+      "properties": {
+        "type": { "const": "model_request" },
+        "session": { "type": "string", "minLength": 1 },
+        "prompt_digest": { "$ref": "#/$defs/digest" },
+        "tools_offered": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "outputChecked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "content_digest", "final_chunk"],
+      "properties": {
+        "type": { "const": "output_checked" },
+        "session": { "type": "string", "minLength": 1 },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } },
+        "final_chunk": { "type": "boolean" }
+      }
+    },
+    "assetChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "principal", "asset_kind", "content_digest"],
+      "properties": {
+        "type": { "const": "asset_change" },
+        "session": { "type": "string", "minLength": 1 },
+        "principal": { "type": "string", "minLength": 1 },
+        "asset_kind": { "enum": ["Skill", "Memory", "Config"] },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "scan_findings": { "type": "array", "items": { "$ref": "#/$defs/scanFinding" } }
+      }
+    },
+    "scheduleTrigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "job_id", "authorized_at_ms"],
+      "properties": {
+        "type": { "const": "schedule_trigger" },
+        "session": { "type": "string", "minLength": 1 },
+        "job_id": { "type": "string", "minLength": 1 },
+        "authorized_at_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "resetTaint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "principal"],
+      "properties": {
+        "type": { "const": "reset_taint" },
+        "session": { "type": "string", "minLength": 1 },
+        "principal": { "type": "string", "minLength": 1 },
+        "confirm_token": { "$ref": "#/$defs/confirmToken" }
+      }
+    },
+    "sessionBegin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session", "principal"],
+      "properties": {
+        "type": { "const": "session_begin" },
+        "session": { "type": "string", "minLength": 1 },
+        "principal": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sessionEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "session"],
+      "properties": {
+        "type": { "const": "session_end" },
+        "session": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

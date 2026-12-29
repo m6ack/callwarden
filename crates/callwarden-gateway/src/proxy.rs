@@ -372,6 +372,7 @@ impl ProxyCtx {
             channel: Channel::LocalUser,
             content_digest: content_digest(text.as_bytes()),
             scan_findings: findings,
+            external_signals: Vec::new(),
         };
         let ctx = self.eval_ctx();
         let mut guard = self.audit.lock().unwrap_or_else(|p| p.into_inner());
