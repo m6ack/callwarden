@@ -40,6 +40,10 @@
         "type": "integer",
         "minimum": 1,
         "description": "Consecutive same-tool denials that trip the local retry circuit-breaker (default: 3)."
+      },
+      "promptOnUnregisteredTool": {
+        "type": "boolean",
+        "description": "Prompt for a one-time confirmation when an unregistered tool is called in an interactive session (default: true)."
       }
     }
   },
@@ -50,6 +54,7 @@
     "wardenBin": { "label": "warden binary path" },
     "protectedPaths": { "label": "Protected skill/memory paths" },
     "lang": { "label": "Language", "placeholder": "auto" },
-    "maxConsecutiveDenies": { "label": "Consecutive-deny circuit-breaker threshold" }
+    "maxConsecutiveDenies": { "label": "Consecutive-deny circuit-breaker threshold" },
+    "promptOnUnregisteredTool": { "label": "Confirm unregistered tools in chat" }
   }
 }

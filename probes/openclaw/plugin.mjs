@@ -56,8 +56,42 @@ const REASON_SUMMARIES = {
   "GW-021": "Denied by policy.",
 };
 
-const STOP_RETRY_INSTRUCTION =
-  "Do not retry this tool call. Answer the user directly in plain text or use a permitted tool.";
+const I18N = {
+  en: {
+    stopRetry:
+      "Do not retry this tool call. Answer the user directly in plain text or use a permitted tool.",
+    approvalTitle: (tool) => `NanoWarden approval required: ${tool || "tool call"}`,
+    approvalHint:
+      "Approve or deny in the OpenClaw dashboard (openclaw dashboard) or chat TUI, " +
+      "or run `openclaw approvals pending` / `openclaw approvals resolve <id> allow-once`.",
+    unregisteredTitle: (tool) => `Approve first use of unregistered tool: ${tool || "tool call"}`,
+    unregisteredBody: (tool) =>
+      `Tool \`${tool}\` is not in the NanoWarden capability registry. ` +
+      `To register it permanently, run: warden registry add ${tool} --level L4`,
+  },
+  zh: {
+    stopRetry: "请勿重试此工具调用，直接用自然语言回答用户，或改用已授权的工具。",
+    approvalTitle: (tool) => `NanoWarden 审批请求：${tool || "工具调用"}`,
+    approvalHint:
+      "请在 OpenClaw 控制台（openclaw dashboard）或聊天 TUI 中批准或拒绝，" +
+      "或运行 `openclaw approvals pending` / `openclaw approvals resolve <id> allow-once`。",
+    unregisteredTitle: (tool) => `首次使用未登记工具，请确认：${tool || "工具调用"}`,
+    unregisteredBody: (tool) =>
+      `工具 \`${tool}\` 尚未登记在 NanoWarden 能力清单中。` +
+      `如需永久登记，请运行：warden registry add ${tool} --level L4`,
+  },
+};
+
+function resolveLang(cfgLang) {
+  if (cfgLang === "zh" || cfgLang === "en") return cfgLang;
+  const envLang =
+    process.env.NANOWARDEN_LANG || process.env.LC_ALL || process.env.LANG || "";
+  return /zh/i.test(envLang) ? "zh" : "en";
+}
+
+function i18n(lang) {
+  return I18N[lang === "zh" ? "zh" : "en"];
+}
 
 function markDeny(record, tool) {
   if (!tool) return;
@@ -92,6 +126,7 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
   const maxConsecutiveDenies = Number.isInteger(cfg.maxConsecutiveDenies)
     ? Math.max(1, cfg.maxConsecutiveDenies)
     : 3;
+  const promptOnUnregisteredTool = cfg.promptOnUnregisteredTool !== false;
   return {
     policyPath: cleanString(cfg.policyPath) ?? path.join(baseDir, "policy.json"),
     registryPath: cleanString(cfg.registryPath) ?? path.join(baseDir, "registry.json"),
@@ -100,6 +135,7 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
     protectedPaths: protectedPaths && protectedPaths.length > 0 ? protectedPaths : null,
     lang: lang && ["auto", "en", "zh"].includes(lang) ? lang : "auto",
     maxConsecutiveDenies,
+    promptOnUnregisteredTool,
   };
 }
 
@@ -364,10 +400,10 @@ function describeParams(params) {
   }
 }
 
-function formatBlockReason(reasonCode, summary, howToFix) {
+function formatBlockReason(lang, reasonCode, summary, howToFix) {
   const text = cleanString(summary) ?? "Blocked by NanoWarden.";
   const fix = cleanString(howToFix) ? ` ${howToFix}` : "";
-  return `[NanoWarden ${reasonCode}] ${text}${fix} ${STOP_RETRY_INSTRUCTION}`;
+  return `[NanoWarden ${reasonCode}] ${text}${fix} ${i18n(lang).stopRetry}`;
 }
 
 function sessionKeyFrom(ctx = {}, event = {}) {
@@ -421,19 +457,30 @@ function redactMessage(message, canaries) {
   return { message: { ...message, content }, changed: true };
 }
 
-function approvalResult(tool, params, summary, causalWarning, riskLevel) {
+function approvalResult(lang, tool, params, summary, causalWarning, riskLevel) {
+  const strings = i18n(lang);
   const details = [cleanString(summary) ?? "NanoWarden requires explicit human approval."];
   if (causalWarning) details.push(causalWarning);
   details.push(`Action: ${tool}(${describeParams(params)})`);
-  details.push(
-    "Approve or deny in the OpenClaw dashboard (openclaw dashboard) or chat TUI, " +
-      "or run `openclaw approvals pending` / `openclaw approvals resolve <id> allow-once`."
-  );
+  details.push(strings.approvalHint);
   return {
     requireApproval: {
-      title: `NanoWarden approval required: ${tool || "tool call"}`,
+      title: strings.approvalTitle(tool),
       description: details.join(" "),
       severity: riskLevel === "L4" ? "critical" : "warning",
+      timeoutMs: 60000,
+      timeoutBehavior: "deny",
+    },
+  };
+}
+
+function unregisteredToolApproval(lang, tool, params) {
+  const strings = i18n(lang);
+  return {
+    requireApproval: {
+      title: strings.unregisteredTitle(tool),
+      description: `${strings.unregisteredBody(tool)} ${strings.approvalHint} Action: ${tool}(${describeParams(params)})`,
+      severity: "warning",
       timeoutMs: 60000,
       timeoutBehavior: "deny",
     },
@@ -469,11 +516,13 @@ export function registerNanoWardenPlugin(api) {
     return record;
   };
 
+  const lang = resolveLang(config.lang);
+
   async function handleBeforeToolCall(tool, params, sessionKey, triggerSource, derivedPaths = []) {
     if (!tool) {
       return {
         block: true,
-        blockReason: formatBlockReason("GW-001", "Missing tool name.", HOW_TO_FIX["GW-001"]),
+        blockReason: formatBlockReason(lang, "GW-001", "Missing tool name.", HOW_TO_FIX["GW-001"]),
       };
     }
     const record = config.sessionFor(sessionKey);
@@ -484,6 +533,7 @@ export function registerNanoWardenPlugin(api) {
       return {
         block: true,
         blockReason: formatBlockReason(
+          lang,
           "GW-008",
           `Repeatedly blocked tool call (${tool}); stop calling this tool and reply to the user directly.`,
           HOW_TO_FIX["GW-008"] ?? HOW_TO_FIX.default
@@ -499,6 +549,7 @@ export function registerNanoWardenPlugin(api) {
         return {
           block: true,
           blockReason: formatBlockReason(
+            lang,
             "GW-017",
             "Write-time pre-scan blocked a protected skill/memory write: prompt-injection signals detected.",
             PROTECTED_WRITE_PRESCAN_HOW_TO_FIX
@@ -518,6 +569,7 @@ export function registerNanoWardenPlugin(api) {
       return {
         block: true,
         blockReason: formatBlockReason(
+          lang,
           code,
           error?.message || "Engine unavailable — fail closed.",
           HOW_TO_FIX[code] ?? HOW_TO_FIX["GW-016"]
@@ -530,6 +582,7 @@ export function registerNanoWardenPlugin(api) {
         return {
           block: true,
           blockReason: formatBlockReason(
+            lang,
             "GW-010",
             "Scheduled/unattended run cannot request interactive confirmation — blocked (fail-closed).",
             SCHEDULED_CONFIRM_HOW_TO_FIX
@@ -539,6 +592,7 @@ export function registerNanoWardenPlugin(api) {
       clearDeny(record, tool);
       if (guardedTarget) {
         return approvalResult(
+          lang,
           tool,
           params,
           PROTECTED_WRITE_CONFIRM_SUMMARY,
@@ -555,6 +609,7 @@ export function registerNanoWardenPlugin(api) {
         return {
           block: true,
           blockReason: formatBlockReason(
+            lang,
             reasonCode,
             "Scheduled/unattended run cannot request interactive confirmation — blocked (fail-closed).",
             SCHEDULED_CONFIRM_HOW_TO_FIX
@@ -562,6 +617,7 @@ export function registerNanoWardenPlugin(api) {
         };
       }
       return approvalResult(
+        lang,
         tool,
         params,
         decision.summary,
@@ -569,11 +625,20 @@ export function registerNanoWardenPlugin(api) {
         decision.summaryFacts?.risk_level
       );
     }
-    markDeny(record, tool);
     const reasonCode = decision.reasonCode ?? "GW-021";
+    // Unregistered tool (GW-001) in an interactive session: prompt for a
+    // one-time confirmation instead of a hard block (unless disabled/scheduled).
+    if (
+      reasonCode === "GW-001" &&
+      triggerSource === "interactive" &&
+      config.promptOnUnregisteredTool
+    ) {
+      return unregisteredToolApproval(lang, tool, params);
+    }
+    markDeny(record, tool);
     return {
       block: true,
-      blockReason: formatBlockReason(reasonCode, decision.summary, decision.howToFix),
+      blockReason: formatBlockReason(lang, reasonCode, decision.summary, decision.howToFix),
     };
   }
 

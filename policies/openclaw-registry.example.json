@@ -1073,6 +1073,76 @@
       },
       "registered_by": "openclaw-example",
       "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "terminal",
+      "description_sha256": "fba86d42dab59b49cd36de69c18cf1cd4c9710beb977a5b6df47804395c67b93",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "command": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "bash",
+      "description_sha256": "29119702f5b283e0c55fcc73b0bc684e639dac413b0bec96ecee66f48594422f",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "command": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "dismiss_task",
+      "description_sha256": "37f30c2307f29ef4550057c028be539464ed655ee7c1c99ec2ba9c0eb79640cf",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "personal",
+      "params": {
+        "task_id": {
+          "type": "string",
+          "required": true
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
     }
   ],
   "disabled": []

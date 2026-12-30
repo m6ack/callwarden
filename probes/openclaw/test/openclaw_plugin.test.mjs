@@ -285,11 +285,11 @@ test("hard-block blockReason carries a clear stop-retry instruction", async () =
   const before = hook(api, "before_tool_call").handler;
   try {
     const result = await before(
-      { toolName: "nonexistent_tool_xyz", params: {} },
+      { toolName: "run_command", params: { argv: ["rm", "-rf", "/tmp/x"] } },
       { sessionKey: "stop-retry" }
     );
     assert.equal(result.block, true);
-    assert.match(result.blockReason, /^\[NanoWarden GW-001\]/);
+    assert.match(result.blockReason, /^\[NanoWarden GW-020\]/);
     assert.match(result.blockReason, /Do not retry this tool call/);
   } finally {
     await stop(api, dir);
@@ -303,14 +303,14 @@ test("three consecutive denials of the same tool trip the local circuit-breaker"
     const sessionKey = "circuit-break";
     for (let i = 0; i < 3; i++) {
       const result = await before(
-        { toolName: "nonexistent_tool_xyz", params: {} },
+        { toolName: "run_command", params: { argv: ["rm", "-rf", "/tmp/x"] } },
         { sessionKey }
       );
       assert.equal(result.block, true, `attempt ${i}`);
-      assert.match(result.blockReason, /^\[NanoWarden GW-001\]/);
+      assert.match(result.blockReason, /^\[NanoWarden GW-020\]/);
     }
     const tripped = await before(
-      { toolName: "nonexistent_tool_xyz", params: {} },
+      { toolName: "run_command", params: { argv: ["rm", "-rf", "/tmp/x"] } },
       { sessionKey }
     );
     assert.equal(tripped.block, true);
@@ -318,10 +318,10 @@ test("three consecutive denials of the same tool trip the local circuit-breaker"
     assert.match(tripped.blockReason, /Repeatedly blocked tool call/);
     // A different session is unaffected by this session's streak.
     const other = await before(
-      { toolName: "nonexistent_tool_xyz", params: {} },
+      { toolName: "run_command", params: { argv: ["rm", "-rf", "/tmp/x"] } },
       { sessionKey: "other-session" }
     );
-    assert.match(other.blockReason, /^\[NanoWarden GW-001\]/);
+    assert.match(other.blockReason, /^\[NanoWarden GW-020\]/);
   } finally {
     await stop(api, dir);
   }
@@ -353,6 +353,92 @@ test("circuit-break streak resets after a successful allow of the same tool", as
     );
     assert.equal(afterReset.block, true);
     assert.match(afterReset.blockReason, /^\[NanoWarden GW-017\]/);
+  } finally {
+    await stop(api, dir);
+  }
+});
+
+test("terminal is registered as L4 and its dangerous commands are hard-blocked", async () => {
+  const { api, dir } = registerWithProbe({ registryPath: OPENCLAW_REGISTRY });
+  const before = hook(api, "before_tool_call").handler;
+  try {
+    // terminal is registered -> L4 requireApproval, not GW-001
+    const benign = await before(
+      { toolName: "terminal", params: { action: "run", command: "ls" } },
+      { sessionKey: "terminal-l4" }
+    );
+    assert.equal(benign?.block, undefined);
+    assert.ok(benign?.requireApproval, JSON.stringify(benign));
+    // terminal rm -rf -> GW-020 hard block (never a confirmation)
+    const dangerous = await before(
+      { toolName: "terminal", params: { action: "run", command: "rm -rf /tmp/x" } },
+      { sessionKey: "terminal-danger" }
+    );
+    assert.equal(dangerous?.block, true);
+    assert.match(dangerous.blockReason, /^\[NanoWarden GW-020\]/);
+  } finally {
+    await stop(api, dir);
+  }
+});
+
+test("unregistered tool prompts for one-time confirmation in interactive sessions", async () => {
+  const { api, dir } = registerWithProbe();
+  const before = hook(api, "before_tool_call").handler;
+  try {
+    const result = await before(
+      { toolName: "nonexistent_tool_xyz", params: {} },
+      { sessionKey: "unreg-interactive" }
+    );
+    assert.equal(result.block, undefined);
+    assert.ok(result.requireApproval, JSON.stringify(result));
+    assert.equal(result.requireApproval.severity, "warning");
+    assert.match(result.requireApproval.description, /warden registry add/);
+  } finally {
+    await stop(api, dir);
+  }
+});
+
+test("unregistered tool stays hard-blocked for scheduled runs and when prompting is disabled", async () => {
+  const { api, dir } = registerWithProbe();
+  const before = hook(api, "before_tool_call").handler;
+  try {
+    const scheduled = await before(
+      { toolName: "nonexistent_tool_xyz", params: {} },
+      { sessionKey: "agent:main:cron:job-1" }
+    );
+    assert.equal(scheduled.block, true);
+    assert.match(scheduled.blockReason, /^\[NanoWarden GW-001\]/);
+
+    const { api: api2, dir: dir2 } = registerWithProbe({ promptOnUnregisteredTool: false });
+    const before2 = hook(api2, "before_tool_call").handler;
+    const disabled = await before2(
+      { toolName: "nonexistent_tool_xyz", params: {} },
+      { sessionKey: "unreg-disabled" }
+    );
+    assert.equal(disabled.block, true);
+    assert.match(disabled.blockReason, /^\[NanoWarden GW-001\]/);
+    await stop(api2, dir2);
+  } finally {
+    await stop(api, dir);
+  }
+});
+
+test("Chinese mode renders Chinese cards and block reasons", async () => {
+  const { api, dir } = registerWithProbe({ lang: "zh" });
+  const before = hook(api, "before_tool_call").handler;
+  try {
+    const blocked = await before(
+      { toolName: "run_command", params: { argv: ["rm", "-rf", "/tmp/x"] } },
+      { sessionKey: "zh-block" }
+    );
+    assert.equal(blocked.block, true);
+    assert.match(blocked.blockReason, /请勿重试/);
+    const confirm = await before(
+      { toolName: "file_delete", params: { path: "/tmp/old.txt" } },
+      { sessionKey: "zh-confirm" }
+    );
+    assert.ok(confirm.requireApproval, JSON.stringify(confirm));
+    assert.match(confirm.requireApproval.title, /审批请求/);
   } finally {
     await stop(api, dir);
   }
