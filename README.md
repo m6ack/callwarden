@@ -26,6 +26,8 @@ local LLM proposes tool call → CallWarden gate → ALLOW / DENY / NEED_CONFIRM
                         append-only audit hash chain (tamper-evident)
 ```
 
+![CallWarden terminal demo: the OpenClaw native plugin denies honeypot, dangerous-command and protected-write calls in a live session, and `warden redteam` / `warden replay` report the measured offline check and a valid audit chain](docs/assets/demo-terminal.svg)
+
 ## Quick Start
 
 **1. Install a prebuilt package** (macOS / Linux / Windows). SHA-256
@@ -134,6 +136,8 @@ C/C++ hosts use the flat `cw_*` ABI in
   Node bindings; a transparent MCP gateway.
 - **Optional advanced components.** A model-endpoint proxy, an external risk
   inspector, and a read-only dashboard (`--with-dashboard`).
+
+![CallWarden causal confirmation card and read-only dashboard: a NEED_CONFIRM decision shows its provenance chain, and the 127.0.0.1 dashboard reports a valid audit chain](docs/assets/dashboard-and-card.svg)
 
 ## Benchmarks
 

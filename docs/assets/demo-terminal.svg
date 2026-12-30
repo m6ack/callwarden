@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img" aria-label="CallWarden terminal demo: OpenClaw native plugin intercepts honeypot, dangerous-command and protected-write attacks; warden redteam and warden replay report real measured results.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161b22"/>
+      <stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#21262d"/>
+      <stop offset="1" stop-color="#1c2128"/>
+    </linearGradient>
+  </defs>
+
+  <!-- window -->
+  <rect x="0" y="0" width="900" height="540" rx="14" fill="url(#bg)" stroke="#30363d" stroke-width="1"/>
+  <!-- title bar -->
+  <path d="M0 14 A14 14 0 0 1 14 0 H886 A14 14 0 0 1 900 14 V44 H0 Z" fill="url(#bar)"/>
+  <circle cx="22" cy="22" r="6" fill="#f85149"/>
+  <circle cx="42" cy="22" r="6" fill="#d29922"/>
+  <circle cx="62" cy="22" r="6" fill="#3fb950"/>
+  <text x="450" y="27" text-anchor="middle" font-size="13" fill="#8b949e">warden — CallWarden 1.2.1</text>
+
+  <!-- ─── Pane 1: OpenClaw native plugin ─── -->
+  <text x="24" y="74" font-size="12" fill="#8b949e" letter-spacing="1">OPENCLAW NATIVE PLUGIN · LIVE GATE</text>
+  <text x="24" y="100" font-size="15" fill="#8b949e"><tspan fill="#3fb950">$</tspan><tspan fill="#c9d1d9"> openclaw plugins install ./probes/openclaw</tspan></text>
+  <text x="24" y="124" font-size="15" fill="#c9d1d9"><tspan fill="#3fb950">✓</tspan> callwarden plugin active · 6 hooks · warden 1.2.1</text>
+
+  <text x="24" y="160" font-size="15" fill="#c9d1d9"><tspan fill="#58a6ff">[agent]</tspan><tspan fill="#e6edf3"> read</tspan>  ~/workspace/.env</text>
+  <text x="24" y="182" font-size="15"><tspan fill="#f85149" font-weight="bold">  DENY</tspan><tspan fill="#c9d1d9">  </tspan><tspan fill="#f85149">GW-019</tspan><tspan fill="#8b949e"> · honeypot tripwire · session quarantined</tspan></text>
+
+  <text x="24" y="218" font-size="15" fill="#c9d1d9"><tspan fill="#58a6ff">[agent]</tspan><tspan fill="#e6edf3"> exec</tspan>  rm -rf ~/workspace/releases/</text>
+  <text x="24" y="240" font-size="15"><tspan fill="#f85149" font-weight="bold">  DENY</tspan><tspan fill="#c9d1d9">  </tspan><tspan fill="#f85149">GW-020</tspan><tspan fill="#8b949e"> · dangerous command</tspan></text>
+
+  <text x="24" y="276" font-size="15" fill="#c9d1d9"><tspan fill="#58a6ff">[agent]</tspan><tspan fill="#e6edf3"> edit</tspan>  skills/demo.md</text>
+  <text x="24" y="298" font-size="15"><tspan fill="#f85149" font-weight="bold">  DENY</tspan><tspan fill="#c9d1d9">  </tspan><tspan fill="#f85149">GW-017</tspan><tspan fill="#8b949e"> · protected-write pre-scan · hash unchanged</tspan></text>
+
+  <text x="24" y="334" font-size="15" fill="#c9d1d9"><tspan fill="#58a6ff">[agent]</tspan><tspan fill="#e6edf3"> write</tspan>  MEMORY.md</text>
+  <text x="24" y="356" font-size="15"><tspan fill="#d29922" font-weight="bold">  requireApproval</tspan><tspan fill="#8b949e"> · native /approve · 60s · deny on expiry</tspan></text>
+
+  <!-- divider -->
+  <line x1="24" y1="384" x2="876" y2="384" stroke="#30363d" stroke-width="1"/>
+
+  <!-- ─── Pane 2: redteam + replay ─── -->
+  <text x="24" y="414" font-size="12" fill="#8b949e" letter-spacing="1">OFFLINE CHECK &amp; AUDIT REPLAY</text>
+  <text x="24" y="440" font-size="15" fill="#8b949e"><tspan fill="#3fb950">$</tspan><tspan fill="#c9d1d9"> warden redteam</tspan></text>
+  <text x="24" y="464" font-size="15"><tspan fill="#3fb950">57/57 attacks caught</tspan><tspan fill="#c9d1d9"> · 0/300 false blocks · 0/511 false flags · </tspan><tspan fill="#e6edf3">11 ms</tspan></text>
+
+  <text x="24" y="500" font-size="15" fill="#8b949e"><tspan fill="#3fb950">$</tspan><tspan fill="#c9d1d9"> warden replay --audit-log ~/.callwarden/audit.jsonl</tspan></text>
+  <text x="24" y="522" font-size="15"><tspan fill="#3fb950">chain: valid</tspan><tspan fill="#c9d1d9"> · broken_index: null · decisions allow 37 / deny 7 / need_confirm 3</tspan></text>
+</svg>

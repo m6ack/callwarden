@@ -23,6 +23,8 @@ CallWarden 位于本地模型 Agent 与它的工具之间。模型可以提议�
                      只增不改的审计哈希链（可发现篡改）
 ```
 
+![CallWarden 终端演示：OpenClaw 原生插件在真机会话中拦截蜜罐、危险命令与受保护写入，warden redteam / warden replay 输出实测离线体检与有效审计链](docs/assets/demo-terminal.svg)
+
 ## 快速开始
 
 **1. 安装预编译包**（macOS / Linux / Windows）。强制 SHA-256 校验：缺条目或篡改 1 字节即中止，不写入任何文件：
@@ -103,6 +105,8 @@ C/C++ 宿主使用 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwar
 - **离线体检与脱敏诊断。** `warden redteam` 用内置语料对闸门做体检；`warden diag` 导出不含环境变量、密钥或原始消息的诊断快照。
 - **客户端接入。** OpenClaw、Open WebUI、Hermes 探针，Python / Node 绑定，以及透明 MCP 网关。
 - **可选高级组件。** 模型端点代理、外置风险送检接口、只读仪表盘（`--with-dashboard`）。
+
+![CallWarden 因果确认卡与只读仪表盘：NEED_CONFIRM 决策展示溯源链，127.0.0.1 仪表盘报告审计链有效](docs/assets/dashboard-and-card.svg)
 
 ## 基准
 
