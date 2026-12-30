@@ -29,15 +29,15 @@ Clone the repository, then initialise the engine and install the plugin:
 
 ```console
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ warden init --dir "$HOME/.nanowarden"                 # creates policy.json + empty registry.json
-$ cp policies/openclaw-registry.example.json \
-      "$HOME/.nanowarden/registry.json"                 # OpenClaw's 31 built-in tools
+$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
 $ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 $ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
 
-`--force` accepts a local-path install; `--accept-capabilities` records the
-capability consent — OpenClaw 2026 asks for both on the first local install.
+`--host openclaw` writes the full 34-tool OpenClaw registry directly (no manual
+`cp`); `--profile interactive` is the default control level. `--force` accepts a
+local-path install; `--accept-capabilities` records the capability consent —
+OpenClaw 2026 asks for both on the first local install.
 
 The plugin gates every tool call through OpenClaw's native
 `before_tool_call` hook, shows native `/approve` dialogs for
@@ -66,6 +66,23 @@ $ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","ap
 ```console
 $ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
 ```
+
+### Control levels & one-line rule tuning
+
+`warden init --profile` picks a built-in control level; switch it later without
+hand-editing JSON:
+
+```console
+$ warden policy profile strict      # interactive | observe | strict | readonly
+$ warden policy deny <tool>         # add a narrow deny rule (--resource <glob> optional)
+$ warden policy allow <tool>        # add a narrow allow rule
+$ warden policy honeypot add <glob> # add a custom honeypot decoy
+$ warden policy rollback            # restore the latest backup
+$ warden registry add <tool> --level L4   # register a new tool
+```
+
+In the interactive profile a high-risk (L4) or unregistered tool shows a
+one-tap confirmation card in the chat; scheduled/unattended runs fail closed.
 
 ## Path B — any MCP client (≈10 min)
 

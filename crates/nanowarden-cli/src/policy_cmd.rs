@@ -691,6 +691,15 @@ fn latest_backup(policy_path: &Path) -> Result<PathBuf, CliError> {
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
+        // Only policy backups (`policy.<ts>.<sha>.json`) are rollback sources;
+        // registry backups (`registry-<ts>.json`) live in the same directory.
+        let is_policy = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| stem.starts_with("policy."));
+        if !is_policy {
+            continue;
+        }
         if latest.as_ref().is_none_or(|cur| path > *cur) {
             latest = Some(path);
         }

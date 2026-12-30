@@ -26,14 +26,12 @@ $ nanowarden-gateway --version
 
 ```console
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ warden init --dir "$HOME/.nanowarden"                 # 生成 policy.json + 空 registry.json
-$ cp policies/openclaw-registry.example.json \
-      "$HOME/.nanowarden/registry.json"                 # OpenClaw 的 31 个内置工具
+$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
 $ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 $ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
 
-`--force` 接受本地路径安装；`--accept-capabilities` 记录能力同意——OpenClaw 2026 首次本地安装会要求这两个参数。
+`--host openclaw` 直接写出完整的 34 工具 OpenClaw 清单（无需手动 `cp`）；`--profile interactive` 是默认管控档。`--force` 接受本地路径安装；`--accept-capabilities` 记录能力同意——OpenClaw 2026 首次本地安装会要求这两个参数。
 
 插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
 
@@ -52,6 +50,21 @@ $ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","ap
 ```console
 $ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
 ```
+
+### 管控档与一行调规则
+
+`warden init --profile` 内置四档管控，之后无需手改 JSON 即可切换与调规则：
+
+```console
+$ warden policy profile strict      # interactive | observe | strict | readonly
+$ warden policy deny <工具>         # 新增窄范围拒绝规则（可选 --resource <glob>）
+$ warden policy allow <工具>        # 新增窄范围放行规则
+$ warden policy honeypot add <glob> # 新增自定义蜜罐诱饵
+$ warden policy rollback            # 一键回滚到最新备份
+$ warden registry add <工具> --level L4   # 一行登记新工具
+```
+
+交互档下，高危（L4）或未登记工具会在聊天框弹一次确认卡片；定时/无人值守任务自动 fail-closed。
 
 ## 路径 B —— 任意 MCP 客户端（约 10 分钟）
 

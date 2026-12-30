@@ -21,6 +21,14 @@ Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 
 - **README visual storefront**: a terminal demo card, a causal-confirmation /
   dashboard preview (SVG) and a 1280×640 GitHub social preview image.
+- **OpenClaw UX polish**: complete the OpenClaw 2026 built-in tool registry
+  (34 tools, incl. `terminal`/`bash`/`tts`/`suggest_task`), one-tap in-chat
+  confirmation for unregistered tools, bilingual approval cards, a stop-retry
+  hint and a consecutive-deny circuit-breaker for small-model retry loops.
+- **`warden` CLI control levels**: four built-in profiles (`interactive` /
+  `observe` / `strict` / `readonly`), a bilingual `warden init` wizard with
+  `--host openclaw` (embedded 34-tool registry), one-line rule tuning
+  (`policy profile/deny/allow/honeypot add/rollback`) and `registry add/list`.
 
 ## [1.2.1] - 2026-12-29
 

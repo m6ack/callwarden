@@ -43,16 +43,20 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
-**2. OpenClaw users: enable the native plugin in two commands.** The package
-installs `warden` and the 31-tool `policies/openclaw-registry.example.json`;
-install the plugin from a checkout of this repository:
+**2. OpenClaw users: enable the native plugin.** Initialise with the OpenClaw
+preset (writes the policy and the 34-tool registry in one command), then
+install the plugin from a checkout:
 
 ```console
+$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 ```
 
-No proxy, no extra port, no model-provider changes.
+No proxy, no extra port, no model-provider changes. `--profile` picks one of
+four built-in control levels (`interactive` / `observe` / `strict` /
+`readonly`); tune it later with `warden policy deny/allow/honeypot/rollback`
+and `warden registry add/list`.
 
 **3. Run the offline check** (`warden redteam` replays the bundled attack and
 benign corpora in memory, ~11 ms, 100% dry-run), or build from source:

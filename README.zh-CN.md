@@ -38,14 +38,15 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
-**2. OpenClaw 用户两条命令启用原生插件。** 安装包会装好 `warden` 与 31 工具 `policies/openclaw-registry.example.json`；再从本仓库检出目录安装插件：
+**2. OpenClaw 用户启用原生插件。** 先用 OpenClaw 预设一条命令初始化（写出策略与 34 工具清单），再从本仓库检出目录安装插件：
 
 ```console
+$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 ```
 
-零代理、零额外端口、不改模型配置。
+零代理、零额外端口、不改模型配置。`--profile` 四档管控（`interactive` / `observe` / `strict` / `readonly`），后续用 `warden policy deny/allow/honeypot/rollback` 与 `warden registry add/list` 一行调规则。
 
 **3. 跑一次离线体检**（`warden redteam` 在内存中重放内置攻击与正常语料，约 11 ms，全程 100% dry-run），或从源码构建：
 
