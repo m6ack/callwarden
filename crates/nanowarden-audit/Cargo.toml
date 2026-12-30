@@ -1,0 +1,15 @@
+[package]
+name = "nanowarden-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "NanoWarden audit chain: append-only hash chain, rolling truncation anchors, state fingerprints and tiered replay (zero I/O, zero clock, zero randomness, no unsafe)."
+
+[dependencies]
+nanowarden-schema = { path = "../nanowarden-schema" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }

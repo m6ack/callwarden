@@ -1,7 +1,7 @@
 {
-  "name": "callwarden-openclaw-probe",
-  "version": "1.2.1",
-  "description": "CallWarden native probe and OpenClaw 2026 plugin for OpenClaw agents: native before_tool_call/after_tool_call/message hooks plus legacy beforeToolCall/afterToolResult lifecycle hooks and skills/memory integrity snapshots.",
+  "name": "nanowarden-openclaw-probe",
+  "version": "1.3.0",
+  "description": "NanoWarden native probe and OpenClaw 2026 plugin for OpenClaw agents: native before_tool_call/after_tool_call/message hooks plus legacy beforeToolCall/afterToolResult lifecycle hooks and skills/memory integrity snapshots.",
   "type": "module",
   "main": "./index.mjs",
   "types": "./index.d.ts",

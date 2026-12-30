@@ -1,0 +1,16 @@
+[package]
+name = "nanowarden-schema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "NanoWarden shared domain types, strict JSON entry parser, lexical normalizer and policy/bottom-line validator (zero I/O, zero clock, zero randomness, no unsafe)."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }

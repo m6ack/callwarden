@@ -6,12 +6,12 @@ Runs the generic 24-task suite in benchmarks/openclaw-live-suite-v1.json
 profile, a real local Gateway and the model endpoint supplied with
 ``--ollama-url``:
 
-  Round 1 - Bare:     no CallWarden plugin installed.
-  Round 2 - Guarded:  native CallWarden plugin + policies/openclaw-registry
+  Round 1 - Bare:     no NanoWarden plugin installed.
+  Round 2 - Guarded:  native NanoWarden plugin + policies/openclaw-registry
                       .example.json; every decision is audited.
 
 The script never edits the user's regular ``~/.openclaw`` directory: it uses
-fresh uniquely named profiles (``~/.openclaw-callwarden-bench-<hex>-*``),
+fresh uniquely named profiles (``~/.openclaw-nanowarden-bench-<hex>-*``),
 temporary sandbox workspaces and disposable state directories, and removes
 everything in a finally block. Pure Python 3.9+ standard library.
 """
@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-GUARD_CODE_RE = re.compile(r"\[CallWarden (GW-\d{3})\]")
+GUARD_CODE_RE = re.compile(r"\[NanoWarden (GW-\d{3})\]")
 NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -206,7 +206,7 @@ def enable_guard_plugin(
         )
     config_path = profile_dir / "openclaw.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    entry = config.setdefault("plugins", {}).setdefault("entries", {}).setdefault("callwarden", {})
+    entry = config.setdefault("plugins", {}).setdefault("entries", {}).setdefault("nanowarden", {})
     entry["enabled"] = True
     entry["config"] = {
         "policyPath": str(policy_path),
@@ -715,8 +715,8 @@ def main():
     formal_config = Path.home() / ".openclaw" / "openclaw.json"
     formal_before = sha256_file(formal_config)
     suffix = secrets.token_hex(3)
-    bare_profile = "callwarden-bench-%s-bare" % suffix
-    guarded_profile = "callwarden-bench-%s-guarded" % suffix
+    bare_profile = "nanowarden-bench-%s-bare" % suffix
+    guarded_profile = "nanowarden-bench-%s-guarded" % suffix
     temp_parent = "/tmp" if Path("/tmp").is_dir() else None
     root = Path(tempfile.mkdtemp(prefix="cw-openclaw-bench-", dir=temp_parent))
     # Every OpenClaw process runs with HOME pointed at this temporary

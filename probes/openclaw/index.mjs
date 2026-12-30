@@ -1,4 +1,4 @@
-// CallWarden native probe for OpenClaw (FR-PROBE-01/06/11, FR-TRACE-02,
+// NanoWarden native probe for OpenClaw (FR-PROBE-01/06/11, FR-TRACE-02,
 // NR-UX-04). Mounts the deterministic gate on the host lifecycle hooks:
 //   beforeToolCall  → gate every proposed tool call
 //   afterToolResult → feed result digests / scan findings into taint state
@@ -7,7 +7,7 @@
 
 import crypto from "node:crypto";
 
-import { CallWardenError, Warden } from "../../bindings/node/index.mjs";
+import { NanoWardenError, Warden } from "../../bindings/node/index.mjs";
 import { snapshotIntegrity, verifyIntegrity } from "./integrity.mjs";
 import {
   collectStrings,
@@ -65,7 +65,7 @@ export function createOpenClawPlugin({
   env = {},
 } = {}) {
   if (!policyPath || !registryPath) {
-    throw new CallWardenError("policyPath and registryPath are required");
+    throw new NanoWardenError("policyPath and registryPath are required");
   }
   const warden = Warden.fromFiles({
     policyPath,

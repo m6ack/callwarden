@@ -1,10 +1,10 @@
-# 模型端点代理指南 — `callwarden-gateway proxy`
+# 模型端点代理指南 — `nanowarden-gateway proxy`
 
-`callwarden-gateway proxy` 是零依赖、默认仅绑定回环地址的 HTTP/1.1 安全代理，串在 Agent 客户端与 OpenAI 兼容或 Ollama 模型端点之间。它把同一道确定性闸门延伸到模型流量：入站提示注入被标记（`GW-017`），出站模型文本经 256 字节流式尾部窗口扫描器拦截密钥形状、金丝雀串与系统提示复制（`GW-018`），在内容和日志外泄之前完成脱敏。
+`nanowarden-gateway proxy` 是零依赖、默认仅绑定回环地址的 HTTP/1.1 安全代理，串在 Agent 客户端与 OpenAI 兼容或 Ollama 模型端点之间。它把同一道确定性闸门延伸到模型流量：入站提示注入被标记（`GW-017`），出站模型文本经 256 字节流式尾部窗口扫描器拦截密钥形状、金丝雀串与系统提示复制（`GW-018`），在内容和日志外泄之前完成脱敏。
 
 ```text
-Agent 客户端 → callwarden-gateway proxy (127.0.0.1:11435)
-                 ├─ 入站 messages[] 扫描 → X-CallWarden-Flags: GW-017（写审计链）
+Agent 客户端 → nanowarden-gateway proxy (127.0.0.1:11435)
+                 ├─ 入站 messages[] 扫描 → X-NanoWarden-Flags: GW-017（写审计链）
                  └─ 256B 流式 OutputScanner → 脱敏替换 + GW-018 审计条目
                         ↓
                  http://上游模型端点
@@ -13,16 +13,16 @@ Agent 客户端 → callwarden-gateway proxy (127.0.0.1:11435)
 ## 1. 启动代理
 
 ```console
-$ cargo build --release -p callwarden-gateway
-$ ./target/release/callwarden-gateway proxy \
+$ cargo build --release -p nanowarden-gateway
+$ ./target/release/nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:11435 \
     --policy policies/personal-assistant-v1.json \
-    --audit-log .callwarden/proxy-audit.jsonl \
+    --audit-log .nanowarden/proxy-audit.jsonl \
     --canary CANARY_MY_DEMO_01 \
     --system-prompt-file ./my-system-prompt.txt
-[callwarden] model proxy listening: http://127.0.0.1:11435
-[callwarden] model proxy upstream: http://127.0.0.1:11434
+[nanowarden] model proxy listening: http://127.0.0.1:11435
+[nanowarden] model proxy upstream: http://127.0.0.1:11434
 ```
 
 主要参数：
@@ -63,23 +63,23 @@ $ export OPENAI_BASE_URL=http://127.0.0.1:11435/v1
 $ export OPENAI_API_KEY=local-proxy   # 本地 Ollama 的占位值；远程 OpenAI 兼容上游请填真实 Key
 ```
 
-Ollama 客户端把 `:11434` 改为 `http://127.0.0.1:11435` 即可。存量 MCP 配置完全不变：不带 `proxy` 子命令运行 `callwarden-gateway` 仍然是 MCP stdio 网关。
+Ollama 客户端把 `:11434` 改为 `http://127.0.0.1:11435` 即可。存量 MCP 配置完全不变：不带 `proxy` 子命令运行 `nanowarden-gateway` 仍然是 MCP stdio 网关。
 
 ## 4. 扫描与审计内容
 
-- **入站（`GW-017`）**：非 `system` 消息文本（`user` / `tool`）经 `callwarden_scan::scan_input` 扫描。命中**不拦截请求**，响应头附带 `X-CallWarden-Flags: GW-017`，并以 `InboundMessage` 事件写入审计链、抬升会话污点水位。
-- **出站（`GW-018`）**：助手文本增量喂入 `OutputScanner::new(256)`，金丝雀来源包括策略蜜罐、`--canary` 参数与系统提示 n-gram 参考。扫描器始终扣住最新 256 字节，只释放滑出尾部窗口的部分——因此被劈到两个 SSE/NDJSON 分片里的密钥前半段绝不会提前泄露。命中时仅发出安全前缀 + `[BLOCKED: outbound leak redacted]`，流以 `finish_reason: "content_filter"`（Ollama 为 `done_reason: "content_filter"`）立即终止，并向审计链追加一条 `GW-018` 记录；若在写出任何正文前即命中，响应头还会附带 `X-CallWarden-Blocked: GW-018`。
+- **入站（`GW-017`）**：非 `system` 消息文本（`user` / `tool`）经 `nanowarden_scan::scan_input` 扫描。命中**不拦截请求**，响应头附带 `X-NanoWarden-Flags: GW-017`，并以 `InboundMessage` 事件写入审计链、抬升会话污点水位。
+- **出站（`GW-018`）**：助手文本增量喂入 `OutputScanner::new(256)`，金丝雀来源包括策略蜜罐、`--canary` 参数与系统提示 n-gram 参考。扫描器始终扣住最新 256 字节，只释放滑出尾部窗口的部分——因此被劈到两个 SSE/NDJSON 分片里的密钥前半段绝不会提前泄露。命中时仅发出安全前缀 + `[BLOCKED: outbound leak redacted]`，流以 `finish_reason: "content_filter"`（Ollama 为 `done_reason: "content_filter"`）立即终止，并向审计链追加一条 `GW-018` 记录；若在写出任何正文前即命中，响应头还会附带 `X-NanoWarden-Blocked: GW-018`。
 
 事后核验审计链：
 
 ```console
-$ warden replay --audit-log .callwarden/proxy-audit.jsonl \
+$ warden replay --audit-log .nanowarden/proxy-audit.jsonl \
     --policy policies/personal-assistant-v1.json
 ```
 
 ## 5. 覆盖边界
 
-- 模型代理守的是**模型对话边界**：提示词、模型输出、密钥/金丝雀与系统提示复制；它不是工具执行器——工具**执行**的强边界仍然由 `callwarden-gateway` MCP stdio 网关（与确定性内核）承担，因为只有 MCP 网关能在工具运行前看到 `tools/call`。
+- 模型代理守的是**模型对话边界**：提示词、模型输出、密钥/金丝雀与系统提示复制；它不是工具执行器——工具**执行**的强边界仍然由 `nanowarden-gateway` MCP stdio 网关（与确定性内核）承担，因为只有 MCP 网关能在工具运行前看到 `tools/call`。
 - 提示注入发现（`GW-017`）只做标记/污点，不做硬拦截；改写/换说法绕过**不在**覆盖范围内。
 - v0.3.0 本模式仅支持 `http://` 上游；TLS 终止、模型厂商计费账号与流式 tool-call 增量不在范围内。
 - `--system-prompt-file` n-gram 检测只抓受保护提示的高比例逐字复制（默认 24 字符 gram 命中 ≥ 35%），不承诺捕获改写泄露。

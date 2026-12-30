@@ -1,4 +1,4 @@
-# CallWarden Architecture (v1.0)
+# NanoWarden Architecture (v1.0)
 
 > **Status:** v1.0.0 architecture reference. Normative data contracts are defined in [`specs/SCHEMA-v1.md`](../specs/SCHEMA-v1.md); compatibility promises for the 1.x line are in [`docs/STABILITY.md`](STABILITY.md). Requirement IDs (`FR-*`, `NR-*`, `PR-*`) cited inline name the invariants implemented by this structure; this document describes *how* they are met structurally.
 >
@@ -6,42 +6,42 @@
 
 ## 1. Runtime forms
 
-CallWarden v1.0 ships in two delivery forms (with no resident daemon):
+NanoWarden v1.0 ships in two delivery forms (with no resident daemon):
 
 1. **In-process library** — the Rust core embedded via language bindings (Python/Node) or native probes (OpenClaw, Open WebUI). Host owns I/O, clock and persistence; the core never performs them itself.
-2. **Standalone gateway executable** — `callwarden-gateway` embeds the same core and ships a built-in **loopback-only confirmation service** (binds `127.0.0.1`, never exposes a remote port). It has two modes: the default MCP stdio gateway and the `proxy` subcommand for OpenAI/Ollama model-endpoint security.
+2. **Standalone gateway executable** — `nanowarden-gateway` embeds the same core and ships a built-in **loopback-only confirmation service** (binds `127.0.0.1`, never exposes a remote port). It has two modes: the default MCP stdio gateway and the `proxy` subcommand for OpenAI/Ollama model-endpoint security.
 3. **No resident daemon in v1.0.** A cross-agent shared daemon (separate process + local IPC, FR-CONSOLE-08) is v2.0.
 
 Failure semantics: a core error must never crash the host application (NR-REL-03); if the engine is unreachable in gateway form, L3/L4 tools fail closed while L1 read-only tools may pass flagged (NR-REL-02/04, bottom line 4).
 
 ## 2. Workspace & crate graph
 
-All crates are prefixed `callwarden-` (a deliberate namespace choice for the workspace and package names).
+All crates are prefixed `nanowarden-` (a deliberate namespace choice for the workspace and package names).
 
 | Crate | Responsibility | I/O | Depends on |
 |---|---|---|---|
-| `callwarden-schema` | All shared types: `Event`, `Decision`, `StateSnapshot`/`StateDelta`, `Policy`, capability manifest, reason-code registry, audit entry, conformance-vector format; policy validation incl. bottom-line guardrails (§4.13) | none | — |
-| `callwarden-core` | Evaluation pipeline: strict parse → normalize → registry → params → taint watermark → sequence rules → policy evaluation → verdict; confirmation challenge/token verification; budget accounting | none | schema |
-| `callwarden-audit` | Hash chain, segmented rolling + truncation anchor, state fingerprints, tiered replay (FR-AUDIT-*) | hashing only; persistence via injected `AuditSink` trait | schema |
-| `callwarden-scan` | Input noise-reduction layer (FR-SCAN-*): normalization, bounded decode, RE2-subset rule matching, optional language packs; streaming output tail buffer; canary/n-gram fingerprints | none | schema |
-| `callwarden-ffi` | Stable C ABI surface (ADR-0003), incl. the `WardenRuntime` facade (§5) | error-code mapping only | core, audit, scan, schema |
-| `callwarden-gateway` | Standalone gateway executable with two modes: default MCP stdio gateway (sync-hold confirmation, loopback confirmer, observe log, canonical re-serialization, FR-GATE-12) and `proxy` subcommand (OpenAI/Ollama model-endpoint proxy with 256-byte streaming output guard) | full | core, audit, scan, schema |
-| `callwarden-cli` | `warden` local operations CLI: `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn`/`lock`, `redteam` (FR-MODE-09, FR-POL-07, NR-UX-05, PR-BENCH-02) | full | core, audit, schema |
-| `bindings/python`, `bindings/node`, `probes/openclaw`, `probes/openwebui` | Thin host wrappers/probes over `callwarden-ffi` / `warden eval-pipe` (≤15 LOC integration promise for bindings, NR-UX-02) | host-side only | ffi / cli |
+| `nanowarden-schema` | All shared types: `Event`, `Decision`, `StateSnapshot`/`StateDelta`, `Policy`, capability manifest, reason-code registry, audit entry, conformance-vector format; policy validation incl. bottom-line guardrails (§4.13) | none | — |
+| `nanowarden-core` | Evaluation pipeline: strict parse → normalize → registry → params → taint watermark → sequence rules → policy evaluation → verdict; confirmation challenge/token verification; budget accounting | none | schema |
+| `nanowarden-audit` | Hash chain, segmented rolling + truncation anchor, state fingerprints, tiered replay (FR-AUDIT-*) | hashing only; persistence via injected `AuditSink` trait | schema |
+| `nanowarden-scan` | Input noise-reduction layer (FR-SCAN-*): normalization, bounded decode, RE2-subset rule matching, optional language packs; streaming output tail buffer; canary/n-gram fingerprints | none | schema |
+| `nanowarden-ffi` | Stable C ABI surface (ADR-0003), incl. the `WardenRuntime` facade (§5) | error-code mapping only | core, audit, scan, schema |
+| `nanowarden-gateway` | Standalone gateway executable with two modes: default MCP stdio gateway (sync-hold confirmation, loopback confirmer, observe log, canonical re-serialization, FR-GATE-12) and `proxy` subcommand (OpenAI/Ollama model-endpoint proxy with 256-byte streaming output guard) | full | core, audit, scan, schema |
+| `nanowarden-cli` | `warden` local operations CLI: `init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `eval-pipe`, `learn`/`lock`, `redteam` (FR-MODE-09, FR-POL-07, NR-UX-05, PR-BENCH-02) | full | core, audit, schema |
+| `bindings/python`, `bindings/node`, `probes/openclaw`, `probes/openwebui` | Thin host wrappers/probes over `nanowarden-ffi` / `warden eval-pipe` (≤15 LOC integration promise for bindings, NR-UX-02) | host-side only | ffi / cli |
 
 **Dependency rules (hard):**
 
 - `schema`, `core`, `audit`, `scan` must contain **no I/O, no filesystem, no network, no system clock, no randomness** (A-02, NR-PORT-04, NR-SEC-03).
   - Time and randomness enter the kernel **as pure data** — `EvalContext { now_ms: u64, nonce: [u8; 16], session_key }` (§3) — never as injected clock/RNG traits. Internal timestamps are `u64` epoch **milliseconds** throughout (ADR-0001); only host shells convert to RFC 3339 for display.
   - Persistence remains the one injected seam: `trait AuditSink { fn append(&self, entry: &AuditEntry) }` / `trait AuditReader` (defined in `schema`, implemented by hosts).
-- No `unsafe` outside `callwarden-ffi`; `ffi` unwinding is fenced with `catch_unwind` (ADR-0003).
+- No `unsafe` outside `nanowarden-ffi`; `ffi` unwinding is fenced with `catch_unwind` (ADR-0003).
 - New dependencies require an entry in the allowlist and must pass `cargo-deny` / `cargo-audit` (NR-SEC-03, ADR-0001). Forbidden: hand-rolled cryptography (NR-SEC-04).
 
 Crate graph (edges = "depends on"):
 
 ```text
             ┌──────────────┐
-            │callwarden-ffi│────────────┐
+            │nanowarden-ffi│────────────┐
             └──────┬───────┘            │
    ┌─────────┬─────┴────┬─────────┐    │
    ▼         ▼          ▼         ▼    ▼
@@ -66,7 +66,7 @@ pub fn evaluate(
     event: &Event,
 ) -> Result<EvalOutcome, WardenError>;
 
-pub struct CompiledBundle {  // built once per policy load by callwarden-schema
+pub struct CompiledBundle {  // built once per policy load by nanowarden-schema
     pub policy: Policy,                  // validated, bottom-line-checked (§4.13)
     pub registry: CapabilityRegistry,    // FR-GATE-01/08
 }
@@ -136,7 +136,7 @@ pub enum Channel  { LocalUser, PeerMessage, Web, File, ToolReturn, Scheduler }
 
 **Normalization split (stage 2):** the kernel performs only *pure lexical and encoding normalization* — NUL stripping, Unicode NFC, path-traversal folding (`..` segments). Filesystem `realpath` resolution is performed by the **host** and enters `Event::ToolCall` as the immutable `resolved_paths` fact field — keeping the core free of I/O (FR-GATE-13) while still anchoring decisions to real filesystem facts. TOCTOU between resolution and execution remains documented residual risk (FR-GATE-13).
 
-`content_digest` only (never raw content) enters the core — raw text scanning happens in `callwarden-scan` before ingestion (`OutputChecked` carries the scan verdict, not the bytes); this keeps the core free of unbounded payloads and supports the audit-by-digest default (FR-AUDIT-10).
+`content_digest` only (never raw content) enters the core — raw text scanning happens in `nanowarden-scan` before ingestion (`OutputChecked` carries the scan verdict, not the bytes); this keeps the core free of unbounded payloads and supports the audit-by-digest default (FR-AUDIT-10).
 
 ### 3.2 Verdicts
 
@@ -168,7 +168,7 @@ strict parse → lexical/encoding normalize (kernel-pure; host realpath arrives
     both can only tighten, never relax (bottom line 5)
 ```
 
-**Optional external risk inspector (v1.2):** `callwarden-gateway` can POST a redacted tool-call summary (tool name, argument keys/lengths + canonical digest, source tier, session taint — never raw values) to a loopback-by-default `http://` endpoint and inject the returned `{risk_score, label, source}` into `Event.external_signals`. Default off; loopback only unless `--allow-non-loopback-inspector`; timeout with `fail-closed-high-risk` (L3/L4 denied `GW-016`, L1/L2 proceed) or `warn-only`. See `docs/guides/external-inspector.md`.
+**Optional external risk inspector (v1.2):** `nanowarden-gateway` can POST a redacted tool-call summary (tool name, argument keys/lengths + canonical digest, source tier, session taint — never raw values) to a loopback-by-default `http://` endpoint and inject the returned `{risk_score, label, source}` into `Event.external_signals`. Default off; loopback only unless `--allow-non-loopback-inspector`; timeout with `fail-closed-high-risk` (L3/L4 denied `GW-016`, L1/L2 proceed) or `warn-only`. See `docs/guides/external-inspector.md`.
 
 ### 3.4 State
 
@@ -210,7 +210,7 @@ pub struct Challenge { pub id: ChallengeId, pub tool: String,
 pub struct ConfirmToken { pub challenge_id: ChallengeId,
     pub mac: [u8; 16] }
 // mac = HMAC-SHA256(session_key,
-//     b"callwarden-confirm-v1" ‖ len_prefixed(challenge_id)
+//     b"nanowarden-confirm-v1" ‖ len_prefixed(challenge_id)
 //     ‖ normalized_call_hash ‖ len_prefixed(principal) ‖ expires_at_be_u64
 // )[0..16]
 ```
@@ -221,20 +221,20 @@ Properties: single-use (consumed in `ChallengeTable` via `StateDelta`), bound to
 
 Entry (schema `audit-v1`): `ts_ms(host-supplied epoch ms) · engine_version · policy_hash · rule_version · event_digest · decision · reason_code · state_fingerprint · params_block(structure+summary by default, full only when enabled — FR-AUDIT-10) · prev_hash · hash`. Segmented rolling with truncation anchor keeps the chain verifiable across eviction (FR-AUDIT-11); replay is tiered (FR-AUDIT-12). The chain is append-only through the injected `AuditSink`; capacity policy per FR-AUDIT-11.
 
-**No-bypass facade (bottom line 1):** hosts never call `evaluate` and `AuditSink` independently. The `WardenRuntime` facade — implemented in host shells and `callwarden-ffi` — atomically chains `evaluate → build_audit_entry → sink.append`; an Allow verdict is not delivered to the caller until its audit entry has been handed to the sink (in-process form) or queued durably (gateway form). If the audit sink is in fault state, the facade switches to fail-closed/flagged behavior per bottom line 4 and NR-REL-02 — it never returns an unaudited Allow.
+**No-bypass facade (bottom line 1):** hosts never call `evaluate` and `AuditSink` independently. The `WardenRuntime` facade — implemented in host shells and `nanowarden-ffi` — atomically chains `evaluate → build_audit_entry → sink.append`; an Allow verdict is not delivered to the caller until its audit entry has been handed to the sink (in-process form) or queued durably (gateway form). If the audit sink is in fault state, the facade switches to fail-closed/flagged behavior per bottom line 4 and NR-REL-02 — it never returns an unaudited Allow.
 
 **Durability two-mode:** ① default — sequential writes with periodic/batched `fsync` (meets the P99 budgets; tolerates process crash, not power loss); ② high-security — per-entry `fsync` (sacrifices latency for zero loss on power failure). SD-card fsync cost (10–100 ms) is why the two modes exist and why gateway P99 budgets exclude confirmation holds.
 
 ## 6. Input scan layer (noise reduction — never authoritative, FR-SCAN-01)
 
-`callwarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip, compact traditional→simplified fold) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) plus 64-bit character n-gram SimHash near-neighbour fingerprints for modified/mixed-script injection phrasings (v1.2) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04), covering secret shapes, canaries, n-gram copies and high-confidence personal information (CN mobile, checksum-valid ID, personal email, Luhn-valid payment cards; v1.2) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. The official scan layer keeps high-precision normalization and a compact core rule set; broader homoglyph/substitution/split-letter packs remain **optional community-maintained rule packs** (FR-SCAN-02/05).
+`nanowarden-scan` runs *outside* the kernel hot path as a pre-ingestion filter: normalization (NFKC, zero-width strip, compact traditional→simplified fold) → bounded decode (depth ≤ 2, expansion ≤ 64 KB) → rule matching over the RE2-style linear subset (FR-SCAN-06, allowlist in ADR-0001) plus 64-bit character n-gram SimHash near-neighbour fingerprints for modified/mixed-script injection phrasings (v1.2) → streaming output tail buffer with truncate-and-placeholder on hit (FR-OUT-04), covering secret shapes, canaries, n-gram copies and high-confidence personal information (CN mobile, checksum-valid ID, personal email, Luhn-valid payment cards; v1.2) → system-prompt leakage detection via canaries + n-gram fingerprints (FR-OUT-05), explicitly documented as not covering paraphrase. Its findings enter the kernel as `ScanFinding` evidence on the corresponding events — they may only **tighten** decisions (bottom line 5), never allow. The official scan layer keeps high-precision normalization and a compact core rule set; broader homoglyph/substitution/split-letter packs remain **optional community-maintained rule packs** (FR-SCAN-02/05).
 
 ## 7. Verification strategy
 
-- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam for any implementation of the frozen contracts. `callwarden-schema` tests execute schema/policy-validation vectors; the full-pipeline runner lives in `crates/callwarden-conformance` and asserts **71 executed / 71 passed across 7 suite files**.
+- **Conformance vectors** (`specs/conformance/*.json`, format defined in SCHEMA-v1 §7) are the acceptance exam for any implementation of the frozen contracts. `nanowarden-schema` tests execute schema/policy-validation vectors; the full-pipeline runner lives in `crates/nanowarden-conformance` and asserts **71 executed / 71 passed across 7 suite files**.
 - **Traceability:** conformance vectors carry explicit `verifies` lists; tests cite the behavior they verify where practical.
 - **Input/adversarial testing:** strict-parser edge cases, bounded decoder tests, scanner tests and the 57-attack / 511-benign corpora (`benchmarks/`, `warden redteam`) gate every change; dedicated fuzz harnesses are future work.
-- **Performance:** `crates/callwarden-ffi/benches/eval_bench.rs` plus the published measurements in [`docs/BENCHMARK.md`](BENCHMARK.md). v1.0 budgets: in-process core P99 ≤ 2 ms @ 8 KB input (library artifact ≤ 5 MB); gateway/proxy P99 ≤ 10 ms incl. local forwarding, RSS ≤ 32 MB, single binary ≤ 20 MB (NR-PERF-03).
+- **Performance:** `crates/nanowarden-ffi/benches/eval_bench.rs` plus the published measurements in [`docs/BENCHMARK.md`](BENCHMARK.md). v1.0 budgets: in-process core P99 ≤ 2 ms @ 8 KB input (library artifact ≤ 5 MB); gateway/proxy P99 ≤ 10 ms incl. local forwarding, RSS ≤ 32 MB, single binary ≤ 20 MB (NR-PERF-03).
 - **Security review:** security-sensitive changes receive an independent review against the bottom-line invariants and the applicable contracts.
 
 ## 8. ADR index

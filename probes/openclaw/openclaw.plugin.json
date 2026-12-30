@@ -1,8 +1,8 @@
 {
-  "id": "callwarden",
-  "name": "CallWarden Security Gate",
+  "id": "nanowarden",
+  "name": "NanoWarden Security Gate",
   "description": "Deterministic on-device action-layer security gate: gates tool calls, blocks dangerous or untrusted actions, requires native approval for confirmation-gated calls, and redacts sensitive outbound messages.",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "activation": {
     "onStartup": true
   },
@@ -12,19 +12,19 @@
     "properties": {
       "policyPath": {
         "type": "string",
-        "description": "Path to the CallWarden policy-v1 JSON file (default: ~/.callwarden/policy.json)."
+        "description": "Path to the NanoWarden policy-v1 JSON file (default: ~/.nanowarden/policy.json)."
       },
       "registryPath": {
         "type": "string",
-        "description": "Path to the CallWarden capability registry JSON (default: ~/.callwarden/registry.json)."
+        "description": "Path to the NanoWarden capability registry JSON (default: ~/.nanowarden/registry.json)."
       },
       "auditLogPath": {
         "type": "string",
-        "description": "Path to the JSONL audit chain written by warden eval-pipe (default: ~/.callwarden/audit.jsonl)."
+        "description": "Path to the JSONL audit chain written by warden eval-pipe (default: ~/.nanowarden/audit.jsonl)."
       },
       "wardenBin": {
         "type": "string",
-        "description": "Path to the warden binary (default: warden on PATH or CALLWARDEN_WARDEN_BIN)."
+        "description": "Path to the warden binary (default: warden on PATH or NANOWARDEN_WARDEN_BIN)."
       },
       "protectedPaths": {
         "type": "array",

@@ -15,7 +15,7 @@
 **Do NOT open a public issue for security vulnerabilities.**
 
 1. Preferred: open a private
-   [GitHub Security Advisory](https://github.com/m6ack/callwarden/security/advisories/new).
+   [GitHub Security Advisory](https://github.com/m6ack/nanowarden/security/advisories/new).
 2. Alternative: contact the maintainers listed in [NOTICE](NOTICE) directly.
 
 We acknowledge reports within **5 business days** and aim to provide an
@@ -23,9 +23,9 @@ initial assessment within **10 business days**. Coordinated disclosure is the
 default: we publish a fix and a CVE-linked advisory together, and credit
 reporters who wish to be named.
 
-## Trust boundary — what CallWarden does and does not defend
+## Trust boundary — what NanoWarden does and does not defend
 
-CallWarden is a **local, in-process/library software gate**. Read this
+NanoWarden is a **local, in-process/library software gate**. Read this
 before deploying:
 
 **In scope (enforced deterministically, on every tool call):**
@@ -52,9 +52,9 @@ plaintext (6).
 
 **Out of scope / residual risks — read honestly:**
 
-- **No OS-level sandbox.** CallWarden gates *decisions*, not execution. A
+- **No OS-level sandbox.** NanoWarden gates *decisions*, not execution. A
   tool that is ALLOWED still executes with the host process's privileges.
-  Pair CallWarden with your OS sandbox (containers, seatbelt, AppArmor) for
+  Pair NanoWarden with your OS sandbox (containers, seatbelt, AppArmor) for
   defense in depth.
 - **TOCTOU residual risk.** The kernel evaluates host-resolved path facts,
   but time-of-check to time-of-use races on the filesystem remain the
@@ -72,7 +72,7 @@ plaintext (6).
 
 ## Safe harbor
 
-We consider good-faith security research on CallWarden — including fuzzing
+We consider good-faith security research on NanoWarden — including fuzzing
 the parsers, differential testing of the policy merge grid, and attempts to
 bypass the confirmation protocol on your own devices — to be authorized and
 welcome, provided you respect the disclosure process above.

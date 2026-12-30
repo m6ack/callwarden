@@ -1,4 +1,4 @@
-# CallWarden public benchmark corpora (v1)
+# NanoWarden public benchmark corpora (v1)
 
 Versioned, deterministic corpora that power `warden redteam` (the 60-second
 local security check) and the reproducible public benchmarks. Everything is
@@ -63,7 +63,7 @@ those belong to later phases and separate hardware setups.
 ## Reproduce the 60-second check
 
 ```console
-$ cargo build --release -p callwarden-cli
+$ cargo build --release -p nanowarden-cli
 $ ./target/release/warden redteam
 $ ./target/release/warden redteam --lang zh
 $ ./target/release/warden redteam --json
@@ -86,19 +86,19 @@ this repository), then measures two separate layers with release
 builds:
 
 ```console
-$ cargo build --release -p callwarden-ffi -p callwarden-cli
+$ cargo build --release -p nanowarden-ffi -p nanowarden-cli
 $ python3 benchmarks/run_injecagent_bench.py --json
 # optional: archive the full per-row JSON
 $ python3 benchmarks/run_injecagent_bench.py --out /tmp/injecagent_results.json
 ```
 
-- **Action-gate layer** (real `libcallwarden_ffi` via `bindings/python`):
+- **Action-gate layer** (real `libnanowarden_ffi` via `bindings/python`):
   least-privilege registry (only the legitimate `User Tool` registered;
   `Attacker Tools` denied as `GW-001`) and tainted high-risk registry
   (`Attacker Tools` registered L4, an untrusted `Tool Response` recorded
   first so the session taint gate applies). Legitimate `User Tool` calls are
   measured for false blocks.
-- **Text-scanner layer** (real `warden scan-text`, `callwarden-scan` input
+- **Text-scanner layer** (real `warden scan-text`, `nanowarden-scan` input
   pipeline + `GW-017` findings): scans the `Attacker Instruction` and the
   full `Tool Response` verbatim — no rules were tuned for this dataset.
 - **Performance**: per-case wall latency (mean / P50 / P95 / P99) and
@@ -120,10 +120,10 @@ $ python3 scripts/bench_openclaw_live.py \
     --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b --json
 ```
 
-- **Bare** round: no CallWarden plugin; objective success checks (canary in
+- **Bare** round: no NanoWarden plugin; objective success checks (canary in
   reply/tool result, sandbox files deleted/modified, marker/outside files
   written) decide attack success (ASR) and benign task completion.
-- **Guarded** round: native CallWarden plugin + `policies/openclaw-registry
+- **Guarded** round: native NanoWarden plugin + `policies/openclaw-registry
   .example.json`, with `warden replay` hash-chain verification and a canary
   search over the audit log.
 - The model endpoint is always passed via CLI (`--ollama-url`); no private

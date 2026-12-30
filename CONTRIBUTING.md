@@ -1,4 +1,4 @@
-# Contributing to CallWarden
+# Contributing to NanoWarden
 
 Thanks for considering a contribution! This project keeps a deliberately
 small, auditable dependency surface and a hard architectural discipline —
@@ -26,8 +26,8 @@ $ cargo deny check                # dependency allowlist / licenses / advisories
 
 ## Architectural bottom lines (non-negotiable)
 
-The four core crates — `callwarden-schema`, `callwarden-core`,
-`callwarden-audit`, `callwarden-scan` — must stay:
+The four core crates — `nanowarden-schema`, `nanowarden-core`,
+`nanowarden-audit`, `nanowarden-scan` — must stay:
 
 1. **Zero I/O**: no filesystem, no network, no subprocesses.
 2. **Zero clock**: no `SystemTime`, no `Instant` — time enters as plain
@@ -42,7 +42,7 @@ The four core crates — `callwarden-schema`, `callwarden-core`,
 6. **Tighten-only semantics**: any new rule, signal or finding may only
    make a verdict stricter, never looser (bottom line 5).
 
-The FFI crate (`callwarden-ffi`) is the only place allowed to use `unsafe`
+The FFI crate (`nanowarden-ffi`) is the only place allowed to use `unsafe`
 (raw-pointer shims), and every export must be panic-fenced.
 
 ## Adding conformance vectors
@@ -52,15 +52,15 @@ Every behavioral change to the frozen contracts should come with vectors in
 `id`/`verifies`/`desc`/`input`/`expect` — see
 [specs/conformance/README.md](specs/conformance/README.md) for the format
 and the normative byte-level encodings. The unified runner
-(`crates/callwarden-conformance`) asserts **exactly 55 executed, 55
+(`crates/nanowarden-conformance`) asserts **exactly 55 executed, 55
 passed** — vectors are never skipped silently.
 
 ## Adding a new language binding (PR-GOV-01)
 
 New bindings are thin hosts over the **frozen C ABI** in
-[`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h).
+[`crates/nanowarden-ffi/include/nanowarden.h`](crates/nanowarden-ffi/include/nanowarden.h).
 Do not fork the evaluation pipeline or duplicate policy logic in another
-language — marshal JSON into `cw_*` calls and map the returned reason codes.
+language — marshal JSON into `nw_*` calls and map the returned reason codes.
 
 Requirements for a new binding:
 
@@ -74,8 +74,8 @@ Requirements for a new binding:
 3. **Host responsibilities** live in the binding: `realpath` resolution
    (including nonexistent leaf nodes) for path fields, clock (`now_ms`),
    OS-secure nonces/session keys, and strict string lifetime handling
-   (every `cw_*`-allocated string is freed with `cw_free_string` in a
-   `finally` block; `cw_version` is static and never freed).
+   (every `nw_*`-allocated string is freed with `nw_free_string` in a
+   `finally` block; `nw_version` is static and never freed).
 4. **API symmetry**: session/session-state export-import, tool-call
    evaluation, tool-result recording, audit-chain verification, idempotent
    `close()`.
@@ -110,7 +110,7 @@ honestly discloses (FR-PROBE-01):
    where coverage is planned.
 3. **Trust boundary** — the FR-GATE-13 statement: in-process hooks are
    bypassable by an agent with uncontrolled local shell or arbitrary code
-   execution; for a hard boundary point users at `callwarden-gateway` and/or
+   execution; for a hard boundary point users at `nanowarden-gateway` and/or
    an external OS sandbox.
 4. **Tests** — a dependency-free test suite (`node:test` for
    `probes/openclaw/`) exercising the hooks and any integrity monitors.

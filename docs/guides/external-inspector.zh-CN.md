@@ -1,12 +1,12 @@
 # 外置风险送检与上下文状态门控
 
-CallWarden 为确定性闸门提供两项可选、严格向后兼容的安全机制：面向本地分类模型或推理引擎探针的**外置风险送检协议**，以及带 TTL 的**上下文状态门控**——高危工具可以依据宿主背书的实时状态（如锁屏、无人值守）收紧判定。
+NanoWarden 为确定性闸门提供两项可选、严格向后兼容的安全机制：面向本地分类模型或推理引擎探针的**外置风险送检协议**，以及带 TTL 的**上下文状态门控**——高危工具可以依据宿主背书的实时状态（如锁屏、无人值守）收紧判定。
 
 ## 1. 设计铁律
 
 两项机制遵守三条铁律：
 
-1. **默认关闭**：未传 `--inspector-url` 时 `callwarden-gateway` 不会发起任何送检网络请求；事件没有 `context_state` 时 `context_guards` 完全不生效。
+1. **默认关闭**：未传 `--inspector-url` 时 `nanowarden-gateway` 不会发起任何送检网络请求；事件没有 `context_state` 时 `context_guards` 完全不生效。
 2. **只严不松**：外置信号与上下文门控只能收紧判定（`deny > confirm > allow`）或抬升会话污点水位。`risk_score: 0.0`、`label: "safe"` 的信号绝不能放宽内核的 `deny`、`need_confirm` 或策略规则（底线 5）。
 3. **超时熔断**：送检器不可用绝不拖死主链路；默认失效模式下 L3/L4 高危工具保守拦截，L1/L2 放行并记录告警。
 
@@ -15,7 +15,7 @@ CallWarden 为确定性闸门提供两项可选、严格向后兼容的安全机
 ### 2.1 网关参数
 
 ```console
-callwarden-gateway \
+nanowarden-gateway \
   --policy policy.json --registry registry.json \
   --inspector-url http://127.0.0.1:8765/inspect \
   --inspector-timeout-ms 500 \
@@ -122,7 +122,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
 ```
 
-**推理引擎隐藏状态线性探针（Hidden-State Probe）**：若本地推理运行时能导出工具调用提示词的末层隐藏状态，可接一个轻量线性头输出风险概率，归一化到 `0.0..=1.0`，再由回环端点返回同一响应 JSON。探针保留在送检侧，CallWarden 内核热路径仍是确定性、无第二模型的。
+**推理引擎隐藏状态线性探针（Hidden-State Probe）**：若本地推理运行时能导出工具调用提示词的末层隐藏状态，可接一个轻量线性头输出风险概率，归一化到 `0.0..=1.0`，再由回环端点返回同一响应 JSON。探针保留在送检侧，NanoWarden 内核热路径仍是确定性、无第二模型的。
 
 > 安全提示：送检端点属于你的信任边界。除非显式传 `--allow-non-loopback-inspector`，请保持仅监听回环地址，并确保送检响应不回显原始参数值或凭据。
 
@@ -184,6 +184,6 @@ http.server.HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
 ## 4. 验证与兼容性
 
 - `specs/conformance/07-context-and-external-signals.json` 新增 16 条确定性向量（合计 71/71），覆盖新鲜/过期上下文门控、向后兼容、自述绕过尝试、外置阈值收紧、底线 5 不可放宽与策略校验。
-- `crates/callwarden-gateway/tests/inspector_e2e.rs` 用本地 mock 送检端到端验证：高分收紧、`0.0` 分不可放宽、超时 fail-closed 兜底。
+- `crates/nanowarden-gateway/tests/inspector_e2e.rs` 用本地 mock 送检端到端验证：高分收紧、`0.0` 分不可放宽、超时 fail-closed 兜底。
 - `scripts/verify_v1_e2e.py` 验证网关送检链路、模型代理跨分片 PII 脱敏与三个原生探针的技能/记忆写入前防投毒测试。
 - 两项能力均是 Schema v1 的可选增量字段；新策略字段非法映射为 `GW-013`，非法信号与阈值按保守策略处理。

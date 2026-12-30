@@ -1,0 +1,27 @@
+[package]
+name = "nanowarden-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "NanoWarden C ABI surface (nw_* functions, JSON-in/JSON-out) and the WardenRuntime no-bypass facade with the edge-side bilingual renderer."
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-core = { path = "../nanowarden-core" }
+nanowarden-audit = { path = "../nanowarden-audit" }
+nanowarden-scan = { path = "../nanowarden-scan" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+libc = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+criterion = "0.5"
+
+[[bench]]
+name = "eval_bench"
+harness = false

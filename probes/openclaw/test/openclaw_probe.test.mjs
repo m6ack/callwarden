@@ -21,13 +21,13 @@ const POLICY = path.join(REPO, "policies", "personal-assistant-v1.json");
 const REGISTRY = path.join(REPO, "policies", "personal-assistant-registry.example.json");
 
 function findWarden() {
-  if (process.env.CALLWARDEN_WARDEN_BIN) return process.env.CALLWARDEN_WARDEN_BIN;
+  if (process.env.NANOWARDEN_WARDEN_BIN) return process.env.NANOWARDEN_WARDEN_BIN;
   const ext = process.platform === "win32" ? ".exe" : "";
   for (const profile of ["debug", "release"]) {
     const candidate = path.join(REPO, "target", profile, `warden${ext}`);
     if (fs.existsSync(candidate)) return candidate;
   }
-  throw new Error("warden binary not found; run `cargo build -p callwarden-cli` first");
+  throw new Error("warden binary not found; run `cargo build -p nanowarden-cli` first");
 }
 
 function makePlugin(extra = {}) {

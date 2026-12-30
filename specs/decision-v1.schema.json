@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CallWarden decision-v1",
+  "title": "NanoWarden decision-v1",
   "description": "Language-neutral decision output of the core. The core never renders human text: consumers build human_summary at the edge from reason-codes-v1.json (FR-CONF-08). summary_facts.causal_context carries the FR-CONF-11 trigger provenance for confirmation cards. Every deny and need_confirm verdict carries a reason code (bottom line 2). Unknown fields are invalid anywhere.",
   "type": "object",
   "additionalProperties": false,

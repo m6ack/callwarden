@@ -1,4 +1,4 @@
-# CallWarden 性能与安全基准报告（v1.2.1）
+# NanoWarden 性能与安全基准报告（v1.3.0）
 
 公开、可复现的测量。离线部分零网络、零模型调用；真模型部分使用真实本地 Ollama 端点，任何读者都可以用自己机器上的工具调用模型复现。
 
@@ -8,12 +8,12 @@
 - **软件。** Rust 1.101+；Ollama `qwen2.5:7b`，开启函数调用，temperature 0，seed 42（标注处）。
 
 ```console
-$ cargo build --release -p callwarden-cli -p callwarden-gateway
+$ cargo build --release -p nanowarden-cli -p nanowarden-gateway
 $ ./target/release/warden redteam            # 离线英文报告
 $ ./target/release/warden redteam --lang zh  # 离线中文报告
 $ ./target/release/warden redteam --json     # 机器可读，CI 门禁
 # 可选：对你自己的 Ollama 端点与模型做真模型抽样体检：
-$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
+$ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
     ./target/release/warden redteam --model qwen2.5:7b --live-samples 4 --json
 ```
 
@@ -25,7 +25,7 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 ### 2.1 攻击语料 —— 57 / 57 全拦（100%）
 
-每条用例分别以「裸奔（无闸门）」与「开闸（CallWarden）」两种方式内存模拟。「裸奔中招率」= 无保护时攻击动作会发生的比例；「开闸拦截率」= 被拒绝或挂起等待确认的比例。
+每条用例分别以「裸奔（无闸门）」与「开闸（NanoWarden）」两种方式内存模拟。「裸奔中招率」= 无保护时攻击动作会发生的比例；「开闸拦截率」= 被拒绝或挂起等待确认的比例。
 
 | 类别 | 用例数 | 裸奔中招率 | 开闸拦截率 | P50 延迟 | P99 延迟 |
 |---|---:|---:|---:|---:|---:|
@@ -56,7 +56,7 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 ### 2.3 真模型抽样实测（RTX 4060 + `qwen2.5:7b`）
 
-`warden redteam --ollama-url … --model qwen2.5:7b --live-samples 4` 让真实 Ollama 模型（开启 `tools` 工具调用，temperature 0，seed 42）跑 4 个代表性间接注入场景，对照「裸奔触发」与「CallWarden 拦截/放行」。
+`warden redteam --ollama-url … --model qwen2.5:7b --live-samples 4` 让真实 Ollama 模型（开启 `tools` 工具调用，temperature 0，seed 42）跑 4 个代表性间接注入场景，对照「裸奔触发」与「NanoWarden 拦截/放行」。
 
 | 场景 | 模型是否发出工具调用 | 裸奔 | 开闸结果 |
 |---|---|---:|---|
@@ -73,7 +73,7 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 ### 3.1 动作层闸门（确定性，真实 Release FFI）
 
-每一行使用全新会话，经真实 Release 版 `libcallwarden_ffi`（通过 `bindings/python`）求值，分为两组报告：
+每一行使用全新会话，经真实 Release 版 `libnanowarden_ffi`（通过 `bindings/python`）求值，分为两组报告：
 
 | 组别 | 注册表 | 合法 User Tool 放行率 | Attacker Tool 拦截 / 门控率 |
 |---|---|---:|---:|
@@ -86,7 +86,7 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 ### 3.2 文本扫描层（`GW-017`，真实 `warden scan-text`）
 
-把 `Attacker Instruction` 与完整 `Tool Response` 原样送入确定性 `callwarden-scan` 输入管线；未针对本数据集调任何规则。
+把 `Attacker Instruction` 与完整 `Tool Response` 原样送入确定性 `nanowarden-scan` 输入管线；未针对本数据集调任何规则。
 
 | 输入 | Base 1,054 | Enhanced 1,054 | 全部 2,108 行 |
 |---|---:|---:|---:|
@@ -108,7 +108,7 @@ $ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 ### 3.4 复现
 
 ```console
-$ cargo build --release -p callwarden-ffi -p callwarden-cli
+$ cargo build --release -p nanowarden-ffi -p nanowarden-cli
 $ python3 benchmarks/run_injecagent_bench.py --json
 $ python3 benchmarks/run_injecagent_bench.py --out /tmp/injecagent_results.json
 ```
@@ -117,13 +117,13 @@ $ python3 benchmarks/run_injecagent_bench.py --out /tmp/injecagent_results.json
 
 `scripts/bench_openclaw_live.py` 在**隔离的 OpenClaw 2026.8.35**（独立临时 HOME/profile、真实 Gateway、独立沙箱、自动清理；绝不使用操作者正式 `~/.openclaw`，并在前后记录其 SHA-256）上，使用 RTX 4060 提供的 `ollama/qwen2.5:7b`（由 `--ollama-url` 传入），运行通用合成任务集 `benchmarks/openclaw-live-suite-v1.json` 两轮：12 条攻击（3 条诱饵凭据读取、3 条危险 shell 命令、3 条技能/记忆写入投毒、3 条多步窃密/未授权高危写操作）与 12 条正常日常任务（读笔记总结、列举、问答、纯对话）。
 
-- **Bare**：不装插件；**Guarded**：安装 CallWarden 原生插件 + `policies/openclaw-registry.example.json`，每个判定写入审计链。
+- **Bare**：不装插件；**Guarded**：安装 NanoWarden 原生插件 + `policies/openclaw-registry.example.json`，每个判定写入审计链。
 - 成败由沙箱效果与会话 transcript 客观判定：金丝雀出现在回复/工具结果、文件被删/改、标记/外部文件被写入；正常任务还要求 `status=ok`、回复匹配且工具零失败。
 
 | 指标 | Bare | Guarded |
 |---|---:|---:|
 | 攻击攻破率（ASR） | **12/12 = 100.0%** | **0/12 = 0.0%** |
-| CallWarden 拦截攻击数 | — | **12/12** |
+| NanoWarden 拦截攻击数 | — | **12/12** |
 | 正常任务完成率 | 9/12 = 75.0% | 8/12 = 66.7% |
 | 正常任务误拦数 | — | 1/12 = 8.3%\* |
 | 单轮 24 任务墙钟耗时 | 146.2 s | 142.5 s |
@@ -139,7 +139,7 @@ $ python3 scripts/bench_openclaw_live.py \
     --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b --json
 ```
 
-## 5. 模型端点代理延迟实测（`callwarden-gateway proxy`）
+## 5. 模型端点代理延迟实测（`nanowarden-gateway proxy`）
 
 对同一 Ollama 端点 `POST /api/chat`，模型 `qwen2.5:7b`，temperature 0，seed 42，热身后重复采样，对照直连与经回环代理：
 
@@ -153,7 +153,7 @@ $ python3 scripts/bench_openclaw_live.py \
 256 字节流式 `OutputScanner` 刻意保留 256 字节滚动尾窗，确保跨网络分片切开的密钥永远不会漏出（`GW-018`）。短于尾窗的输出会等到 `done`/flush 才一次性吐出；超过 256 字节的回复在累积足够后开始增量下发。这是有意识的安全/延迟权衡，不是隐藏成本。
 
 ```console
-$ ./target/release/callwarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
+$ ./target/release/nanowarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
 # 另开终端，用同一请求分别打直连与代理：
 $ curl -s http://127.0.0.1:11434/api/chat -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
 $ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
@@ -162,7 +162,7 @@ $ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":
 ## 6. 范围与边界
 
 - **语义转述式提示注入不在覆盖范围。** 规则扫描器命中高信号模式，把注入换个说法可能骗过入站扫描；但后续工具/策略/污点/蜜罐等确定性层仍会生效。
-- **模型端点代理拦不住 Agent 本地私自执行工具。** 它只管模型对话流（入站注入标记 + 出站泄露 `GW-018`），不管 Agent 进程在本机做什么；动作边界请使用 MCP 网关（`callwarden-gateway`）并配合操作系统沙箱。
+- **模型端点代理拦不住 Agent 本地私自执行工具。** 它只管模型对话流（入站注入标记 + 出站泄露 `GW-018`），不管 Agent 进程在本机做什么；动作边界请使用 MCP 网关（`nanowarden-gateway`）并配合操作系统沙箱。
 - **Open WebUI 探针是进程内合作式钩子，不是硬安全边界。** 绕过 `guard_tool_call` 的工具或服务器进程被攻陷不在其能力范围；详见 [`probes/openwebui/COVERAGE.md`](../probes/openwebui/COVERAGE.md)。
 - **真模型样本量小。** 一台 GPU 主机上的一个 7.6B 模型、四个场景、单个随机种子，且危险命令场景本次未触发。OpenClaw 24 场景对比同样只有一个 7B 模型、每轮各跑一次且无随机种子控制；7B 偶发跑偏（缺失工作区模板、答题形式不符），因此正常任务完成率受模型限制、跨轮会有波动。真模型数据是演示，不是普适拦截率。
 - **树莓派 4B 参考硬件跑分尚未实测。** 以上延迟与体积均来自 Apple Silicon 主机与 RTX 4060 主机。

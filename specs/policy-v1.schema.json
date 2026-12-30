@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CallWarden policy-v1",
+  "title": "NanoWarden policy-v1",
   "description": "One JSON policy document per layer (console -> fleet -> device -> agent). Layers merge tighten-only. Unknown fields are invalid anywhere (FR-GATE-02 posture). Bottom lines are hard-coded in the engine and validator and can never be expressed in a document.",
   "type": "object",
   "additionalProperties": false,

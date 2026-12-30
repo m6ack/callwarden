@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="450" viewBox="0 0 1000 450" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img" aria-label="CallWarden causal confirmation card and read-only dashboard: a NEED_CONFIRM decision shows the causal provenance chain, while the 127.0.0.1 dashboard reports chain valid and a 47-decision audit split.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="450" viewBox="0 0 1000 450" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img" aria-label="NanoWarden causal confirmation card and read-only dashboard: a NEED_CONFIRM decision shows the causal provenance chain, while the 127.0.0.1 dashboard reports chain valid and a 47-decision audit split.">
   <defs>
     <linearGradient id="dbg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#161b22"/>
@@ -38,7 +38,7 @@
 
   <!-- ===================== Right: read-only dashboard ===================== -->
   <rect x="510" y="10" width="480" height="430" rx="12" fill="url(#dbg)" stroke="#30363d" stroke-width="1"/>
-  <text x="534" y="48" font-size="14" font-weight="bold" fill="#e6edf3">callwarden-dashboard</text>
+  <text x="534" y="48" font-size="14" font-weight="bold" fill="#e6edf3">nanowarden-dashboard</text>
   <text x="534" y="70" font-size="13" fill="#8b949e">127.0.0.1 · read-only · offline</text>
 
   <text x="534" y="106" font-size="14" fill="#8b949e">Status</text>

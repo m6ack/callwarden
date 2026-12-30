@@ -1,14 +1,14 @@
-# CallWarden zero-dependency installer for Windows (x64).
+# NanoWarden zero-dependency installer for Windows (x64).
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.0.0 -Prefix "$env:USERPROFILE\.local"
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\callwarden-v1.0.0-x86_64-pc-windows-msvc.zip -Checksums dist\SHA256SUMS.txt
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.2.1 -WithDashboard
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\callwarden-v1.2.1-<target>.zip -WithDashboard -FromLocalDashboard dist\callwarden-dashboard-v1.2.1-<target>.zip -Checksums dist\SHA256SUMS.txt
+#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\nanowarden-v1.0.0-x86_64-pc-windows-msvc.zip -Checksums dist\SHA256SUMS.txt
+#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.3.0 -WithDashboard
+#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\nanowarden-v1.3.0-<target>.zip -WithDashboard -FromLocalDashboard dist\nanowarden-dashboard-v1.3.0-<target>.zip -Checksums dist\SHA256SUMS.txt
 #
 # The optional dashboard is NEVER installed by default: pass -WithDashboard
-# to additionally verify and install callwarden-dashboard from its own archive.
+# to additionally verify and install nanowarden-dashboard from its own archive.
 #
 # SHA-256 verification is mandatory: a missing entry or a single tampered byte
 # aborts installation with a non-zero exit code before anything is installed.
@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoSlug = "m6ack/callwarden"
+$RepoSlug = "m6ack/nanowarden"
 $Target = "x86_64-pc-windows-msvc"
 
 if (-not [Environment]::Is64BitOperatingSystem) {
@@ -95,8 +95,8 @@ if ($FromLocal -ne "") {
             $dashboardArchive = $FromLocalDashboard
             $dashboardAsset = Split-Path -Leaf $FromLocalDashboard
         } else {
-            if ($asset.StartsWith("callwarden-")) {
-                $dashboardAsset = "callwarden-dashboard-" + $asset.Substring("callwarden-".Length)
+            if ($asset.StartsWith("nanowarden-")) {
+                $dashboardAsset = "nanowarden-dashboard-" + $asset.Substring("nanowarden-".Length)
                 $dashboardArchive = Join-Path (Split-Path -Parent $FromLocal) $dashboardAsset
             } else {
                 Write-Error "Cannot derive dashboard archive name from $asset; pass -FromLocalDashboard <archive>."
@@ -110,9 +110,9 @@ if ($FromLocal -ne "") {
     }
 } elseif ($Version -ne "") {
     if (-not $Version.StartsWith("v")) { $Version = "v$Version" }
-    $asset = "callwarden-$Version-$Target.zip"
+    $asset = "nanowarden-$Version-$Target.zip"
 } else {
-    $asset = "callwarden-<latest>-$Target.zip"
+    $asset = "nanowarden-<latest>-$Target.zip"
 }
 
 if ($DryRun) {
@@ -131,7 +131,7 @@ if ($DryRun) {
     }
     Write-Host "[dry-run] install to: $Prefix\bin and $Prefix\lib"
     if ($WithDashboard) {
-        Write-Host "[dry-run] dashboard:  optional callwarden-dashboard-<tag>-$Target.zip (verify SHA-256, install bin\callwarden-dashboard.exe)"
+        Write-Host "[dry-run] dashboard:  optional nanowarden-dashboard-<tag>-$Target.zip (verify SHA-256, install bin\nanowarden-dashboard.exe)"
     }
     Write-Host "[dry-run] would verify SHA-256 before installing"
     exit 0
@@ -145,13 +145,13 @@ try {
         $sums = $Checksums
     } else {
         if ($Version -eq "") {
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoSlug/releases/latest" -Headers @{ "User-Agent" = "callwarden-installer" }
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoSlug/releases/latest" -Headers @{ "User-Agent" = "nanowarden-installer" }
             $Version = $release.tag_name
             if (-not $Version.StartsWith("v")) {
                 Write-Error "Could not determine latest release tag; pass -Version vX.Y.Z."
                 exit 1
             }
-            $asset = "callwarden-$Version-$Target.zip"
+            $asset = "nanowarden-$Version-$Target.zip"
         }
         $baseUrl = "https://github.com/$RepoSlug/releases/download/$Version"
         $archive = Join-Path $tmp $asset
@@ -160,7 +160,7 @@ try {
         Invoke-WebRequest -Uri "$baseUrl/$asset" -OutFile $archive -UseBasicParsing
         Invoke-WebRequest -Uri "$baseUrl/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing
         if ($WithDashboard) {
-            $dashboardAsset = "callwarden-dashboard-$Version-$Target.zip"
+            $dashboardAsset = "nanowarden-dashboard-$Version-$Target.zip"
             $dashboardArchive = Join-Path $tmp $dashboardAsset
             Write-Host "[install] downloading $dashboardAsset ($Version)..."
             Invoke-WebRequest -Uri "$baseUrl/$dashboardAsset" -OutFile $dashboardArchive -UseBasicParsing
@@ -177,8 +177,8 @@ try {
     $extract = Join-Path $tmp "extract"
     Expand-Archive -Path $archive -DestinationPath $extract -Force
     $warden = Join-Path $extract "bin\warden.exe"
-    $gateway = Join-Path $extract "bin\callwarden-gateway.exe"
-    $dll = Join-Path $extract "lib\callwarden_ffi.dll"
+    $gateway = Join-Path $extract "bin\nanowarden-gateway.exe"
+    $dll = Join-Path $extract "lib\nanowarden_ffi.dll"
     if (-not (Test-Path $warden) -or -not (Test-Path $gateway) -or -not (Test-Path $dll)) {
         Write-Error "Archive is missing expected bin/ or lib/ files."
         exit 1
@@ -186,7 +186,7 @@ try {
 
     $binDir = Join-Path $Prefix "bin"
     $libDir = Join-Path $Prefix "lib"
-    $policyDir = Join-Path $Prefix "share\callwarden\policies"
+    $policyDir = Join-Path $Prefix "share\nanowarden\policies"
     New-Item -ItemType Directory -Path $binDir, $libDir, $policyDir -Force | Out-Null
     Copy-Item $warden $binDir -Force
     Copy-Item $gateway $binDir -Force
@@ -204,16 +204,16 @@ try {
     if ($WithDashboard) {
         $dashExtract = Join-Path $tmp "dashboard-extract"
         Expand-Archive -Path $dashboardArchive -DestinationPath $dashExtract -Force
-        $dashBin = Join-Path $dashExtract "bin\callwarden-dashboard.exe"
+        $dashBin = Join-Path $dashExtract "bin\nanowarden-dashboard.exe"
         if (-not (Test-Path $dashBin)) {
-            Write-Error "Dashboard archive is missing bin\callwarden-dashboard.exe."
+            Write-Error "Dashboard archive is missing bin\nanowarden-dashboard.exe."
             exit 1
         }
         Copy-Item $dashBin $binDir -Force
-        Write-Host "[install] installed optional dashboard: $(Join-Path $binDir 'callwarden-dashboard.exe')"
-        & (Join-Path $binDir "callwarden-dashboard.exe") --version
+        Write-Host "[install] installed optional dashboard: $(Join-Path $binDir 'nanowarden-dashboard.exe')"
+        & (Join-Path $binDir "nanowarden-dashboard.exe") --version
         if ($LASTEXITCODE -ne 0) {
-            Write-Error "Installed callwarden-dashboard failed to run."
+            Write-Error "Installed nanowarden-dashboard failed to run."
             exit 1
         }
     }

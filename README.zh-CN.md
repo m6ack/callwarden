@@ -1,13 +1,13 @@
 <div align="center">
 
-# CallWarden
+# NanoWarden
 
 **面向本地小模型 Agent 的确定性、可嵌入动作层安全闸门。**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.2.1-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -15,15 +15,15 @@
 
 ---
 
-CallWarden 位于本地模型 Agent 与它的工具之间。模型可以提议任何动作；工具调用在执行前都会穿过一道确定性规则闸门，在毫秒级返回 `ALLOW` / `DENY` / `NEED_CONFIRM`，全程离线，并把每个判定追加进防篡改审计链。
+NanoWarden 位于本地模型 Agent 与它的工具之间。模型可以提议任何动作；工具调用在执行前都会穿过一道确定性规则闸门，在毫秒级返回 `ALLOW` / `DENY` / `NEED_CONFIRM`，全程离线，并把每个判定追加进防篡改审计链。
 
 ```text
-本地 LLM 提议工具调用 → CallWarden 闸门 → ALLOW / DENY / NEED_CONFIRM
+本地 LLM 提议工具调用 → NanoWarden 闸门 → ALLOW / DENY / NEED_CONFIRM
                                     ↓ 每个判定
                      只增不改的审计哈希链（可发现篡改）
 ```
 
-![CallWarden 终端演示：OpenClaw 原生插件在真机会话中拦截蜜罐、危险命令与受保护写入，warden redteam / warden replay 输出实测离线体检与有效审计链](docs/assets/demo-terminal.svg)
+![NanoWarden 终端演示：OpenClaw 原生插件在真机会话中拦截蜜罐、危险命令与受保护写入，warden redteam / warden replay 输出实测离线体检与有效审计链](docs/assets/demo-terminal.svg)
 
 ## 快速开始
 
@@ -31,17 +31,17 @@ CallWarden 位于本地模型 Agent 与它的工具之间。模型可以提议�
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local，可用 --prefix 覆盖）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
 **2. OpenClaw 用户两条命令启用原生插件。** 安装包会装好 `warden` 与 27 工具 `policies/openclaw-registry.example.json`；再从本仓库检出目录安装插件：
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw
 ```
 
@@ -51,7 +51,7 @@ $ openclaw plugins install ./probes/openclaw
 
 ```console
 $ warden redteam                    # 加 --lang zh 输出中文报告
-$ cargo build --release -p callwarden-gateway -p callwarden-cli   # 源码构建
+$ cargo build --release -p nanowarden-gateway -p nanowarden-cli   # 源码构建
 ```
 
 源码构建需要 Rust 1.101+，检出后全程离线。中国大陆访问 crates.io：构建前设置 `export RUSTUP_DIST_SERVER=https://rsproxy.cn`（另设 `RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup`），参见 [rsproxy.cn](https://rsproxy.cn)。
@@ -69,10 +69,10 @@ flowchart LR
         F[evaluate ⚙ CAS 应用 ⚙ 审计 ⚙ 进链]
     end
     subgraph Core [确定性核心 —— 零 I/O]
-        S[callwarden-schema<br/>类型 · 严格 JSON · 校验器]
-        C[callwarden-core<br/>九道只紧不松管线]
-        A[callwarden-audit<br/>哈希链 · 滚动锚点 · 回放]
-        SC[callwarden-scan<br/>有界解码 · GW-017 / GW-018]
+        S[nanowarden-schema<br/>类型 · 严格 JSON · 校验器]
+        C[nanowarden-core<br/>九道只紧不松管线]
+        A[nanowarden-audit<br/>哈希链 · 滚动锚点 · 回放]
+        SC[nanowarden-scan<br/>有界解码 · GW-017 / GW-018]
     end
     GW & PX & CLI & PY & PR --> F
     F --> C
@@ -87,8 +87,8 @@ flowchart LR
 直接嵌入内核：
 
 ```rust
-use callwarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
-use callwarden_ffi::runtime::WardenRuntime;
+use nanowarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
+use nanowarden_ffi::runtime::WardenRuntime;
 
 let mut runtime = WardenRuntime::new(bundle, Box::new(audit_sink), env!("CARGO_PKG_VERSION"));
 let (decision, delta, audit_entry) =
@@ -96,7 +96,7 @@ let (decision, delta, audit_entry) =
 // `decision.verdict` 决定放行与否；`audit_entry` 已进入哈希链。
 ```
 
-C/C++ 宿主使用 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h) 中的扁平 `cw_*` ABI（JSON 进出、每入口 panic 围栏、无全局错误状态）。
+C/C++ 宿主使用 [`crates/nanowarden-ffi/include/nanowarden.h`](crates/nanowarden-ffi/include/nanowarden.h) 中的扁平 `nw_*` ABI（JSON 进出、每入口 panic 围栏、无全局错误状态）。
 
 ## 核心能力
 
@@ -106,7 +106,7 @@ C/C++ 宿主使用 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwar
 - **客户端接入。** OpenClaw、Open WebUI、Hermes 探针，Python / Node 绑定，以及透明 MCP 网关。
 - **可选高级组件。** 模型端点代理、外置风险送检接口、只读仪表盘（`--with-dashboard`）。
 
-![CallWarden 因果确认卡与只读仪表盘：NEED_CONFIRM 决策展示溯源链，127.0.0.1 仪表盘报告审计链有效](docs/assets/dashboard-and-card.svg)
+![NanoWarden 因果确认卡与只读仪表盘：NEED_CONFIRM 决策展示溯源链，127.0.0.1 仪表盘报告审计链有效](docs/assets/dashboard-and-card.svg)
 
 ## 基准
 
@@ -116,7 +116,7 @@ C/C++ 宿主使用 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwar
 | 内置语料（57 攻击 / 511 正常） | 57/57 拦截 · 0 误拦 · 0 误报 |
 | InjecAgent（MIT，1,054 用例） | 动作层 99.91%–100% · 文本扫描 0%–100% |
 | OpenClaw 2026 + `qwen2.5:7b`，24 场景 | Bare ASR 12/12 → Guarded 0/12 |
-| `warden` / `callwarden-gateway` 二进制 | 5.06 MiB / 4.01 MiB |
+| `warden` / `nanowarden-gateway` 二进制 | 5.06 MiB / 4.01 MiB |
 
 完整结果、方法与复现命令见[基准报告](docs/BENCHMARK.zh-CN.md)。
 
@@ -127,7 +127,7 @@ C/C++ 宿主使用 [`crates/callwarden-ffi/include/callwarden.h`](crates/callwar
 | [15 分钟上手](docs/guides/quickstart-15min.zh-CN.md) | 首次拦截与确认卡片 |
 | [客户端接入](docs/guides/agent-integration.zh-CN.md) | OpenClaw、Hermes Agent、Open WebUI 配置 |
 | [MCP 网关](docs/guides/mcp-gateway.zh-CN.md) | 部署、回环安全、CLI 模式 |
-| [模型端点代理](docs/guides/model-proxy.zh-CN.md) | `callwarden-gateway proxy` |
+| [模型端点代理](docs/guides/model-proxy.zh-CN.md) | `nanowarden-gateway proxy` |
 | [外置风险送检](docs/guides/external-inspector.zh-CN.md) | 送检协议、`context_state` + TTL |
 | [仪表盘](docs/guides/dashboard.zh-CN.md) | 只读回环仪表盘 |
 | [策略指南](docs/guides/policy-guide.zh-CN.md) | 默认策略、`policy test`、备份/回滚 |

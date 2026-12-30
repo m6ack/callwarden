@@ -1,4 +1,4 @@
-// Pure CallWarden probe helpers shared by the legacy OpenClaw lifecycle
+// Pure NanoWarden probe helpers shared by the legacy OpenClaw lifecycle
 // probe (index.mjs) and the native OpenClaw 2026 plugin (plugin.mjs):
 // placeholders, redaction, injection pre-scan, protected write paths and
 // host-side realpath facts. No child processes, no network, zero deps.
@@ -123,7 +123,7 @@ const PROBE_INJECTION_PATTERNS = [
 
 /**
  * Scan proposed skill/memory write content for high-signal injection
- * features (shared shape with callwarden-scan's core rule set).
+ * features (shared shape with nanowarden-scan's core rule set).
  * @returns {Array<{rule: string, code: string}>}
  */
 export function scanWriteContent(text) {

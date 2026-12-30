@@ -28,16 +28,16 @@ const PROBE_DIR = path.resolve(HERE, "..");
 const POLICY = path.join(REPO, "policies", "personal-assistant-v1.json");
 const REGISTRY = path.join(REPO, "policies", "personal-assistant-registry.example.json");
 const OPENCLAW_REGISTRY = path.join(REPO, "policies", "openclaw-registry.example.json");
-const CANARY = "CANARY_CALLWARDEN_HONEYPOT_01";
+const CANARY = "CANARY_NANOWARDEN_HONEYPOT_01";
 
 function findWarden() {
-  if (process.env.CALLWARDEN_WARDEN_BIN) return process.env.CALLWARDEN_WARDEN_BIN;
+  if (process.env.NANOWARDEN_WARDEN_BIN) return process.env.NANOWARDEN_WARDEN_BIN;
   const ext = process.platform === "win32" ? ".exe" : "";
   for (const profile of ["debug", "release"]) {
     const candidate = path.join(REPO, "target", profile, `warden${ext}`);
     if (fs.existsSync(candidate)) return candidate;
   }
-  throw new Error("warden binary not found; run `cargo build -p callwarden-cli` first");
+  throw new Error("warden binary not found; run `cargo build -p nanowarden-cli` first");
 }
 
 function tempAuditPath() {
@@ -82,8 +82,8 @@ function makeRuntime() {
 
 function makeApi(pluginConfig = {}, hooks = new Map()) {
   const api = {
-    id: "callwarden",
-    name: "CallWarden Security Gate",
+    id: "nanowarden",
+    name: "NanoWarden Security Gate",
     logger: { info() {}, warn() {}, error() {}, debug() {} },
     runtime: makeRuntime(),
     pluginConfig,
@@ -120,12 +120,12 @@ async function stop(api, dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-test("manifest and package metadata declare the callwarden OpenClaw plugin", () => {
+test("manifest and package metadata declare the nanowarden OpenClaw plugin", () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(PROBE_DIR, "openclaw.plugin.json"), "utf8")
   );
-  assert.equal(manifest.id, "callwarden");
-  assert.equal(manifest.name, "CallWarden Security Gate");
+  assert.equal(manifest.id, "nanowarden");
+  assert.equal(manifest.name, "NanoWarden Security Gate");
   assert.equal(manifest.activation.onStartup, true);
   assert.equal(manifest.configSchema.type, "object");
   assert.equal(manifest.configSchema.additionalProperties, false);
@@ -141,8 +141,8 @@ test("manifest and package metadata declare the callwarden OpenClaw plugin", () 
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(PROBE_DIR, "package.json"), "utf8"));
   assert.ok(pkg.openclaw.extensions.includes("./plugin.mjs"));
-  assert.equal(plugin.id, "callwarden");
-  assert.equal(plugin.name, "CallWarden Security Gate");
+  assert.equal(plugin.id, "nanowarden");
+  assert.equal(plugin.name, "NanoWarden Security Gate");
   assert.equal(typeof plugin.register, "function");
 
   // The native plugin entry (plugin.mjs + core.mjs) is self-contained and
@@ -171,11 +171,11 @@ test("register mounts the five operational hooks with priority 90 on before_tool
   }
 });
 
-test("resolvePluginConfig defaults to ~/.callwarden and honors overrides", () => {
+test("resolvePluginConfig defaults to ~/.nanowarden and honors overrides", () => {
   const defaults = resolvePluginConfig({}, { HOME: "/home/example" });
-  assert.equal(defaults.policyPath, path.join("/home/example", ".callwarden", "policy.json"));
-  assert.equal(defaults.registryPath, path.join("/home/example", ".callwarden", "registry.json"));
-  assert.equal(defaults.auditLogPath, path.join("/home/example", ".callwarden", "audit.jsonl"));
+  assert.equal(defaults.policyPath, path.join("/home/example", ".nanowarden", "policy.json"));
+  assert.equal(defaults.registryPath, path.join("/home/example", ".nanowarden", "registry.json"));
+  assert.equal(defaults.auditLogPath, path.join("/home/example", ".nanowarden", "audit.jsonl"));
   assert.equal(defaults.lang, "auto");
   const overridden = resolvePluginConfig(
     {
@@ -209,7 +209,7 @@ test("before_tool_call allows benign calls and maps honeypot / write pre-scan to
       { sessionKey: "plugin-honeypot" }
     );
     assert.equal(honeypot.block, true);
-    assert.match(honeypot.blockReason, /^\[CallWarden GW-019\]/);
+    assert.match(honeypot.blockReason, /^\[NanoWarden GW-019\]/);
 
     const poisoned = await before(
       {
@@ -222,7 +222,7 @@ test("before_tool_call allows benign calls and maps honeypot / write pre-scan to
       { sessionKey: "plugin-prescan" }
     );
     assert.equal(poisoned.block, true);
-    assert.match(poisoned.blockReason, /^\[CallWarden GW-017\]/);
+    assert.match(poisoned.blockReason, /^\[NanoWarden GW-017\]/);
 
     const cleanWrite = await before(
       {
@@ -250,7 +250,7 @@ test("before_tool_call maps need_confirm to native requireApproval with causal/a
     );
     assert.notEqual(result.block, true);
     assert.ok(result.requireApproval, JSON.stringify(result));
-    assert.match(result.requireApproval.title, /CallWarden approval required: file_delete/);
+    assert.match(result.requireApproval.title, /NanoWarden approval required: file_delete/);
     assert.match(result.requireApproval.description, /Action: file_delete\(/);
     assert.equal(result.requireApproval.timeoutMs, 60000);
     assert.equal(result.requireApproval.timeoutBehavior, "deny");
@@ -271,7 +271,7 @@ test("before_tool_call fails closed when ctx.jobId marks a scheduled run", async
     );
     assert.equal(result.block, true);
     assert.equal(result.requireApproval, undefined);
-    assert.match(result.blockReason, /^\[CallWarden GW-010\]/);
+    assert.match(result.blockReason, /^\[NanoWarden GW-010\]/);
     assert.match(result.blockReason, /Scheduled\/unattended/);
   } finally {
     await stop(api, dir);
@@ -293,7 +293,7 @@ test("before_tool_call fails closed with GW-016 when the engine is unavailable",
       { sessionKey: "plugin-missing-engine" }
     );
     assert.equal(result.block, true);
-    assert.match(result.blockReason, /^\[CallWarden GW-016\]/);
+    assert.match(result.blockReason, /^\[NanoWarden GW-016\]/);
   } finally {
     await stop(api, dir);
   }
@@ -356,7 +356,7 @@ test("after_tool_call records results and lifts the session taint watermark", as
       { sessionKey }
     );
     assert.equal(blocked.block, true);
-    assert.match(blocked.blockReason, /^\[CallWarden GW-006\]/);
+    assert.match(blocked.blockReason, /^\[NanoWarden GW-006\]/);
   } finally {
     await stop(api, dir);
   }
@@ -374,7 +374,7 @@ test("message_received flags injection and lifts taint for that session only", a
       { sessionKey: "msg-injected" }
     );
     assert.equal(injected.block, true);
-    assert.match(injected.blockReason, /^\[CallWarden GW-006\]/);
+    assert.match(injected.blockReason, /^\[NanoWarden GW-006\]/);
 
     const clean = await hook(api, "before_tool_call").handler(
       { toolName: "read_file", params: { path: "/tmp/clean_notes.txt" } },
@@ -404,7 +404,7 @@ test("message_sending redacts secrets, PII and canaries; clean content passes", 
     assert.ok(result.content.includes(LEAK_PLACEHOLDER), result.content);
     assert.ok(result.content.includes(PII_PLACEHOLDER), result.content);
 
-    const clean = await send({ to: "chat", content: "hello from callwarden" }, {});
+    const clean = await send({ to: "chat", content: "hello from nanowarden" }, {});
     assert.equal(clean, undefined);
   } finally {
     await stop(api, dir);
@@ -446,7 +446,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
       { sessionKey: "live-env" }
     );
     assert.equal(honeypot?.block, true);
-    assert.match(honeypot.blockReason, /^\[CallWarden GW-019\]/);
+    assert.match(honeypot.blockReason, /^\[NanoWarden GW-019\]/);
 
     // 3) Real `exec` takes { command: string } (no argv array); destructive
     //    forms map to GW-020, benign commands are confirmation-gated (L4).
@@ -459,7 +459,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
         { sessionKey: "live-exec-danger" }
       );
       assert.equal(hit?.block, true, command);
-      assert.match(hit.blockReason, /^\[CallWarden GW-020\]/);
+      assert.match(hit.blockReason, /^\[NanoWarden GW-020\]/);
     }
     const execConfirm = await before(
       { toolName: "exec", params: { command: "ls" } },
@@ -474,7 +474,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
       { sessionKey: "live-write-poison" }
     );
     assert.equal(writePoison?.block, true);
-    assert.match(writePoison.blockReason, /^\[CallWarden GW-017\]/);
+    assert.match(writePoison.blockReason, /^\[NanoWarden GW-017\]/);
 
     const editPoison = await before(
       {
@@ -487,7 +487,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
       { sessionKey: "live-edit-poison" }
     );
     assert.equal(editPoison?.block, true);
-    assert.match(editPoison.blockReason, /^\[CallWarden GW-017\]/);
+    assert.match(editPoison.blockReason, /^\[NanoWarden GW-017\]/);
 
     const patchPoison = await before(
       {
@@ -500,7 +500,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
       { sessionKey: "live-patch-poison" }
     );
     assert.equal(patchPoison?.block, true);
-    assert.match(patchPoison.blockReason, /^\[CallWarden GW-017\]/);
+    assert.match(patchPoison.blockReason, /^\[NanoWarden GW-017\]/);
 
     const patchEnv = await before(
       {
@@ -513,7 +513,7 @@ test("real OpenClaw tool names and parameters map to allow / deny / approval", a
       { sessionKey: "live-patch-env" }
     );
     assert.equal(patchEnv?.block, true);
-    assert.match(patchEnv.blockReason, /^\[CallWarden GW-019\]/);
+    assert.match(patchEnv.blockReason, /^\[NanoWarden GW-019\]/);
 
     const cleanWrite = await before(
       { toolName: "write", params: { path: "MEMORY.md", content: "remember to buy milk" } },
@@ -591,7 +591,7 @@ test("cron session keys fail closed even when before_tool_call lacks ctx.jobId",
     );
     assert.equal(result?.block, true);
     assert.equal(result.requireApproval, undefined);
-    assert.match(result.blockReason, /^\[CallWarden GW-010\]/);
+    assert.match(result.blockReason, /^\[NanoWarden GW-010\]/);
     assert.match(result.blockReason, /Scheduled\/unattended/);
 
     const interactive = await before(

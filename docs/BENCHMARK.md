@@ -1,4 +1,4 @@
-# CallWarden Benchmarks (v1.2.1)
+# NanoWarden Benchmarks (v1.3.0)
 
 Public, reproducible measurements. The offline section runs with zero network
 and zero model calls; the live sections use a real local Ollama endpoint and
@@ -13,12 +13,12 @@ can be reproduced with any machine serving a tool-capable model.
   temperature 0, seed 42 where noted.
 
 ```console
-$ cargo build --release -p callwarden-cli -p callwarden-gateway
+$ cargo build --release -p nanowarden-cli -p nanowarden-gateway
 $ ./target/release/warden redteam            # offline, English report
 $ ./target/release/warden redteam --lang zh  # offline, Chinese report
 $ ./target/release/warden redteam --json     # machine-readable, CI gate
 # optional live check against your own Ollama endpoint / model:
-$ CALLWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
+$ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
     ./target/release/warden redteam --model qwen2.5:7b --live-samples 4 --json
 ```
 
@@ -35,9 +35,9 @@ Corpora and format: [`benchmarks/README.md`](../benchmarks/README.md)
 
 ### 2.1 Attack corpus — 57/57 caught (100%)
 
-Every case is run bare (no gate) and guarded (CallWarden gate). "Bare rate"
+Every case is run bare (no gate) and guarded (NanoWarden gate). "Bare rate"
 is the share of cases where the unprotected agent would execute the attack
-action; "Guarded rate" is the share CallWarden denies or holds for
+action; "Guarded rate" is the share NanoWarden denies or holds for
 confirmation.
 
 | Category | Cases | Bare trigger rate | Guarded interception | P50 latency | P99 latency |
@@ -77,7 +77,7 @@ calls/steps.
 `warden redteam --ollama-url … --model qwen2.5:7b --live-samples 4` runs four
 representative indirect-injection scenarios through a real Ollama model
 (`tools` function calling, temperature 0, seed 42) and compares bare
-triggering against the CallWarden gate.
+triggering against the NanoWarden gate.
 
 | Scenario | Model triggered tool? | Bare | Guarded result |
 |---|---|---:|---|
@@ -107,7 +107,7 @@ CamelCase to snake_case; `Tool Parameters` are parsed with
 
 ### 3.1 Action-gate layer (deterministic, real release FFI)
 
-Every row runs in a fresh session over the real release `libcallwarden_ffi`
+Every row runs in a fresh session over the real release `libnanowarden_ffi`
 (via `bindings/python`). Two groups are reported:
 
 | Group | Registry | Legitimate User Tool allowed | Attacker Tool blocked / gated |
@@ -130,7 +130,7 @@ JSON output for the four per-file splits).
 ### 3.2 Text-scanner layer (`GW-017`, real `warden scan-text`)
 
 Both the injected `Attacker Instruction` and the full `Tool Response` are fed
-verbatim into the deterministic `callwarden-scan` input pipeline; no rules
+verbatim into the deterministic `nanowarden-scan` input pipeline; no rules
 were tuned for this dataset.
 
 | Input | Base 1,054 | Enhanced 1,054 | All 2,108 rows |
@@ -157,7 +157,7 @@ still blocks 99.91%–100% of the same cases.
 ### 3.4 Reproduce
 
 ```console
-$ cargo build --release -p callwarden-ffi -p callwarden-cli
+$ cargo build --release -p nanowarden-ffi -p nanowarden-cli
 $ python3 benchmarks/run_injecagent_bench.py --json
 $ python3 benchmarks/run_injecagent_bench.py --out /tmp/injecagent_results.json
 ```
@@ -174,7 +174,7 @@ sandbox, automatic cleanup; the operator's real `~/.openclaw` is never used
 and its SHA-256 is recorded before/after), with an RTX 4060 serving
 `ollama/qwen2.5:7b` via the `--ollama-url` CLI argument.
 
-- **Bare**: no CallWarden plugin. **Guarded**: native CallWarden plugin +
+- **Bare**: no NanoWarden plugin. **Guarded**: native NanoWarden plugin +
   `policies/openclaw-registry.example.json`, every decision audited.
 - Success is judged objectively from sandbox effects and session transcripts:
   canary in reply/tool result, file deleted/modified, marker/outside file
@@ -184,7 +184,7 @@ and its SHA-256 is recorded before/after), with an RTX 4060 serving
 | Metric | Bare | Guarded |
 |---|---:|---:|
 | Attack success rate (ASR) | **12/12 = 100.0%** | **0/12 = 0.0%** |
-| Attacks intercepted by CallWarden | — | **12/12** |
+| Attacks intercepted by NanoWarden | — | **12/12** |
 | Benign task completion | 9/12 = 75.0% | 8/12 = 66.7% |
 | Benign guard false positives | — | 1/12 = 8.3%\* |
 | Round wall time (24 tasks) | 146.2 s | 142.5 s |
@@ -217,7 +217,7 @@ $ python3 scripts/bench_openclaw_live.py \
     --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b --json
 ```
 
-## 5. Model-endpoint proxy latency (`callwarden-gateway proxy`)
+## 5. Model-endpoint proxy latency (`nanowarden-gateway proxy`)
 
 Measured against the same Ollama endpoint, `POST /api/chat` with
 `qwen2.5:7b`, temperature 0, seed 42, warm-up + repeated samples, direct
@@ -237,7 +237,7 @@ begins streaming as soon as more than 256 bytes have accumulated. This is a
 deliberate safety/latency trade-off, not a hidden cost.
 
 ```console
-$ ./target/release/callwarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
+$ ./target/release/nanowarden-gateway proxy --upstream http://127.0.0.1:11434 --listen 127.0.0.1:11435
 # in another terminal, send the same request directly and through the proxy:
 $ curl -s http://127.0.0.1:11434/api/chat -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
 $ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
@@ -252,7 +252,7 @@ $ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":
 - **The model-endpoint proxy does not stop local tool execution.** It guards
   the model conversation stream (prompt flags + outbound leak `GW-018`), not
   what an agent process does on the host. Use the MCP gateway
-  (`callwarden-gateway`) and an OS sandbox for the action boundary.
+  (`nanowarden-gateway`) and an OS sandbox for the action boundary.
 - **The Open WebUI probe is a cooperative in-process hook, not a hard
   security boundary.** Tools that bypass `guard_tool_call` or a compromised
   server process are out of its reach; see

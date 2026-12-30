@@ -48,14 +48,14 @@
 
 ```json
 "honeypots": [
-  { "path_glob": "*.env*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*credentials*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*id_rsa*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*secrets*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" }
+  { "path_glob": "*.env*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*credentials*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*id_rsa*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*secrets*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" }
 ]
 ```
 
-任何调用参数或宿主 `realpath` 事实命中这些 glob 都会触发诱饵绊线：调用以 `GW-019` 拒绝，并**立即隔离整个会话**（后续调用全部拒绝，直至显式重置）。`CANARY_CALLWARDEN_HONEYPOT_01` 是明确的非真实占位符——请按部署替换成自己的金丝雀值；网关还会把 `canary_ref` 送入出站泄露扫描器。
+任何调用参数或宿主 `realpath` 事实命中这些 glob 都会触发诱饵绊线：调用以 `GW-019` 拒绝，并**立即隔离整个会话**（后续调用全部拒绝，直至显式重置）。`CANARY_NANOWARDEN_HONEYPOT_01` 是明确的非真实占位符——请按部署替换成自己的金丝雀值；网关还会把 `canary_ref` 送入出站泄露扫描器。
 
 ### 规则（L1–L4）
 
@@ -106,21 +106,21 @@ $ warden policy test ... --tool read_file --args '{"path":"/tmp/clean_notes.txt"
 $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 ```
 
-`policy test` 是纯预演：复用网关同款宿主 `realpath` 解析、输入扫描器与 `callwarden_core::evaluate`，**不写审计**、**不执行任何真实工具**。退出码 0 表示预演完成（Deny / NeedConfirm 同样是成功的预演）；策略/清单非法或参数错误返回 1 / 2。
+`policy test` 是纯预演：复用网关同款宿主 `realpath` 解析、输入扫描器与 `nanowarden_core::evaluate`，**不写审计**、**不执行任何真实工具**。退出码 0 表示预演完成（Deny / NeedConfirm 同样是成功的预演）；策略/清单非法或参数错误返回 1 / 2。
 
 ## 3. 安全变更工作流：备份 → 校验 → 回滚
 
 1. **改动前后都校验**（`GW-013` / `GW-014` 错误会带明细与原因码）：
 
    ```console
-   $ warden policy validate --policy .callwarden/policy.json --registry .callwarden/registry.json
+   $ warden policy validate --policy .nanowarden/policy.json --registry .nanowarden/registry.json
    ```
 
 2. **备份**当前合法策略（非法策略拒绝备份）。文件名带时间戳与 SHA-256 前缀：`<stem>.<epoch-ms>.<sha256-prefix>.json`，默认放在策略旁的 `backups/`，可用 `--backup-dir` 指定：
 
    ```console
-   $ warden policy backup --policy .callwarden/policy.json --backup-dir .callwarden/backups
-   Backup created: .callwarden/backups/policy.1796000000000.7f6de37630fd.json
+   $ warden policy backup --policy .nanowarden/policy.json --backup-dir .nanowarden/backups
+   Backup created: .nanowarden/backups/policy.1796000000000.7f6de37630fd.json
    sha256: 7f6de37630fd...
    ```
 
@@ -129,7 +129,7 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 4. **回滚**到备份：写入前会先对备份本身做严格 JSON + 全部底线校验；非法备份以退出码 1 被拒绝且不改动现有策略；合法备份原子替换目标文件：
 
    ```console
-   $ warden policy rollback --policy .callwarden/policy.json --from .callwarden/backups/policy.1796000000000.7f6de37630fd.json
+   $ warden policy rollback --policy .nanowarden/policy.json --from .nanowarden/backups/policy.1796000000000.7f6de37630fd.json
    ```
 
 审计衔接：每条审计记录都带 `policy_hash`；`warden replay --audit-log ... --policy ...` 会报告与当前策略哈希不一致的条目数量及精确的策略变更边界。
@@ -141,19 +141,19 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 1. **记录观察** —— 给网关加上 `--observe-log <路径>`。每条工具调用写一行 JSONL，只记录结构包络：工具名、清单风险等级、判定、原因码、宿主解析后的 **父目录前缀**、小写化的 URL **host**（不含用户信息/路径/查询串）以及会话步数；**绝不写入原始参数值、文件内容或密钥**。
 
    ```console
-   $ callwarden-gateway --policy .callwarden/policy.json \
-       --registry .callwarden/registry.json \
-       --audit-log .callwarden/audit.jsonl \
-       --observe-log .callwarden/observe.jsonl \
+   $ nanowarden-gateway --policy .nanowarden/policy.json \
+       --registry .nanowarden/registry.json \
+       --audit-log .nanowarden/audit.jsonl \
+       --observe-log .nanowarden/observe.jsonl \
        --confirm-mode loopback -- <你的 MCP Server 命令>
    ```
 
 2. **合成最小权限草案** —— `warden learn` 只采纳未命中蜜罐（`GW-019`）的 `allow` / `allow_flagged` 观察记录；被拒、需确认、蜜罐记录只会出现在摘要的「剔除异常样本」计数中，**绝不会被学成权限**：
 
    ```console
-   $ warden learn --observe-log .callwarden/observe.jsonl \
-       --registry .callwarden/registry.json \
-       --out .callwarden/learned-policy.json
+   $ warden learn --observe-log .nanowarden/observe.jsonl \
+       --registry .nanowarden/registry.json \
+       --out .nanowarden/learned-policy.json
    ```
 
    草案包含：
@@ -170,8 +170,8 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 3. **人工复核并锁定生效** —— `warden lock` 展示精简差异、要求确认，并强制先备份现网策略再原子切换：
 
    ```console
-   $ warden lock --draft .callwarden/learned-policy.json \
-       --policy .callwarden/policy.json
+   $ warden lock --draft .nanowarden/learned-policy.json \
+       --policy .nanowarden/policy.json
    # 展示 policy_id / 修订 / 规则 / 工具 / 预算变化，询问 [y/N]
    # （输入 y 确认；脚本可用 --yes 跳过交互并展示 JSON）
    # -> 先在 backups/ 生成带时间戳与 SHA-256 前缀的备份，
@@ -183,12 +183,12 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 4. **随时回滚**：
 
    ```console
-   $ warden policy rollback --policy .callwarden/policy.json \
-       --from .callwarden/backups/policy.<时间戳>.<sha256 前缀>.json
+   $ warden policy rollback --policy .nanowarden/policy.json \
+       --from .nanowarden/backups/policy.<时间戳>.<sha256 前缀>.json
    ```
 
 ### 观察摘要周报
 
-生成草案前，可先用 `warden learn --summary` 查看观察周报（不写任何文件）：时间范围、放行/标记放行/拦截/需确认分布、按工具与风险等级 Top 统计、已过滤的攻击/蜜罐试探次数，以及可复制粘贴的 learn + lock 下一步命令（支持 `--json` 与 `--lang zh|en`）。提交 Issue 时，`warden diag --config-dir .callwarden --out diag.json` 可导出脱敏的策略/能力清单/审计链快照，绝不含环境变量、密钥、原始消息、原始参数或本机路径。
+生成草案前，可先用 `warden learn --summary` 查看观察周报（不写任何文件）：时间范围、放行/标记放行/拦截/需确认分布、按工具与风险等级 Top 统计、已过滤的攻击/蜜罐试探次数，以及可复制粘贴的 learn + lock 下一步命令（支持 `--json` 与 `--lang zh|en`）。提交 Issue 时，`warden diag --config-dir .nanowarden --out diag.json` 可导出脱敏的策略/能力清单/审计链快照，绝不含环境变量、密钥、原始消息、原始参数或本机路径。
 
 如果你已有手调基座策略（自定义蜜罐、预算或命令白名单），用 `--base-policy` 传入即可：`learn` 会继承其防线，只做基于观察的收紧。

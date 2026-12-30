@@ -10,7 +10,7 @@ v1.0 must be a zero-runtime-external-dependency single artifact, but Rust's stdl
 
 Maintain a **two-tier closed allowlist**, enforced by `cargo-deny` (deny everything not listed) plus `cargo-audit` in CI.
 
-**Tier 1 — core crates (`callwarden-{schema,core,audit,scan}`), strict minimal:**
+**Tier 1 — core crates (`nanowarden-{schema,core,audit,scan}`), strict minimal:**
 
 | Purpose | Crate | Notes |
 |---|---|---|
@@ -31,7 +31,7 @@ Maintain a **two-tier closed allowlist**, enforced by `cargo-deny` (deny everyth
 
 | Crate | Purpose | Review note |
 |---|---|---|
-| `getrandom` 0.2 | OS-secure random bytes in the gateway (≥128-bit `ui_secret`, session keys, per-call nonces) | Maintained by the RustCrypto utils team; MIT OR Apache-2.0; slow, stable release cadence wrapping direct OS entropy syscalls; no mandatory transitive dependencies on the three CI platforms. Confined to `callwarden-gateway` (Tier-2) — the four core crates stay free of randomness by construction. The gateway ships a pure-`std` stdio proxy (thread + `mpsc`), deliberately **not** `tokio`/`hyper`, keeping the shell dependency tree to one added crate. |
+| `getrandom` 0.2 | OS-secure random bytes in the gateway (≥128-bit `ui_secret`, session keys, per-call nonces) | Maintained by the RustCrypto utils team; MIT OR Apache-2.0; slow, stable release cadence wrapping direct OS entropy syscalls; no mandatory transitive dependencies on the three CI platforms. Confined to `nanowarden-gateway` (Tier-2) — the four core crates stay free of randomness by construction. The gateway ships a pure-`std` stdio proxy (thread + `mpsc`), deliberately **not** `tokio`/`hyper`, keeping the shell dependency tree to one added crate. |
 
 **Time representation:** core-internal timestamps are `u64` epoch **milliseconds** (`EvalContext.now_ms`, audit `ts_ms`) — no date/time library is allowlisted; RFC 3339 conversion happens only in display layers.
 

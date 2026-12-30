@@ -1,25 +1,25 @@
 #!/bin/sh
-# CallWarden zero-dependency installer for macOS (arm64) and Linux (x86_64/arm64).
+# NanoWarden zero-dependency installer for macOS (arm64) and Linux (x86_64/arm64).
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh
 #   scripts/install.sh --version v1.0.0 --prefix "$HOME/.local"
-#   scripts/install.sh --version v1.2.1 --with-dashboard [--prefix "$HOME/.local"]
-#   scripts/install.sh --from-local dist/callwarden-v1.0.0-....tar.gz \
+#   scripts/install.sh --version v1.3.0 --with-dashboard [--prefix "$HOME/.local"]
+#   scripts/install.sh --from-local dist/nanowarden-v1.0.0-....tar.gz \
 #                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
-#   scripts/install.sh --from-local dist/callwarden-v1.2.1-<target>.tar.gz \
+#   scripts/install.sh --from-local dist/nanowarden-v1.3.0-<target>.tar.gz \
 #                      --with-dashboard --from-local-dashboard \
-#                      dist/callwarden-dashboard-v1.2.1-<target>.tar.gz \
+#                      dist/nanowarden-dashboard-v1.3.0-<target>.tar.gz \
 #                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
 #
 # The optional dashboard is NEVER installed by default: pass --with-dashboard
-# to additionally verify and install callwarden-dashboard from its own archive.
+# to additionally verify and install nanowarden-dashboard from its own archive.
 #
 # SHA-256 verification is mandatory: a missing entry or a single tampered byte
 # aborts installation with a non-zero exit code before anything is installed.
 set -eu
 
-REPO_SLUG="m6ack/callwarden"
+REPO_SLUG="m6ack/nanowarden"
 VERSION=""
 PREFIX="${HOME:-/tmp}/.local"
 FROM_LOCAL=""
@@ -38,10 +38,10 @@ Options:
   --from-local <tarball>    Install from a local release archive (offline)
   --checksums <file>        SHA256SUMS.txt for --from-local
   --with-dashboard          Also verify and install the optional standalone
-                            callwarden-dashboard binary (default: omitted)
+                            nanowarden-dashboard binary (default: omitted)
   --from-local-dashboard <tarball>
                             Local dashboard archive for --with-dashboard (offline);
-                            defaults to the sibling callwarden-dashboard-*.tar.gz
+                            defaults to the sibling nanowarden-dashboard-*.tar.gz
   --dry-run                 Print the plan without downloading or writing files
   -h, --help                Show this help
 EOF
@@ -124,8 +124,8 @@ if [ -n "$FROM_LOCAL" ]; then
             DASHBOARD_ARCHIVE="$FROM_LOCAL_DASHBOARD"
         else
             case "$ASSET" in
-                callwarden-*)
-                    DASHBOARD_ARCHIVE="$(dirname "$FROM_LOCAL")/callwarden-dashboard-${ASSET#callwarden-}" ;;
+                nanowarden-*)
+                    DASHBOARD_ARCHIVE="$(dirname "$FROM_LOCAL")/nanowarden-dashboard-${ASSET#nanowarden-}" ;;
                 *)
                     echo "error: cannot derive dashboard archive name from $ASSET; pass --from-local-dashboard <archive>" >&2; exit 2 ;;
             esac
@@ -137,9 +137,9 @@ elif [ -n "$VERSION" ]; then
         v*) ;;
         *) VERSION="v${VERSION}" ;;
     esac
-    ASSET="callwarden-${VERSION}-${TARGET}.tar.gz"
+    ASSET="nanowarden-${VERSION}-${TARGET}.tar.gz"
 else
-    ASSET="callwarden-<latest>-${TARGET}.tar.gz"
+    ASSET="nanowarden-<latest>-${TARGET}.tar.gz"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -159,9 +159,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] install to: ${PREFIX}/bin and ${PREFIX}/lib"
     if [ "$WITH_DASHBOARD" -eq 1 ]; then
         if [ -n "$FROM_LOCAL_DASHBOARD" ]; then
-            echo "[dry-run] dashboard:  ${FROM_LOCAL_DASHBOARD} (verify SHA-256, install bin/callwarden-dashboard)"
+            echo "[dry-run] dashboard:  ${FROM_LOCAL_DASHBOARD} (verify SHA-256, install bin/nanowarden-dashboard)"
         else
-            echo "[dry-run] dashboard:  optional archive callwarden-dashboard-<tag>-${TARGET}.tar.gz (verify SHA-256, install bin/callwarden-dashboard)"
+            echo "[dry-run] dashboard:  optional archive nanowarden-dashboard-<tag>-${TARGET}.tar.gz (verify SHA-256, install bin/nanowarden-dashboard)"
         fi
     fi
     echo "[dry-run] would verify SHA-256 before installing"
@@ -190,7 +190,7 @@ else
             v*) ;;
             *) echo "error: could not determine latest release tag; pass --version vX.Y.Z" >&2; exit 1 ;;
         esac
-        ASSET="callwarden-${VERSION}-${TARGET}.tar.gz"
+        ASSET="nanowarden-${VERSION}-${TARGET}.tar.gz"
     fi
     BASE_URL="https://github.com/${REPO_SLUG}/releases/download/${VERSION}"
     ARCHIVE="${TMP_DIR}/${ASSET}"
@@ -199,7 +199,7 @@ else
     curl -fsSL "${BASE_URL}/${ASSET}" -o "$ARCHIVE" || { echo "error: download failed: ${BASE_URL}/${ASSET}" >&2; exit 1; }
     curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$SUMS" || { echo "error: checksum download failed: ${BASE_URL}/SHA256SUMS.txt" >&2; exit 1; }
     if [ "$WITH_DASHBOARD" -eq 1 ]; then
-        DASHBOARD_ASSET="callwarden-dashboard-${VERSION}-${TARGET}.tar.gz"
+        DASHBOARD_ASSET="nanowarden-dashboard-${VERSION}-${TARGET}.tar.gz"
         EXISTS="$(awk -v f="$DASHBOARD_ASSET" '{name=$2; sub(/^\*/,"",name); if (name==f) {found=1}} END {print found+0}' "$SUMS")"
         if [ "$EXISTS" != "1" ]; then
             echo "error: release ${VERSION} does not ship ${DASHBOARD_ASSET} (entry missing from SHA256SUMS.txt)" >&2
@@ -249,22 +249,22 @@ EXTRACT="${TMP_DIR}/extract"
 mkdir -p "$EXTRACT"
 tar -xzf "$ARCHIVE" -C "$EXTRACT"
 [ -x "${EXTRACT}/bin/warden" ] || { echo "error: archive missing bin/warden" >&2; exit 1; }
-[ -x "${EXTRACT}/bin/callwarden-gateway" ] || { echo "error: archive missing bin/callwarden-gateway" >&2; exit 1; }
-[ -f "${EXTRACT}/lib/libcallwarden_ffi.dylib" ] || [ -f "${EXTRACT}/lib/libcallwarden_ffi.so" ] || {
-    echo "error: archive missing lib/libcallwarden_ffi.{dylib,so}" >&2; exit 1; }
+[ -x "${EXTRACT}/bin/nanowarden-gateway" ] || { echo "error: archive missing bin/nanowarden-gateway" >&2; exit 1; }
+[ -f "${EXTRACT}/lib/libnanowarden_ffi.dylib" ] || [ -f "${EXTRACT}/lib/libnanowarden_ffi.so" ] || {
+    echo "error: archive missing lib/libnanowarden_ffi.{dylib,so}" >&2; exit 1; }
 
-mkdir -p "${PREFIX}/bin" "${PREFIX}/lib" "${PREFIX}/share/callwarden/policies"
+mkdir -p "${PREFIX}/bin" "${PREFIX}/lib" "${PREFIX}/share/nanowarden/policies"
 cp "${EXTRACT}/bin/warden" "${PREFIX}/bin/warden"
-cp "${EXTRACT}/bin/callwarden-gateway" "${PREFIX}/bin/callwarden-gateway"
-chmod 755 "${PREFIX}/bin/warden" "${PREFIX}/bin/callwarden-gateway"
-for lib in "${EXTRACT}"/lib/libcallwarden_ffi.*; do
+cp "${EXTRACT}/bin/nanowarden-gateway" "${PREFIX}/bin/nanowarden-gateway"
+chmod 755 "${PREFIX}/bin/warden" "${PREFIX}/bin/nanowarden-gateway"
+for lib in "${EXTRACT}"/lib/libnanowarden_ffi.*; do
     [ -f "$lib" ] || continue
     cp "$lib" "${PREFIX}/lib/$(basename "$lib")"
     chmod 644 "${PREFIX}/lib/$(basename "$lib")"
 done
 for policy in "${EXTRACT}"/policies/*.json; do
     [ -f "$policy" ] || continue
-    cp "$policy" "${PREFIX}/share/callwarden/policies/$(basename "$policy")"
+    cp "$policy" "${PREFIX}/share/nanowarden/policies/$(basename "$policy")"
 done
 
 echo "[install] installed into ${PREFIX}"
@@ -275,13 +275,13 @@ if [ "$WITH_DASHBOARD" -eq 1 ]; then
     DASH_EXTRACT="${TMP_DIR}/dashboard-extract"
     mkdir -p "$DASH_EXTRACT"
     tar -xzf "$DASHBOARD_ARCHIVE" -C "$DASH_EXTRACT"
-    [ -x "${DASH_EXTRACT}/bin/callwarden-dashboard" ] || {
-        echo "error: dashboard archive missing bin/callwarden-dashboard" >&2; exit 1; }
-    cp "${DASH_EXTRACT}/bin/callwarden-dashboard" "${PREFIX}/bin/callwarden-dashboard"
-    chmod 755 "${PREFIX}/bin/callwarden-dashboard"
-    echo "[install] installed optional dashboard: ${PREFIX}/bin/callwarden-dashboard"
-    "${PREFIX}/bin/callwarden-dashboard" --version || {
-        echo "error: installed callwarden-dashboard failed to run" >&2; exit 1; }
+    [ -x "${DASH_EXTRACT}/bin/nanowarden-dashboard" ] || {
+        echo "error: dashboard archive missing bin/nanowarden-dashboard" >&2; exit 1; }
+    cp "${DASH_EXTRACT}/bin/nanowarden-dashboard" "${PREFIX}/bin/nanowarden-dashboard"
+    chmod 755 "${PREFIX}/bin/nanowarden-dashboard"
+    echo "[install] installed optional dashboard: ${PREFIX}/bin/nanowarden-dashboard"
+    "${PREFIX}/bin/nanowarden-dashboard" --version || {
+        echo "error: installed nanowarden-dashboard failed to run" >&2; exit 1; }
 fi
 
 case ":${PATH}:" in

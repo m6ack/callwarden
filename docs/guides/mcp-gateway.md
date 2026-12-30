@@ -1,6 +1,6 @@
-# MCP Gateway Guide — `callwarden-gateway`
+# MCP Gateway Guide — `nanowarden-gateway`
 
-`callwarden-gateway` is a transparent MCP stdio proxy. Stock MCP clients need
+`nanowarden-gateway` is a transparent MCP stdio proxy. Stock MCP clients need
 only a `command` + `args` change; stdout carries JSON-RPC 2.0 NDJSON, and all
 gateway logs (including the loopback confirmer URL and one-time `ui_secret`)
 go to **stderr**.
@@ -8,7 +8,7 @@ go to **stderr**.
 ## 1. CLI reference
 
 ```text
-callwarden-gateway --policy <path> --registry <path> \
+nanowarden-gateway --policy <path> --registry <path> \
   [--audit-log <path>] [--observe-log <path>] [--confirm-mode loopback|cli] \
   [--confirm-timeout-s <n>] [--fsync batch|always] [--lang en|zh] \
   [--principal <id>] [--max-holds <n>] \
@@ -39,11 +39,11 @@ at the gateway instead of the downstream server. The gateway only wraps the
 {
   "mcpServers": {
     "files": {
-      "command": "/opt/callwarden/callwarden-gateway",
+      "command": "/opt/nanowarden/nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.callwarden/policy.json",
-        "--registry", "/home/me/.callwarden/registry.json",
-        "--audit-log", "/home/me/.callwarden/audit.jsonl",
+        "--policy", "/home/me/.nanowarden/policy.json",
+        "--registry", "/home/me/.nanowarden/registry.json",
+        "--audit-log", "/home/me/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--confirm-timeout-s", "60",
         "--lang", "en",
@@ -97,7 +97,7 @@ stderr (exit code 1).
 - Every request validates `Host: 127.0.0.1:<port>` exactly; if `Origin` is
   present it must be `http://127.0.0.1:<port>`; if `Sec-Fetch-Site` is present
   it must be `same-origin` or `none`. `/api/pending` and `POST /confirm`
-  require `X-CallWarden-Secret` compared in constant time, otherwise `403`.
+  require `X-NanoWarden-Secret` compared in constant time, otherwise `403`.
 - `principal` is server-bound (flag/default); the request body cannot set it.
 - The card renders the sanitized human summary, risk badge (L1–L4), canonical
   target, reason code, live countdown from the real remaining time, and shows
@@ -122,7 +122,7 @@ pending and times out fail-closed (`GW-011`).
   sync — survives process crash) or `--fsync always` (`sync_data` per entry —
   for power-loss-sensitive setups).
 - **Resume after restart:** if the audit file already has entries, startup
-  verifies the tail hash, logs `[callwarden] audit chain resumed` and continues
+  verifies the tail hash, logs `[nanowarden] audit chain resumed` and continues
   the chain (no fork).
 - **Corrupt tail:** a non-empty file whose last line is not a valid audit entry
   is refused at startup (exit 1) instead of silently chaining onto an earlier

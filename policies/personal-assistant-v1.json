@@ -27,19 +27,19 @@
   "honeypots": [
     {
       "path_glob": "*.env*",
-      "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01"
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
     },
     {
       "path_glob": "*credentials*",
-      "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01"
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
     },
     {
       "path_glob": "*id_rsa*",
-      "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01"
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
     },
     {
       "path_glob": "*secrets*",
-      "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01"
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
     }
   ],
   "rules": [

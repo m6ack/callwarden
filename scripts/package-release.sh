@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Package a local CallWarden release archive and SHA256SUMS.txt.
+# Package a local NanoWarden release archive and SHA256SUMS.txt.
 #
 # Usage:
 #   scripts/package-release.sh [--tag vX.Y.Z] [--out dist]
 #
 # Produces:
-#   <out>/callwarden-<tag>-<target>.tar.gz            (core package, unchanged)
-#   <out>/callwarden-dashboard-<tag>-<target>.tar.gz  (optional standalone dashboard)
+#   <out>/nanowarden-<tag>-<target>.tar.gz            (core package, unchanged)
+#   <out>/nanowarden-dashboard-<tag>-<target>.tar.gz  (optional standalone dashboard)
 #   <out>/SHA256SUMS.txt                              (both archives)
 #
 # Layout inside the core archive:
 #   bin/warden
-#   bin/callwarden-gateway
-#   lib/libcallwarden_ffi.{dylib,so}
+#   bin/nanowarden-gateway
+#   lib/libnanowarden_ffi.{dylib,so}
 #   policies/personal-assistant-v1.json
 #   policies/example-registry.json
 #   policies/openclaw-registry.example.json
@@ -20,7 +20,7 @@
 #   README.md
 #
 # Layout inside the optional dashboard archive:
-#   bin/callwarden-dashboard
+#   bin/nanowarden-dashboard
 #   LICENSE
 #   README.md
 set -euo pipefail
@@ -67,7 +67,7 @@ ARCH="$(uname -m)"
 case "$OS" in
     Darwin)
         case "$ARCH" in
-            arm64) TARGET="aarch64-apple-darwin"; LIB_NAME="libcallwarden_ffi.dylib" ;;
+            arm64) TARGET="aarch64-apple-darwin"; LIB_NAME="libnanowarden_ffi.dylib" ;;
             *) echo "error: unsupported macOS architecture: $ARCH (supported: arm64)" >&2; exit 1 ;;
         esac
         ;;
@@ -77,7 +77,7 @@ case "$OS" in
             aarch64|arm64) TARGET="aarch64-unknown-linux-gnu" ;;
             *) echo "error: unsupported Linux architecture: $ARCH" >&2; exit 1 ;;
         esac
-        LIB_NAME="libcallwarden_ffi.so"
+        LIB_NAME="libnanowarden_ffi.so"
         ;;
     *)
         echo "error: unsupported OS: $OS (use the release workflow for Windows packaging)" >&2
@@ -90,9 +90,9 @@ if [ -d "target/${TARGET}/release" ] && [ -x "target/${TARGET}/release/warden" ]
     BUILD_DIR="target/${TARGET}/release"
 fi
 
-if [ ! -x "${BUILD_DIR}/warden" ] || [ ! -x "${BUILD_DIR}/callwarden-gateway" ] || [ ! -f "${BUILD_DIR}/${LIB_NAME}" ] || [ ! -x "${BUILD_DIR}/callwarden-dashboard" ]; then
+if [ ! -x "${BUILD_DIR}/warden" ] || [ ! -x "${BUILD_DIR}/nanowarden-gateway" ] || [ ! -f "${BUILD_DIR}/${LIB_NAME}" ] || [ ! -x "${BUILD_DIR}/nanowarden-dashboard" ]; then
     echo "[package] building release binaries for ${TARGET}..."
-    cargo build --release --target "${TARGET}" -p callwarden-cli -p callwarden-gateway -p callwarden-ffi -p callwarden-dashboard
+    cargo build --release --target "${TARGET}" -p nanowarden-cli -p nanowarden-gateway -p nanowarden-ffi -p nanowarden-dashboard
     BUILD_DIR="target/${TARGET}/release"
 fi
 
@@ -103,8 +103,8 @@ fi
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
-ARCHIVE_NAME="callwarden-${TAG}-${TARGET}.tar.gz"
-DASHBOARD_ARCHIVE_NAME="callwarden-dashboard-${TAG}-${TARGET}.tar.gz"
+ARCHIVE_NAME="nanowarden-${TAG}-${TARGET}.tar.gz"
+DASHBOARD_ARCHIVE_NAME="nanowarden-dashboard-${TAG}-${TARGET}.tar.gz"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-pkg-stage.XXXXXX")"
 DASHBOARD_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-dashboard-stage.XXXXXX")"
 trap 'rm -rf "$STAGE" "$DASHBOARD_STAGE"' EXIT
@@ -137,7 +137,7 @@ merge_checksum() {
 
 mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/policies"
 cp "${BUILD_DIR}/warden" "$STAGE/bin/warden"
-cp "${BUILD_DIR}/callwarden-gateway" "$STAGE/bin/callwarden-gateway"
+cp "${BUILD_DIR}/nanowarden-gateway" "$STAGE/bin/nanowarden-gateway"
 cp "${BUILD_DIR}/${LIB_NAME}" "$STAGE/lib/${LIB_NAME}"
 cp "policies/personal-assistant-v1.json" "$STAGE/policies/personal-assistant-v1.json"
 cp "policies/personal-assistant-registry.example.json" "$STAGE/policies/example-registry.json"
@@ -145,7 +145,7 @@ cp "policies/openclaw-registry.example.json" "$STAGE/policies/openclaw-registry.
 cp "LICENSE" "$STAGE/LICENSE"
 cp "README.md" "$STAGE/README.md"
 
-chmod 755 "$STAGE/bin/warden" "$STAGE/bin/callwarden-gateway"
+chmod 755 "$STAGE/bin/warden" "$STAGE/bin/nanowarden-gateway"
 chmod 644 "$STAGE/lib/${LIB_NAME}" "$STAGE/policies/personal-assistant-v1.json" \
     "$STAGE/policies/example-registry.json" "$STAGE/policies/openclaw-registry.example.json" \
     "$STAGE/LICENSE" "$STAGE/README.md"
@@ -154,10 +154,10 @@ tar -czf "${OUT_DIR}/${ARCHIVE_NAME}" -C "$STAGE" bin lib policies LICENSE READM
 
 # Optional standalone dashboard archive (never part of the core archive).
 mkdir -p "$DASHBOARD_STAGE/bin"
-cp "${BUILD_DIR}/callwarden-dashboard" "$DASHBOARD_STAGE/bin/callwarden-dashboard"
+cp "${BUILD_DIR}/nanowarden-dashboard" "$DASHBOARD_STAGE/bin/nanowarden-dashboard"
 cp "LICENSE" "$DASHBOARD_STAGE/LICENSE"
 cp "README.md" "$DASHBOARD_STAGE/README.md"
-chmod 755 "$DASHBOARD_STAGE/bin/callwarden-dashboard"
+chmod 755 "$DASHBOARD_STAGE/bin/nanowarden-dashboard"
 chmod 644 "$DASHBOARD_STAGE/LICENSE" "$DASHBOARD_STAGE/README.md"
 tar -czf "${OUT_DIR}/${DASHBOARD_ARCHIVE_NAME}" -C "$DASHBOARD_STAGE" bin LICENSE README.md
 

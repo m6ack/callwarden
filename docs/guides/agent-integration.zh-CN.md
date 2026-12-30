@@ -1,29 +1,29 @@
 # 主流客户端接入指南 —— OpenClaw、Hermes Agent 与 Open WebUI
 
-本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令均基于 `v1.2.1` 发布二进制；若尚未安装发行包，可先用 `cargo build --release -p callwarden-cli -p callwarden-gateway` 源码构建。
+本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令均基于 `v1.3.0` 发布二进制；若尚未安装发行包，可先用 `cargo build --release -p nanowarden-cli -p nanowarden-gateway` 源码构建。
 
-> **先看信任边界。** MCP 网关（`callwarden-gateway`）是工具执行的硬边界：每个 `tools/call` 在执行前都经过它。模型端点代理（`callwarden-gateway proxy`）守住模型对话流（入站提示注入标记 + 出站泄露脱敏），但**不执行也不拦截本地工具**。进程内探针（OpenClaw 与 Open WebUI）是合作式易用钩子，**不是**硬安全边界。严肃部署请同时使用下方双网关方案，并在 Agent 进程外叠加操作系统沙箱。
+> **先看信任边界。** MCP 网关（`nanowarden-gateway`）是工具执行的硬边界：每个 `tools/call` 在执行前都经过它。模型端点代理（`nanowarden-gateway proxy`）守住模型对话流（入站提示注入标记 + 出站泄露脱敏），但**不执行也不拦截本地工具**。进程内探针（OpenClaw 与 Open WebUI）是合作式易用钩子，**不是**硬安全边界。严肃部署请同时使用下方双网关方案，并在 Agent 进程外叠加操作系统沙箱。
 
 ## 前置准备
 
-安装发行包后（见 [README](../../README.zh-CN.md) 或运行 `scripts/install.sh --version v1.2.1`），先验证：
+安装发行包后（见 [README](../../README.zh-CN.md) 或运行 `scripts/install.sh --version v1.3.0`），先验证：
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
-$ callwarden-gateway --version
-$ ls ~/.local/lib/libcallwarden_ffi.*
+$ nanowarden-gateway --version
+$ ls ~/.local/lib/libnanowarden_ffi.*
 ```
 
-默认策略包安装于 `~/.local/share/callwarden/policies/`（`personal-assistant-v1.json` 与 `example-registry.json`）。若使用仓库检出，则改用 `policies/personal-assistant-v1.json` 与 `policies/personal-assistant-registry.example.json`。
+默认策略包安装于 `~/.local/share/nanowarden/policies/`（`personal-assistant-v1.json` 与 `example-registry.json`）。若使用仓库检出，则改用 `policies/personal-assistant-v1.json` 与 `policies/personal-assistant-registry.example.json`。
 
 为现有 MCP 工具服务器套上网关（`--` 之后是你原有的 MCP 服务器命令）：
 
 ```console
-$ callwarden-gateway \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --registry "$HOME/.local/share/callwarden/policies/example-registry.json" \
-    --audit-log "$HOME/.callwarden/mcp-audit.jsonl" \
+$ nanowarden-gateway \
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --registry "$HOME/.local/share/nanowarden/policies/example-registry.json" \
+    --audit-log "$HOME/.nanowarden/mcp-audit.jsonl" \
     --confirm-mode loopback \
     -- node /path/to/your-mcp-server.js
 ```
@@ -34,42 +34,42 @@ $ callwarden-gateway \
 
 `probes/openclaw/` 是 OpenClaw 2026 原生插件（`openclaw.plugin.json` + `plugin.mjs`），通过 OpenClaw 自己的插件加载器安装：**无需额外端口、无需模型代理、无需修改模型配置**。启用后它通过 OpenClaw 原生 `before_tool_call` 钩子拦截每次工具调用（需确认动作直接拉起 OpenClaw 原生 `/approve` 审批），对工具结果与出站消息脱敏，扫描入站消息，并通过 `ctx.jobId` 自动识别定时任务。
 
-一次性初始化 CallWarden 引擎（默认路径：`~/.callwarden/policy.json`、`~/.callwarden/registry.json`、`~/.callwarden/audit.jsonl`，`warden` 在 `PATH` 上）：
+一次性初始化 NanoWarden 引擎（默认路径：`~/.nanowarden/policy.json`、`~/.nanowarden/registry.json`、`~/.nanowarden/audit.jsonl`，`warden` 在 `PATH` 上）：
 
 ```console
-$ warden init --dir "$HOME/.callwarden"       # 生成 policy.json + registry.json
+$ warden init --dir "$HOME/.nanowarden"       # 生成 policy.json + registry.json
 $ export PATH="$HOME/.local/bin:$PATH"        # 确保 `warden` 在 PATH 中
 ```
 
-在 CallWarden 仓库中一行安装原生插件：
+在 NanoWarden 仓库中一行安装原生插件：
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw
 $ openclaw plugins list
-$ openclaw plugins inspect callwarden
+$ openclaw plugins inspect nanowarden
 ```
 
 仓库内置了 OpenClaw 专属能力清单 [`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json)：按真实 OpenClaw 内置工具名（`read`、`write`、`edit`、`apply_patch`、`exec`、`process`、`memory_search`、`memory_get`、`web_fetch`、`web_search`、`automations`/`cron`、`message`、`sessions*`、goal/progress 辅助工具等）、参数 Schema 与 L1–L4 风险等级注册，其中 `exec`/`write`/`edit`/`apply_patch`/`automations`/`message` 为 L4 确认门控。直接把它作为 `registryPath`，真实 OpenClaw 的读写与检索就不会被误判为 `GW-001` 未注册：
 
 ```console
-$ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
+$ cp policies/openclaw-registry.example.json "$HOME/.nanowarden/registry.json"
 ```
 
 插件会在送审前适配 OpenClaw 的真实参数形状：`path`（以及面向旧宿主的 `file_path`/`filePath`/`file`/`target`/`dir`/`directory` 别名）、`apply_patch` 的 `input` 补丁信封（含宿主 `derivedPaths`）、`exec` 的 `{ "command": "..." }` 字符串，以及 `extractMode`/`timeoutSeconds` 等 camelCase 字段（自动归一化为能力清单的 snake_case 参数名）。蜜罐读取（如 `.env`）仍以 `GW-019` 拦截，危险 `exec` 命令以 `GW-020` 拦截，受保护技能/记忆写入则先做注入预扫（`GW-017`）或强制审批。
 
-安装后重启 OpenClaw 网关。可选配置（`policyPath`、`registryPath`、`auditLogPath`、`wardenBin`、`protectedPaths`、`lang`）写在 `plugins.entries.callwarden.config` 下：
+安装后重启 OpenClaw 网关。可选配置（`policyPath`、`registryPath`、`auditLogPath`、`wardenBin`、`protectedPaths`、`lang`）写在 `plugins.entries.nanowarden.config` 下：
 
 ```json
 {
   "plugins": {
     "entries": {
-      "callwarden": {
+      "nanowarden": {
         "enabled": true,
         "config": {
-          "policyPath": "/home/me/.callwarden/policy.json",
-          "registryPath": "/home/me/.callwarden/registry.json",
-          "auditLogPath": "/home/me/.callwarden/audit.jsonl",
+          "policyPath": "/home/me/.nanowarden/policy.json",
+          "registryPath": "/home/me/.nanowarden/registry.json",
+          "auditLogPath": "/home/me/.nanowarden/audit.jsonl",
           "wardenBin": "/home/me/.local/bin/warden",
           "protectedPaths": ["MEMORY.md", "memory/", "skills/", "prompts/"]
         }
@@ -81,14 +81,14 @@ $ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
 
 钩子映射：
 
-| OpenClaw 钩子 | CallWarden 行为 |
+| OpenClaw 钩子 | NanoWarden 行为 |
 |---|---|
-| `before_tool_call`（优先级 90） | 运行确定性九道闸门。`allow` / `allow_flagged` 放行；`deny` 返回 `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`；`need_confirm` 返回原生 `requireApproval`（摘要 + 因果警示 + 操作内容，`timeoutBehavior: "deny"`，60 秒），由 OpenClaw 拉起 `/approve` 审批流程；`ctx.jobId` 标记定时任务，遇到需确认立即 fail-closed 拦截；受保护技能/记忆写入先做注入预扫（`GW-017` 阻断），干净内容强制审批；引擎故障按 `GW-016` fail-closed。 |
+| `before_tool_call`（优先级 90） | 运行确定性九道闸门。`allow` / `allow_flagged` 放行；`deny` 返回 `{ block: true, blockReason: "[NanoWarden GW-xxx] ..." }`；`need_confirm` 返回原生 `requireApproval`（摘要 + 因果警示 + 操作内容，`timeoutBehavior: "deny"`，60 秒），由 OpenClaw 拉起 `/approve` 审批流程；`ctx.jobId` 标记定时任务，遇到需确认立即 fail-closed 拦截；受保护技能/记忆写入先做注入预扫（`GW-017` 阻断），干净内容强制审批；引擎故障按 `GW-016` fail-closed。 |
 | `tool_result_persist` / `after_tool_call` | 在 transcript 落盘前同步脱敏工具结果中的密钥、高置信 PII 与策略金丝雀，并记录结果以抬升会话污点水位。 |
 | `message_received` | 扫描入站渠道消息中的提示注入特征（`GW-017`），抬升对应 OpenClaw 会话的污点水位。 |
 | `message_sending` | 扫描出站内容中的密钥、金丝雀与 PII（`GW-018`），命中即改写为占位符后再发送。 |
 
-卸载命令：`openclaw plugins uninstall callwarden`。
+卸载命令：`openclaw plugins uninstall nanowarden`。
 
 > 原生插件运行在进程内，是合作式钩子边界而非 OS 级硬沙箱。它不含策略逻辑、不监听任何网络端口，通过 OpenClaw 运行时命令助手调用本地 `warden eval-pipe` 引擎。
 
@@ -100,11 +100,11 @@ $ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
 {
   "mcpServers": {
     "local-tools": {
-      "command": "callwarden-gateway",
+      "command": "nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
-        "--audit-log", "/home/me/.callwarden/mcp-audit.jsonl",
+        "--policy", "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/nanowarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.nanowarden/mcp-audit.jsonl",
         "--confirm-mode", "loopback",
         "--",
         "node", "/home/me/tools/mcp-server.js"
@@ -117,11 +117,11 @@ $ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
 再启动模型端点代理，并把 OpenClaw 的 OpenAI 兼容 provider 指向代理：
 
 ```console
-$ callwarden-gateway proxy \
+$ nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:11435 \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --audit-log "$HOME/.callwarden/proxy-audit.jsonl"
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.nanowarden/proxy-audit.jsonl"
 ```
 
 ```console
@@ -136,12 +136,12 @@ $ export OPENAI_API_KEY=local-proxy
 如果由你掌控 Agent 宿主的生命周期，并希望不经过 MCP 包装即可逐调用挂接钩子，可挂载 `probes/openclaw/index.mjs`：
 
 ```js
-import { createOpenClawPlugin } from "/path/to/callwarden/probes/openclaw/index.mjs";
+import { createOpenClawPlugin } from "/path/to/nanowarden/probes/openclaw/index.mjs";
 
 const probe = createOpenClawPlugin({
-  policyPath: "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-  registryPath: "/home/me/.local/share/callwarden/policies/example-registry.json",
-  auditLog: "/home/me/.callwarden/openclaw-audit.jsonl",
+  policyPath: "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+  registryPath: "/home/me/.local/share/nanowarden/policies/example-registry.json",
+  auditLog: "/home/me/.nanowarden/openclaw-audit.jsonl",
   integrityDirs: ["/home/me/.openclaw/skills", "/home/me/.openclaw/MEMORY.md"],
   onNeedConfirm: async ({ tool, causalWarning }) => {
     // 除非你的界面明确批准，否则默认拒绝。
@@ -163,7 +163,7 @@ if (verdict.blocked) {
 
 ## 2. Hermes Agent
 
-Hermes Agent 是带 OpenAI 兼容模型配置的 MCP 客户端，同时提供 CallWarden 原生探针（`probes/hermes/`）。需要最强工具执行边界时选择**方式一**（零改代码双网关），当你掌控 Hermes 工具注册表并希望在进程内挂接提示词/结果/完整性钩子时选择**方式二**（原生探针）。
+Hermes Agent 是带 OpenAI 兼容模型配置的 MCP 客户端，同时提供 NanoWarden 原生探针（`probes/hermes/`）。需要最强工具执行边界时选择**方式一**（零改代码双网关），当你掌控 Hermes 工具注册表并希望在进程内挂接提示词/结果/完整性钩子时选择**方式二**（原生探针）。
 
 ### 方式一：零改代码双网关（无需修改 Hermes）
 
@@ -173,11 +173,11 @@ Hermes Agent 是带 OpenAI 兼容模型配置的 MCP 客户端，同时提供 Ca
 {
   "mcpServers": {
     "local-tools": {
-      "command": "/home/me/.local/bin/callwarden-gateway",
+      "command": "/home/me/.local/bin/nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
-        "--audit-log", "/home/me/.callwarden/hermes-mcp-audit.jsonl",
+        "--policy", "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/nanowarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.nanowarden/hermes-mcp-audit.jsonl",
         "--confirm-mode", "loopback",
         "--",
         "python3", "/home/me/tools/hermes_mcp_server.py"
@@ -190,11 +190,11 @@ Hermes Agent 是带 OpenAI 兼容模型配置的 MCP 客户端，同时提供 Ca
 **模型侧。** 在回环端口 `8787` 启动代理，并把 OpenAI 兼容 base URL 注入 Hermes：
 
 ```console
-$ callwarden-gateway proxy \
+$ nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:8787 \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --audit-log "$HOME/.callwarden/hermes-proxy-audit.jsonl" \
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.nanowarden/hermes-proxy-audit.jsonl" \
     --system-prompt-file "$HOME/.hermes/system-prompt.txt"
 ```
 
@@ -210,22 +210,22 @@ $ hermes
 
 ### 方式二：Hermes 原生探针（`probes/hermes/`）
 
-[`probes/hermes/callwarden_hermes.py`](../../probes/hermes/callwarden_hermes.py) 是零依赖 Python 3.9+ 原生探针（标准库 + 本地 `bindings/python` 的 `ctypes` 绑定），适合自有工具注册表与生命周期钩子的 Hermes 部署。
+[`probes/hermes/nanowarden_hermes.py`](../../probes/hermes/nanowarden_hermes.py) 是零依赖 Python 3.9+ 原生探针（标准库 + 本地 `bindings/python` 的 `ctypes` 绑定），适合自有工具注册表与生命周期钩子的 Hermes 部署。
 
 先让 Python 绑定可导入，再挂载探针：
 
 ```console
-$ export PYTHONPATH="/path/to/callwarden/bindings/python:$PYTHONPATH"
-$ cargo build -p callwarden-ffi   # 或通过 lib_path 指向已安装的动态库
+$ export PYTHONPATH="/path/to/nanowarden/bindings/python:$PYTHONPATH"
+$ cargo build -p nanowarden-ffi   # 或通过 lib_path 指向已安装的动态库
 ```
 
 ```python
-from callwarden_hermes import CallWardenHermesProbe, HermesToolBlocked, guard_tool
+from nanowarden_hermes import NanoWardenHermesProbe, HermesToolBlocked, guard_tool
 
-probe = CallWardenHermesProbe(
-    policy_path="/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-    registry_path="/home/me/.local/share/callwarden/policies/example-registry.json",
-    lib_path="/home/me/.local/lib/libcallwarden_ffi.so",  # "" = 自动探测
+probe = NanoWardenHermesProbe(
+    policy_path="/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+    registry_path="/home/me/.local/share/nanowarden/policies/example-registry.json",
+    lib_path="/home/me/.local/lib/libnanowarden_ffi.so",  # "" = 自动探测
     on_need_confirm=lambda info: ask_user(info["summary"]),  # 可选；默认拒绝
     integrity_paths=["/home/me/.hermes/skills", "/home/me/.hermes/memory"],
 )
@@ -271,33 +271,33 @@ if drift["blocked"]:
 
 ## 3. Open WebUI
 
-Open WebUI 支持 Python Filter 插件，这正是 [`probes/openwebui/callwarden_filter.py`](../../probes/openwebui/callwarden_filter.py) 提供的形态（Python 3.9+，除 Open WebUI 自带依赖外零 pip 依赖）。
+Open WebUI 支持 Python Filter 插件，这正是 [`probes/openwebui/nanowarden_filter.py`](../../probes/openwebui/nanowarden_filter.py) 提供的形态（Python 3.9+，除 Open WebUI 自带依赖外零 pip 依赖）。
 
 ### 3.1 让 Python 绑定可导入
 
-Filter 使用 `bindings/python/` 的零依赖 Python 绑定。要么让 Open WebUI 的 Python 进程通过 `PYTHONPATH` 看到 CallWarden 检出，要么把这个极小的绑定包安装进 Open WebUI 的 Python 环境：
+Filter 使用 `bindings/python/` 的零依赖 Python 绑定。要么让 Open WebUI 的 Python 进程通过 `PYTHONPATH` 看到 NanoWarden 检出，要么把这个极小的绑定包安装进 Open WebUI 的 Python 环境：
 
 ```console
-# 方案 A：Open WebUI 主机上有 CallWarden 仓库检出
-$ export PYTHONPATH="/path/to/callwarden/bindings/python:$PYTHONPATH"
+# 方案 A：Open WebUI 主机上有 NanoWarden 仓库检出
+$ export PYTHONPATH="/path/to/nanowarden/bindings/python:$PYTHONPATH"
 
 # 方案 B：安装绑定包（无第三方运行时依赖）
-$ pip install /path/to/callwarden/bindings/python
+$ pip install /path/to/nanowarden/bindings/python
 ```
 
-把共享库指向已安装的发行库，例如 `/home/me/.local/lib/libcallwarden_ffi.so`（Linux）、`.dylib`（macOS）或 `callwarden_ffi.dll`（Windows）；若使用仓库 `target/release` 下的库，`lib_path` 可留空自动探测。
+把共享库指向已安装的发行库，例如 `/home/me/.local/lib/libnanowarden_ffi.so`（Linux）、`.dylib`（macOS）或 `nanowarden_ffi.dll`（Windows）；若使用仓库 `target/release` 下的库，`lib_path` 可留空自动探测。
 
 ### 3.2 安装 Filter 插件并配置 Valves
 
-1. 打开 **Admin → Functions → +（新建 Function）**，选择 **Filter**（或将 `callwarden_filter.py` 作为 Filter 上传）。
-2. 粘贴 `probes/openwebui/callwarden_filter.py` 内容并保存。
+1. 打开 **Admin → Functions → +（新建 Function）**，选择 **Filter**（或将 `nanowarden_filter.py` 作为 Filter 上传）。
+2. 粘贴 `probes/openwebui/nanowarden_filter.py` 内容并保存。
 3. 打开该 Function 的 **Valves** 面板并填写：
 
 | Valve | 示例值 | 含义 |
 |---|---|---|
-| `policy_path` | `/home/me/.local/share/callwarden/policies/personal-assistant-v1.json` | 闸门使用的 policy-v1 文档 |
-| `registry_path` | `/home/me/.local/share/callwarden/policies/example-registry.json` | 能力登记表 |
-| `lib_path` | `/home/me/.local/lib/libcallwarden_ffi.so` | 共享库路径（留空自动探测） |
+| `policy_path` | `/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json` | 闸门使用的 policy-v1 文档 |
+| `registry_path` | `/home/me/.local/share/nanowarden/policies/example-registry.json` | 能力登记表 |
+| `lib_path` | `/home/me/.local/lib/libnanowarden_ffi.so` | 共享库路径（留空自动探测） |
 | `principal` | `device-owner` | 确认主体标识 |
 | `priority` | `0` | Open WebUI 过滤器优先级 |
 | `canary_refs` | `["CANARY_MY_HONEYPOT_01"]` | `outlet` 需额外脱敏的金丝雀串 |
@@ -310,12 +310,12 @@ $ pip install /path/to/callwarden/bindings/python
 Filter 与 Tool 插件是彼此独立的 Python 模块，因此真正执行敏感动作的 Tool 函数必须自行调用 `guard_tool_call`，并在判定阻断时 fail-closed：
 
 ```python
-from callwarden_filter import Filter
+from nanowarden_filter import Filter
 
 _probe = Filter(
-    policy_path="/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-    registry_path="/home/me/.local/share/callwarden/policies/example-registry.json",
-    lib_path="/home/me/.local/lib/libcallwarden_ffi.so",
+    policy_path="/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+    registry_path="/home/me/.local/share/nanowarden/policies/example-registry.json",
+    lib_path="/home/me/.local/lib/libnanowarden_ffi.so",
 )
 
 def read_file(path: str) -> str:
@@ -332,4 +332,4 @@ def read_file(path: str) -> str:
 
 ### 3.4 推荐的纵深防御
 
-把 Open WebUI 的 OpenAI/Ollama base URL 也指向 `callwarden-gateway proxy`（`http://127.0.0.1:11435/v1`，Ollama 用 `http://127.0.0.1:11435`），这样即使某个 Tool 绕过 `guard_tool_call`，提示与输出流仍受保护。探针的信任边界与未覆盖点见 [`probes/openwebui/COVERAGE.md`](../../probes/openwebui/COVERAGE.md)：它是进程内合作式钩子，不是硬边界；需要硬边界时请使用 MCP 网关并配合 OS 沙箱。
+把 Open WebUI 的 OpenAI/Ollama base URL 也指向 `nanowarden-gateway proxy`（`http://127.0.0.1:11435/v1`，Ollama 用 `http://127.0.0.1:11435`），这样即使某个 Tool 绕过 `guard_tool_call`，提示与输出流仍受保护。探针的信任边界与未覆盖点见 [`probes/openwebui/COVERAGE.md`](../../probes/openwebui/COVERAGE.md)：它是进程内合作式钩子，不是硬边界；需要硬边界时请使用 MCP 网关并配合 OS 沙箱。

@@ -5,16 +5,16 @@
 
 ## What this repo is
 
-**CallWarden** — an embeddable, deterministic on-device security kernel for agents whose brain is a local small model. The model may only *propose*; every tool call passes deterministic gates before execution.
+**NanoWarden** — an embeddable, deterministic on-device security kernel for agents whose brain is a local small model. The model may only *propose*; every tool call passes deterministic gates before execution.
 
-v1.0 ships the Rust policy kernel with a C ABI, zero-dependency Python/Node bindings, the `callwarden-gateway` MCP stdio gateway with loopback anti-phishing confirmation cards, the `callwarden-gateway proxy` model-endpoint proxy, the `warden` local CLI (`init`, `discover`, `policy`, `status`, `replay`, `learn`, `lock`, `redteam`, `eval-pipe`), OpenClaw and Open WebUI native probes, and public attack/benign benchmark corpora. Managed mode, console, full TUF key hierarchy and mobile-native adaptation belong to the **v2.0 roadmap**.
+v1.0 ships the Rust policy kernel with a C ABI, zero-dependency Python/Node bindings, the `nanowarden-gateway` MCP stdio gateway with loopback anti-phishing confirmation cards, the `nanowarden-gateway proxy` model-endpoint proxy, the `warden` local CLI (`init`, `discover`, `policy`, `status`, `replay`, `learn`, `lock`, `redteam`, `eval-pipe`), OpenClaw and Open WebUI native probes, and public attack/benign benchmark corpora. Managed mode, console, full TUF key hierarchy and mobile-native adaptation belong to the **v2.0 roadmap**.
 
 ## Crate dependency rules (hard)
 
-Crates: `crates/callwarden-{schema,core,audit,scan,ffi,gateway,cli}`.
+Crates: `crates/nanowarden-{schema,core,audit,scan,ffi,gateway,cli}`.
 
 - `schema`, `core`, `audit`, `scan` **must not** do I/O: no filesystem, no network, no subprocesses, no system clock, no randomness. Host interaction only through injected seams (`AuditSink`, host-supplied `EvalContext` pure values and state snapshots).
-- No `unsafe` outside `callwarden-ffi`. No `unwrap()`/`expect()` in shipped crates (tests may).
+- No `unsafe` outside `nanowarden-ffi`. No `unwrap()`/`expect()` in shipped crates (tests may).
 - Dependencies are allowlist-only (ADR-0001): anything new needs an ADR and green `cargo-deny`. **Hand-rolled cryptography is forbidden.**
 - Regex: the `regex` crate only — linear time, RE2-style subset; no backtracking, no lookaround, no backreferences.
 - JSON at any entry boundary is strict: duplicate keys, non-finite numbers, invalid UTF-8 are illegal (ADR-0002).

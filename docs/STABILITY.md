@@ -1,6 +1,6 @@
-# Stability & Compatibility Policy — CallWarden 1.x
+# Stability & Compatibility Policy — NanoWarden 1.x
 
-CallWarden follows **[Semantic Versioning 2.0.0](https://semver.org/)** for
+NanoWarden follows **[Semantic Versioning 2.0.0](https://semver.org/)** for
 the `v1.x` line. Starting with `v1.0.0`, the public contracts listed below are
 backward compatible across minor releases: a new `1.x` release may add
 optional fields, tools, commands, reason codes or C symbols, but will not
@@ -23,18 +23,18 @@ remove or change the meaning of existing ones.
 |---|---|---|
 | **Schema v1 JSON formats** — `policy-v1`, `event-v1`, `decision-v1`, `audit-v1`, `capability-v1` / registry envelope | [`specs/`](../specs/SCHEMA-v1.md) and `specs/*.schema.json` | Existing required fields, types and semantics stay stable; only optional fields may be added. Strict JSON rules (duplicate keys, non-finite numbers, invalid UTF-8 rejected) stay enforced. |
 | **Reason codes `GW-001..GW-021`** | [`specs/reason-codes-v1.json`](../specs/reason-codes-v1.json) | Numbers and meanings are append-only: never renumbered, renamed in meaning, or reused. New codes use the next unused `GW-0NN` number. |
-| **`cw_*` C ABI** | [`crates/callwarden-ffi/include/callwarden.h`](../crates/callwarden-ffi/include/callwarden.h) | Existing exported symbols, argument order, ownership rules and integer error codes keep their behavior; new symbols may be added. |
-| **Core CLI & gateway interfaces** | `warden` and `callwarden-gateway` binaries | Core `warden` subcommands (`init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `learn`, `lock`, `redteam`, `eval-pipe`), `callwarden-gateway` MCP stdio mode and `proxy` mode, their key exit codes (`0` success, `1` validation/blocked/tampered/failure, `2` argument error) and `--json` output keys remain compatible. |
+| **`nw_*` C ABI** | [`crates/nanowarden-ffi/include/nanowarden.h`](../crates/nanowarden-ffi/include/nanowarden.h) | Existing exported symbols, argument order, ownership rules and integer error codes keep their behavior; new symbols may be added. |
+| **Core CLI & gateway interfaces** | `warden` and `nanowarden-gateway` binaries | Core `warden` subcommands (`init`, `discover`, `policy validate/test/backup/rollback`, `status`, `replay`, `learn`, `lock`, `redteam`, `eval-pipe`), `nanowarden-gateway` MCP stdio mode and `proxy` mode, their key exit codes (`0` success, `1` validation/blocked/tampered/failure, `2` argument error) and `--json` output keys remain compatible. |
 | **JSONL audit hash-chain format** | `audit-v1` schema and `warden replay` | Entry JSON fields, canonical hash chaining, truncation-anchor semantics and `warden replay` verification behavior remain readable for chains produced by any earlier `1.x` release. |
 | **Default policy & registry bundles** | `policies/` | File names and policy/registry schema compatibility remain stable; tightening defaults may change in a minor release but L4 confirmation floor and the eight non-disableable bottom lines never loosen. |
 
 ## Not covered by ABI compatibility (may evolve in 1.x)
 
-- **Internal Rust crate APIs** — `callwarden-schema`, `callwarden-core`,
-  `callwarden-audit`, `callwarden-scan`, `callwarden-gateway` and
-  `callwarden-cli` are workspace-internal implementation crates; their
+- **Internal Rust crate APIs** — `nanowarden-schema`, `nanowarden-core`,
+  `nanowarden-audit`, `nanowarden-scan`, `nanowarden-gateway` and
+  `nanowarden-cli` are workspace-internal implementation crates; their
   modules, functions, error enums and private types may change between minor
-  releases. The frozen public contracts are `specs/`, the `cw_*` C ABI and
+  releases. The frozen public contracts are `specs/`, the `nw_*` C ABI and
   the CLI/gateway behaviors above.
 - **Human-facing CLI text layout** — wording, column widths, colors,
   progress messages and translations may improve between minor releases.

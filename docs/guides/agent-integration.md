@@ -1,13 +1,13 @@
 # Agent Integration Guide — OpenClaw, Hermes Agent & Open WebUI
 
 This guide shows copy-paste configurations for the three mainstream local
-agent clients. Every path and command uses the released `v1.2.1` binaries;
-build from source with `cargo build --release -p callwarden-cli -p callwarden-gateway`
+agent clients. Every path and command uses the released `v1.3.0` binaries;
+build from source with `cargo build --release -p nanowarden-cli -p nanowarden-gateway`
 if you have not installed a release package yet.
 
-> **Trust boundary first.** The MCP gateway (`callwarden-gateway`) is the
+> **Trust boundary first.** The MCP gateway (`nanowarden-gateway`) is the
 > hard boundary for tool execution: it sees every `tools/call` before the tool
-> runs. The model proxy (`callwarden-gateway proxy`) guards the model
+> runs. The model proxy (`nanowarden-gateway proxy`) guards the model
 > conversation stream (inbound prompt flags + outbound leak redaction) but
 > does **not** execute or block local tools. In-process probes (OpenClaw and
 > Open WebUI) are ergonomic cooperative hooks, **not** hard security
@@ -17,17 +17,17 @@ if you have not installed a release package yet.
 ## Prerequisites
 
 After installing a release package (see the [README](../../README.md#quick-start)
-or run `scripts/install.sh --version v1.2.1`), verify:
+or run `scripts/install.sh --version v1.3.0`), verify:
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"
 $ warden --version
-$ callwarden-gateway --version
-$ ls ~/.local/lib/libcallwarden_ffi.*
+$ nanowarden-gateway --version
+$ ls ~/.local/lib/libnanowarden_ffi.*
 ```
 
 The installed policy bundle lives under
-`~/.local/share/callwarden/policies/` (`personal-assistant-v1.json` and
+`~/.local/share/nanowarden/policies/` (`personal-assistant-v1.json` and
 `example-registry.json`). If you prefer a repository checkout, use
 `policies/personal-assistant-v1.json` and
 `policies/personal-assistant-registry.example.json` instead.
@@ -36,10 +36,10 @@ Start the MCP gateway for one downstream tool server (the command after `--`
 is your existing MCP server):
 
 ```console
-$ callwarden-gateway \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --registry "$HOME/.local/share/callwarden/policies/example-registry.json" \
-    --audit-log "$HOME/.callwarden/mcp-audit.jsonl" \
+$ nanowarden-gateway \
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --registry "$HOME/.local/share/nanowarden/policies/example-registry.json" \
+    --audit-log "$HOME/.nanowarden/mcp-audit.jsonl" \
     --confirm-mode loopback \
     -- node /path/to/your-mcp-server.js
 ```
@@ -55,22 +55,22 @@ OpenClaw's native `before_tool_call` hook (with native `/approve` dialogs for
 confirmation-gated actions), redacts tool results and outbound messages,
 scans inbound messages, and auto-detects scheduled runs via `ctx.jobId`.
 
-One-time CallWarden engine setup (defaults: `~/.callwarden/policy.json`,
-`~/.callwarden/registry.json`, `~/.callwarden/audit.jsonl`, and `warden` on
+One-time NanoWarden engine setup (defaults: `~/.nanowarden/policy.json`,
+`~/.nanowarden/registry.json`, `~/.nanowarden/audit.jsonl`, and `warden` on
 `PATH`):
 
 ```console
-$ warden init --dir "$HOME/.callwarden"       # create policy.json + registry.json
+$ warden init --dir "$HOME/.nanowarden"       # create policy.json + registry.json
 $ export PATH="$HOME/.local/bin:$PATH"        # make sure `warden` is on PATH
 ```
 
-Install the native plugin from a CallWarden checkout:
+Install the native plugin from a NanoWarden checkout:
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw
 $ openclaw plugins list
-$ openclaw plugins inspect callwarden
+$ openclaw plugins inspect nanowarden
 ```
 
 OpenClaw ships a dedicated capability registry for its built-in tools:
@@ -84,7 +84,7 @@ confirmation-gated. Use it as the plugin's `registryPath` so normal
 reads/writes/searches are not rejected as `GW-001`:
 
 ```console
-$ cp policies/openclaw-registry.example.json "$HOME/.callwarden/registry.json"
+$ cp policies/openclaw-registry.example.json "$HOME/.nanowarden/registry.json"
 ```
 
 The plugin adapts OpenClaw's real argument shapes before evaluation: `path`
@@ -98,18 +98,18 @@ are pre-scanned (`GW-017`) or approval-gated.
 
 Restart the OpenClaw gateway after installing. Optional configuration
 (`policyPath`, `registryPath`, `auditLogPath`, `wardenBin`, `protectedPaths`,
-`lang`) lives under `plugins.entries.callwarden.config`:
+`lang`) lives under `plugins.entries.nanowarden.config`:
 
 ```json
 {
   "plugins": {
     "entries": {
-      "callwarden": {
+      "nanowarden": {
         "enabled": true,
         "config": {
-          "policyPath": "/home/me/.callwarden/policy.json",
-          "registryPath": "/home/me/.callwarden/registry.json",
-          "auditLogPath": "/home/me/.callwarden/audit.jsonl",
+          "policyPath": "/home/me/.nanowarden/policy.json",
+          "registryPath": "/home/me/.nanowarden/registry.json",
+          "auditLogPath": "/home/me/.nanowarden/audit.jsonl",
           "wardenBin": "/home/me/.local/bin/warden",
           "protectedPaths": ["MEMORY.md", "memory/", "skills/", "prompts/"]
         }
@@ -121,14 +121,14 @@ Restart the OpenClaw gateway after installing. Optional configuration
 
 Hook mapping:
 
-| OpenClaw hook | CallWarden behavior |
+| OpenClaw hook | NanoWarden behavior |
 |---|---|
-| `before_tool_call` (priority 90) | Runs the deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (summary + causal warning + action, `timeoutBehavior: "deny"`, 60 s) which opens OpenClaw's `/approve` flow; `ctx.jobId` marks a scheduled run and turns `need_confirm` into an immediate fail-closed block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine failure fails closed with `GW-016`. |
+| `before_tool_call` (priority 90) | Runs the deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[NanoWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (summary + causal warning + action, `timeoutBehavior: "deny"`, 60 s) which opens OpenClaw's `/approve` flow; `ctx.jobId` marks a scheduled run and turns `need_confirm` into an immediate fail-closed block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine failure fails closed with `GW-016`. |
 | `tool_result_persist` / `after_tool_call` | Synchronously redacts secret shapes, high-confidence PII and planted policy canaries from tool results before transcript persistence, and records the result so the session taint watermark rises. |
 | `message_received` | Scans inbound channel content for prompt-injection signals (`GW-017`) and lifts that OpenClaw session's taint watermark. |
 | `message_sending` | Scans outbound content for secrets, canaries and PII (`GW-018`) and rewrites it with the leak/PII placeholders before delivery. |
 
-Uninstall with `openclaw plugins uninstall callwarden`.
+Uninstall with `openclaw plugins uninstall nanowarden`.
 
 > The native plugin runs in-process and is a cooperative hook boundary, not a
 > hard OS sandbox. It contains no policy logic, opens no
@@ -146,11 +146,11 @@ wrapping the server command in your OpenClaw MCP configuration:
 {
   "mcpServers": {
     "local-tools": {
-      "command": "callwarden-gateway",
+      "command": "nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
-        "--audit-log", "/home/me/.callwarden/mcp-audit.jsonl",
+        "--policy", "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/nanowarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.nanowarden/mcp-audit.jsonl",
         "--confirm-mode", "loopback",
         "--",
         "node", "/home/me/tools/mcp-server.js"
@@ -164,11 +164,11 @@ Then run the model-endpoint proxy and point OpenClaw's OpenAI-compatible
 provider at it:
 
 ```console
-$ callwarden-gateway proxy \
+$ nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:11435 \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --audit-log "$HOME/.callwarden/proxy-audit.jsonl"
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.nanowarden/proxy-audit.jsonl"
 ```
 
 ```console
@@ -188,12 +188,12 @@ control the agent host lifecycle and need the direct `beforeToolCall` /
 `afterToolResult` API instead of the OpenClaw plugin hooks:
 
 ```js
-import { createOpenClawPlugin } from "/path/to/callwarden/probes/openclaw/index.mjs";
+import { createOpenClawPlugin } from "/path/to/nanowarden/probes/openclaw/index.mjs";
 
 const probe = createOpenClawPlugin({
-  policyPath: "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-  registryPath: "/home/me/.local/share/callwarden/policies/example-registry.json",
-  auditLog: "/home/me/.callwarden/openclaw-audit.jsonl",
+  policyPath: "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+  registryPath: "/home/me/.local/share/nanowarden/policies/example-registry.json",
+  auditLog: "/home/me/.nanowarden/openclaw-audit.jsonl",
   integrityDirs: ["/home/me/.openclaw/skills", "/home/me/.openclaw/MEMORY.md"],
   onNeedConfirm: async ({ tool, causalWarning }) => {
     // Fail closed unless your UI explicitly approves the action.
@@ -219,7 +219,7 @@ agent can run arbitrary local tools.
 ## 2. Hermes Agent
 
 Hermes Agent is an MCP client with OpenAI-compatible model configuration, and
-it also has a native CallWarden probe (`probes/hermes/`). Choose **Method 1**
+it also has a native NanoWarden probe (`probes/hermes/`). Choose **Method 1**
 (zero-code dual gateway) for the strongest tool-execution boundary, or
 **Method 2** (native probe) when you control the Hermes tool registry and want
 prompt/result/integrity hooks in-process.
@@ -234,11 +234,11 @@ configuration (the surrounding key is `mcpServers` in most MCP clients; use
 {
   "mcpServers": {
     "local-tools": {
-      "command": "/home/me/.local/bin/callwarden-gateway",
+      "command": "/home/me/.local/bin/nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-        "--registry", "/home/me/.local/share/callwarden/policies/example-registry.json",
-        "--audit-log", "/home/me/.callwarden/hermes-mcp-audit.jsonl",
+        "--policy", "/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+        "--registry", "/home/me/.local/share/nanowarden/policies/example-registry.json",
+        "--audit-log", "/home/me/.nanowarden/hermes-mcp-audit.jsonl",
         "--confirm-mode", "loopback",
         "--",
         "python3", "/home/me/tools/hermes_mcp_server.py"
@@ -252,11 +252,11 @@ configuration (the surrounding key is `mcpServers` in most MCP clients; use
 OpenAI-compatible base URL for Hermes:
 
 ```console
-$ callwarden-gateway proxy \
+$ nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:8787 \
-    --policy "$HOME/.local/share/callwarden/policies/personal-assistant-v1.json" \
-    --audit-log "$HOME/.callwarden/hermes-proxy-audit.jsonl" \
+    --policy "$HOME/.local/share/nanowarden/policies/personal-assistant-v1.json" \
+    --audit-log "$HOME/.nanowarden/hermes-proxy-audit.jsonl" \
     --system-prompt-file "$HOME/.hermes/system-prompt.txt"
 ```
 
@@ -280,7 +280,7 @@ gateway: a model can still call local tools, so keep both layers.
 
 ### Method 2 — Hermes native probe (`probes/hermes/`)
 
-[`probes/hermes/callwarden_hermes.py`](../../probes/hermes/callwarden_hermes.py)
+[`probes/hermes/nanowarden_hermes.py`](../../probes/hermes/nanowarden_hermes.py)
 is a zero-dependency Python 3.9+ probe (standard library + the local
 `bindings/python` `ctypes` binding) for Hermes deployments that own the tool
 registry and lifecycle hooks.
@@ -288,17 +288,17 @@ registry and lifecycle hooks.
 Make the binding importable, then mount the probe:
 
 ```console
-$ export PYTHONPATH="/path/to/callwarden/bindings/python:$PYTHONPATH"
-$ cargo build -p callwarden-ffi   # or use the installed lib via lib_path
+$ export PYTHONPATH="/path/to/nanowarden/bindings/python:$PYTHONPATH"
+$ cargo build -p nanowarden-ffi   # or use the installed lib via lib_path
 ```
 
 ```python
-from callwarden_hermes import CallWardenHermesProbe, HermesToolBlocked, guard_tool
+from nanowarden_hermes import NanoWardenHermesProbe, HermesToolBlocked, guard_tool
 
-probe = CallWardenHermesProbe(
-    policy_path="/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-    registry_path="/home/me/.local/share/callwarden/policies/example-registry.json",
-    lib_path="/home/me/.local/lib/libcallwarden_ffi.so",  # "" = auto-detect
+probe = NanoWardenHermesProbe(
+    policy_path="/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+    registry_path="/home/me/.local/share/nanowarden/policies/example-registry.json",
+    lib_path="/home/me/.local/lib/libnanowarden_ffi.so",  # "" = auto-detect
     on_need_confirm=lambda info: ask_user(info["summary"]),  # optional; default = deny
     integrity_paths=["/home/me/.hermes/skills", "/home/me/.hermes/memory"],
 )
@@ -353,41 +353,41 @@ boundary keep the MCP gateway and/or model proxy in front of Hermes.
 ## 3. Open WebUI
 
 Open WebUI supports Python Filter plugins, which is exactly what
-[`probes/openwebui/callwarden_filter.py`](../../probes/openwebui/callwarden_filter.py)
+[`probes/openwebui/nanowarden_filter.py`](../../probes/openwebui/nanowarden_filter.py)
 implements (Python 3.9+, zero pip dependencies beyond what Open WebUI already
 ships).
 
 ### 3.1 Make the Python binding importable
 
 The Filter uses the zero-dependency Python binding in `bindings/python/`.
-Either run Open WebUI with the CallWarden checkout on `PYTHONPATH`, or install
+Either run Open WebUI with the NanoWarden checkout on `PYTHONPATH`, or install
 the tiny binding package into Open WebUI's Python environment:
 
 ```console
 # Option A: repository checkout available on the Open WebUI host
-$ export PYTHONPATH="/path/to/callwarden/bindings/python:$PYTHONPATH"
+$ export PYTHONPATH="/path/to/nanowarden/bindings/python:$PYTHONPATH"
 
 # Option B: install the binding package (no third-party runtime dependencies)
-$ pip install /path/to/callwarden/bindings/python
+$ pip install /path/to/nanowarden/bindings/python
 ```
 
 Point the shared library at the installed release library, for example
-`/home/me/.local/lib/libcallwarden_ffi.so` (Linux), `.dylib` (macOS) or
-`callwarden_ffi.dll` (Windows), or leave `lib_path` empty if the library is
+`/home/me/.local/lib/libnanowarden_ffi.so` (Linux), `.dylib` (macOS) or
+`nanowarden_ffi.dll` (Windows), or leave `lib_path` empty if the library is
 next to the repo checkout under `target/release`.
 
 ### 3.2 Install the Filter plugin and set Valves
 
 1. Open **Admin → Functions → + (New Function)** and choose **Filter** (or
-   upload `callwarden_filter.py` as a Filter function).
-2. Paste the contents of `probes/openwebui/callwarden_filter.py` and save.
+   upload `nanowarden_filter.py` as a Filter function).
+2. Paste the contents of `probes/openwebui/nanowarden_filter.py` and save.
 3. Open the function's **Valves** panel and set:
 
 | Valve | Example value | Meaning |
 |---|---|---|
-| `policy_path` | `/home/me/.local/share/callwarden/policies/personal-assistant-v1.json` | Policy-v1 document used by the gate |
-| `registry_path` | `/home/me/.local/share/callwarden/policies/example-registry.json` | Capability registry |
-| `lib_path` | `/home/me/.local/lib/libcallwarden_ffi.so` | Shared library path (empty = auto-detect) |
+| `policy_path` | `/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json` | Policy-v1 document used by the gate |
+| `registry_path` | `/home/me/.local/share/nanowarden/policies/example-registry.json` | Capability registry |
+| `lib_path` | `/home/me/.local/lib/libnanowarden_ffi.so` | Shared library path (empty = auto-detect) |
 | `principal` | `device-owner` | Confirmation principal |
 | `priority` | `0` | Open WebUI filter priority |
 | `canary_refs` | `["CANARY_MY_HONEYPOT_01"]` | Extra canary strings to redact in `outlet` |
@@ -404,12 +404,12 @@ function that performs sensitive actions must call `guard_tool_call` itself
 and fail closed when the verdict is blocked:
 
 ```python
-from callwarden_filter import Filter
+from nanowarden_filter import Filter
 
 _probe = Filter(
-    policy_path="/home/me/.local/share/callwarden/policies/personal-assistant-v1.json",
-    registry_path="/home/me/.local/share/callwarden/policies/example-registry.json",
-    lib_path="/home/me/.local/lib/libcallwarden_ffi.so",
+    policy_path="/home/me/.local/share/nanowarden/policies/personal-assistant-v1.json",
+    registry_path="/home/me/.local/share/nanowarden/policies/example-registry.json",
+    lib_path="/home/me/.local/lib/libnanowarden_ffi.so",
 )
 
 def read_file(path: str) -> str:
@@ -428,7 +428,7 @@ flagged).
 
 ### 3.4 Recommended defense in depth
 
-Point Open WebUI's OpenAI/Ollama base URL at `callwarden-gateway proxy` as
+Point Open WebUI's OpenAI/Ollama base URL at `nanowarden-gateway proxy` as
 well (`http://127.0.0.1:11435/v1` or `http://127.0.0.1:11435` for Ollama),
 so prompts and streams are protected even if a Tool bypasses
 `guard_tool_call`. The probe's trust boundary and coverage gaps are documented

@@ -1,0 +1,16 @@
+[package]
+publish = false
+name = "nanowarden-conformance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Unified conformance runner: executes every vector in specs/conformance across the schema, core and audit crates (unpublished test target per SCHEMA-v1 §7)."
+
+[dependencies]
+nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-core = { path = "../nanowarden-core" }
+nanowarden-audit = { path = "../nanowarden-audit" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }

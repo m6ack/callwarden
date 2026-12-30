@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CallWarden capability-v1",
+  "title": "NanoWarden capability-v1",
   "description": "One entry per registered tool, produced by `warden discover` as a draft and activated by user confirmation. Field names align with MCP tool annotations for auto-import. Unknown fields are invalid anywhere (FR-GATE-02 posture).",
   "type": "object",
   "additionalProperties": false,

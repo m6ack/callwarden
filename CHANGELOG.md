@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.3.0] - 2026-12-30
+
+### Changed
+
+- **Project renamed to NanoWarden.** The brand, GitHub repository
+  (`m6ack/nanowarden`), workspace crates (`crates/nanowarden-*`), FFI library
+  and C ABI (`libnanowarden_ffi`, `nanowarden.h`, `nw_*` symbols), gateway and
+  dashboard binaries (`nanowarden-gateway`, `nanowarden-dashboard`), Python and
+  Node bindings, native probes, environment variables (`NANOWARDEN_*`), default
+  config directory (`~/.nanowarden`) and release archive naming are renamed
+  accordingly. The `warden` CLI binary and the `GW-001..GW-021` reason codes
+  are unchanged.
+
+### Added
+
+- **README visual storefront**: a terminal demo card, a causal-confirmation /
+  dashboard preview (SVG) and a 1280×640 GitHub social preview image.
+
 ## [1.2.1] - 2026-12-29
 
 Patch release: native OpenClaw 2026 plugin with a built-in capability

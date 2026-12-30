@@ -6,17 +6,17 @@ body:
     attributes:
       value: |
         Thank you for the report. Security vulnerabilities must NOT go here —
-        use a private [security advisory](https://github.com/m6ack/callwarden/security/advisories/new) instead.
+        use a private [security advisory](https://github.com/m6ack/nanowarden/security/advisories/new) instead.
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
-        - callwarden-schema (types / strict JSON / validators)
-        - callwarden-core (nine-stage pipeline)
-        - callwarden-audit (hash chain / replay)
-        - callwarden-scan (decode / rules / output scanner)
-        - callwarden-ffi (C ABI / WardenRuntime / renderer)
+        - nanowarden-schema (types / strict JSON / validators)
+        - nanowarden-core (nine-stage pipeline)
+        - nanowarden-audit (hash chain / replay)
+        - nanowarden-scan (decode / rules / output scanner)
+        - nanowarden-ffi (C ABI / WardenRuntime / renderer)
         - conformance vectors
         - docs / build / CI
     validations:

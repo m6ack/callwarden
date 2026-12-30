@@ -1,6 +1,6 @@
 # External Risk Inspector and Context-State Gating
 
-CallWarden provides two optional, strictly additive safety mechanisms to the
+NanoWarden provides two optional, strictly additive safety mechanisms to the
 deterministic gate: an **external risk inspector protocol** for local
 classifiers or inference-engine probes, and **context-state gating** with a
 TTL so high-risk tools can react to host-attested state such as a locked
@@ -10,7 +10,7 @@ screen or an unattended session.
 
 Both mechanisms follow three iron rules:
 
-1. **Off by default.** `callwarden-gateway` performs no inspector network
+1. **Off by default.** `nanowarden-gateway` performs no inspector network
    call unless `--inspector-url` is supplied, and `context_guards` are inert
    when an event carries no `context_state`.
 2. **Tighten-only.** External signals and context guards can only tighten a
@@ -26,7 +26,7 @@ Both mechanisms follow three iron rules:
 ### 2.1 Gateway flags
 
 ```console
-callwarden-gateway \
+nanowarden-gateway \
   --policy policy.json --registry registry.json \
   --inspector-url http://127.0.0.1:8765/inspect \
   --inspector-timeout-ms 500 \
@@ -149,7 +149,7 @@ http.server.HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
 runtime can expose the last-layer hidden state of the tool-call prompt,
 attach a small linear head that outputs a risk probability, normalize it to
 `0.0..=1.0`, and serve the same response JSON from a loopback endpoint. Keep
-the probe on the inspector side; the CallWarden kernel hot path remains
+the probe on the inspector side; the NanoWarden kernel hot path remains
 deterministic and model-free.
 
 > Security note: the inspector endpoint is part of your trust boundary. Keep
@@ -233,7 +233,7 @@ untrusted and fails closed for the guarded risk levels.
   deterministic vectors (71/71 total) covering fresh/stale context gating,
   backward compatibility, self-report bypass attempts, external threshold
   tightening, bottom-line-5 non-relaxation, and policy validation.
-- `crates/callwarden-gateway/tests/inspector_e2e.rs` exercises the mock
+- `crates/nanowarden-gateway/tests/inspector_e2e.rs` exercises the mock
   inspector end to end: high-score tightening, `0.0` non-relaxation, and
   timeout fail-closed behaviour.
 - `scripts/verify_v1_e2e.py` verifies the gateway inspector path, the model

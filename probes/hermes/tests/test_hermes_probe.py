@@ -1,7 +1,7 @@
 """Stdlib-only unittest suite for the Hermes Agent native probe.
 
 Run from the repository root after building the FFI shared library:
-    cargo build -p callwarden-ffi
+    cargo build -p nanowarden-ffi
     python3 -m unittest discover -s probes/hermes/tests -v
 """
 
@@ -14,9 +14,9 @@ PROBE_DIR = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROBE_DIR))
 
-import callwarden_hermes  # noqa: E402
-from callwarden_hermes import (  # noqa: E402
-    CallWardenHermesProbe,
+import nanowarden_hermes  # noqa: E402
+from nanowarden_hermes import (  # noqa: E402
+    NanoWardenHermesProbe,
     DEFAULT_PROTECTED_PATHS,
     HermesToolBlocked,
     LEAK_PLACEHOLDER,
@@ -29,14 +29,14 @@ from callwarden_hermes import (  # noqa: E402
 
 POLICY = str(REPO_ROOT / "policies" / "personal-assistant-v1.json")
 REGISTRY = str(REPO_ROOT / "policies" / "personal-assistant-registry.example.json")
-CANARY = "CANARY_CALLWARDEN_HONEYPOT_01"
+CANARY = "CANARY_NANOWARDEN_HONEYPOT_01"
 
 
 class HermesProbeTests(unittest.TestCase):
     def make_probe(self, **overrides):
         values = {"policy_path": POLICY, "registry_path": REGISTRY}
         values.update(overrides)
-        return CallWardenHermesProbe(**values)
+        return NanoWardenHermesProbe(**values)
 
     # ── before_tool_call: allow / honeypot / need_confirm ───────────────
     def test_before_tool_call_allows_normal_tool(self):
@@ -299,14 +299,14 @@ class HermesProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = pathlib.Path(tmp) / "MEMORY.md"
             target.write_text("v1", encoding="utf-8")
-            baseline = callwarden_hermes.snapshot_integrity([str(target)])
+            baseline = nanowarden_hermes.snapshot_integrity([str(target)])
             self.assertEqual(baseline["version"], 1)
             self.assertEqual(len(baseline["files"]), 1)
             self.assertTrue(
-                callwarden_hermes.verify_integrity([str(target)], baseline)["ok"]
+                nanowarden_hermes.verify_integrity([str(target)], baseline)["ok"]
             )
             target.write_text("v2", encoding="utf-8")
-            drift = callwarden_hermes.verify_integrity([str(target)], baseline)
+            drift = nanowarden_hermes.verify_integrity([str(target)], baseline)
             self.assertFalse(drift["ok"])
             self.assertEqual(len(drift["modified"]), 1)
 
@@ -392,7 +392,7 @@ class HermesWritePreScanTests(unittest.TestCase):
     def make_probe(self, **overrides):
         values = {"policy_path": POLICY, "registry_path": REGISTRY}
         values.update(overrides)
-        return CallWardenHermesProbe(**values)
+        return NanoWardenHermesProbe(**values)
 
     def test_write_time_prescan_blocks_injection_on_protected_paths(self):
         self.assertIn("skills/", DEFAULT_PROTECTED_PATHS)

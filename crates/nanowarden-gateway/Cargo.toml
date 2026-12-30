@@ -1,0 +1,36 @@
+[package]
+name = "nanowarden-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "NanoWarden MCP stdio transparent gateway with loopback anti-phishing confirmation service, ghost-execution guard and JSONL audit persistence (Tier-2 shell; pure std, no async runtime)."
+
+[[bin]]
+name = "nanowarden-gateway"
+path = "src/main.rs"
+
+[[example]]
+name = "mock_mcp_server"
+path = "examples/mock_mcp_server.rs"
+
+[dependencies]
+nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-core = { path = "../nanowarden-core" }
+nanowarden-audit = { path = "../nanowarden-audit" }
+nanowarden-scan = { path = "../nanowarden-scan" }
+nanowarden-ffi = { path = "../nanowarden-ffi" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+getrandom = { workspace = true }
+sha2 = { workspace = true }
+
+[lib]
+name = "nanowarden_gateway"
+path = "src/lib.rs"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-audit = { path = "../nanowarden-audit" }

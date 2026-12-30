@@ -8,7 +8,7 @@ Cedar (AWS) is formally verified with a Rust implementation; OPA/Rego is express
 
 ## Decision
 
-v1.0 ships an **own minimal declarative policy schema** (JSON, `policy-v1`, see SCHEMA-v1 §1) as pure data with cross-implementation conformance vectors. Grammar concepts (principal / action / resource, explicit deny dominance) stay aligned with Cedar so a **Cedar adapter remains a one-way-feasible v1.x upgrade**; behavioral semantics (budgets, sequences, taint) are implemented in `callwarden-core`.
+v1.0 ships an **own minimal declarative policy schema** (JSON, `policy-v1`, see SCHEMA-v1 §1) as pure data with cross-implementation conformance vectors. Grammar concepts (principal / action / resource, explicit deny dominance) stay aligned with Cedar so a **Cedar adapter remains a one-way-feasible v1.x upgrade**; behavioral semantics (budgets, sequences, taint) are implemented in `nanowarden-core`.
 
 ## Consequences
 

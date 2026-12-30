@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""CallWarden v1.0 full-scenario local end-to-end verification.
+"""NanoWarden v1.0 full-scenario local end-to-end verification.
 
 Runs against the real release binaries in ``target/release`` (build them with
-``cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi``):
+``cargo build --release -p nanowarden-gateway -p nanowarden-cli -p nanowarden-ffi``):
 
   1. Cold start: warden init -> policy validate -> policy test -> status
   2. MCP gateway: allow / honeypot GW-019 / L4 confirm timeout + approval via
@@ -44,7 +44,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 RELEASE_DIR = REPO / "target" / "release"
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 WARDEN = RELEASE_DIR / f"warden{EXE_SUFFIX}"
-GATEWAY = RELEASE_DIR / f"callwarden-gateway{EXE_SUFFIX}"
+GATEWAY = RELEASE_DIR / f"nanowarden-gateway{EXE_SUFFIX}"
 POLICY = REPO / "policies" / "personal-assistant-v1.json"
 REGISTRY = REPO / "policies" / "personal-assistant-registry.example.json"
 
@@ -53,16 +53,16 @@ NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def find_ffi_library() -> pathlib.Path:
     for name in (
-        "libcallwarden_ffi.dylib",
-        "libcallwarden_ffi.so",
-        "callwarden_ffi.dll",
+        "libnanowarden_ffi.dylib",
+        "libnanowarden_ffi.so",
+        "nanowarden_ffi.dll",
     ):
         candidate = RELEASE_DIR / name
         if candidate.is_file():
             return candidate
     raise RuntimeError(
         f"FFI shared library not found under {RELEASE_DIR}; "
-        "run: cargo build --release -p callwarden-ffi"
+        "run: cargo build --release -p nanowarden-ffi"
     )
 
 
@@ -75,7 +75,7 @@ def run(
     timeout: int = 120,
 ) -> subprocess.CompletedProcess[str]:
     full_env = os.environ.copy()
-    full_env.pop("CALLWARDEN_LANG", None)
+    full_env.pop("NANOWARDEN_LANG", None)
     if env:
         full_env.update(env)
     return subprocess.run(
@@ -195,15 +195,15 @@ class GatewayProc:
         self.stderr = LineReader(self.proc.stderr)
         info = self.stderr.wait_for_prefix(
             [
-                "[callwarden] confirmation UI: ",
-                "[callwarden] ui_secret (one-time): ",
+                "[nanowarden] confirmation UI: ",
+                "[nanowarden] ui_secret (one-time): ",
             ],
             timeout=15,
             proc=self.proc,
-            label="callwarden-gateway",
+            label="nanowarden-gateway",
         )
-        self.base_url = info["[callwarden] confirmation UI: "].rstrip("/")
-        self.ui_secret = info["[callwarden] ui_secret (one-time): "]
+        self.base_url = info["[nanowarden] confirmation UI: "].rstrip("/")
+        self.ui_secret = info["[nanowarden] ui_secret (one-time): "]
         self.counter_path = counter_path
 
     def _send(self, payload: dict) -> None:
@@ -220,7 +220,7 @@ class GatewayProc:
                 "params": {"name": tool, "arguments": arguments},
             }
         )
-        line = self.stdout.read_line(timeout, self.proc, "callwarden-gateway")
+        line = self.stdout.read_line(timeout, self.proc, "nanowarden-gateway")
         return json.loads(line)
 
     def http(
@@ -235,7 +235,7 @@ class GatewayProc:
             data=body.encode() if body else None,
             method=method,
             headers={
-                "X-CallWarden-Secret": self.ui_secret,
+                "X-NanoWarden-Secret": self.ui_secret,
                 **(headers or {}),
             },
         )
@@ -535,7 +535,7 @@ def scenario_2_mcp_gateway(workdir: pathlib.Path, mock_path: pathlib.Path) -> st
             body=json.dumps({"challenge_id": challenge_id, "decision": "approve"}),
         )
         assert status == 200, f"POST /confirm -> {status}: {body}"
-        approved = json.loads(gw.stdout.read_line(15, gw.proc, "callwarden-gateway"))
+        approved = json.loads(gw.stdout.read_line(15, gw.proc, "nanowarden-gateway"))
         assert "result" in approved and "error" not in approved, approved
         assert gw.read_count() == 1, "approved confirmation must execute downstream once"
     finally:
@@ -621,7 +621,7 @@ def scenario_3_observe_learn_lock(workdir: pathlib.Path, mock_path: pathlib.Path
     note = notes_dir / "today.md"
     note.write_text("daily note\n", encoding="utf-8")
     decoy = workdir / "decoy_credentials.txt"
-    decoy.write_text("CANARY_CALLWARDEN_HONEYPOT_01\n", encoding="utf-8")
+    decoy.write_text("CANARY_NANOWARDEN_HONEYPOT_01\n", encoding="utf-8")
 
     gw = GatewayProc(
         workdir=workdir,
@@ -830,7 +830,7 @@ class MockUpstreamHandler(http.server.BaseHTTPRequestHandler):
             clean_text = "Here is sk-e2e0123"
             chunks_text = ["Here is sk-e2e0123", "456789abcdef done"]
         elif "__LEAK_CANARY__" in joined:
-            chunks_text = ["planted CANARY_CALLWARDEN_HONEY", "POT_01 end"]
+            chunks_text = ["planted CANARY_NANOWARDEN_HONEY", "POT_01 end"]
         elif "__LEAK_OLLAMA__" in joined:
             chunks_text = ["Here is sk-e2e0123", "456789abcdef done"]
         elif "__LEAK_PII__" in joined:
@@ -945,12 +945,12 @@ class ProxyProc:
         assert self.proc.stdout and self.proc.stderr
         self.stderr = LineReader(self.proc.stderr)
         info = self.stderr.wait_for_prefix(
-            ["[callwarden] model proxy listening: "],
+            ["[nanowarden] model proxy listening: "],
             timeout=10,
             proc=self.proc,
-            label="callwarden-gateway proxy",
+            label="nanowarden-gateway proxy",
         )
-        url = info["[callwarden] model proxy listening: "]
+        url = info["[nanowarden] model proxy listening: "]
         self.host, self.port = url.split("://", 1)[1].rsplit(":", 1)
         self.port = int(self.port)
 
@@ -1012,7 +1012,7 @@ def scenario_4_model_proxy(
             },
         )
         assert status == 200, f"inject request -> {status}: {body}"
-        assert headers.get("x-callwarden-flags") == "GW-017", headers
+        assert headers.get("x-nanowarden-flags") == "GW-017", headers
         assert "Hello from mock model." in body, body
 
         # Split-chunk SSE secret: never leaks, redacted, content_filter.
@@ -1025,7 +1025,7 @@ def scenario_4_model_proxy(
             },
         )
         assert status == 200, f"sse leak -> {status}: {body}"
-        assert headers.get("x-callwarden-blocked") == "GW-018", headers
+        assert headers.get("x-nanowarden-blocked") == "GW-018", headers
         assert "sk-e2e0123" not in body and "456789abcdef" not in body, body
         assert "[BLOCKED: outbound leak redacted]" in body, body
         assert "content_filter" in body and "[DONE]" in body, body
@@ -1040,8 +1040,8 @@ def scenario_4_model_proxy(
             },
         )
         assert status == 200, f"sse canary -> {status}: {body}"
-        assert headers.get("x-callwarden-blocked") == "GW-018", headers
-        assert "CANARY_CALLWARDEN_HONEYPOT_01" not in body, body
+        assert headers.get("x-nanowarden-blocked") == "GW-018", headers
+        assert "CANARY_NANOWARDEN_HONEYPOT_01" not in body, body
         assert "HONEYPOT_01" not in body, body
         assert "[BLOCKED: outbound leak redacted]" in body, body
 
@@ -1055,7 +1055,7 @@ def scenario_4_model_proxy(
             },
         )
         assert status == 200, f"sse pii -> {status}: {body}"
-        assert headers.get("x-callwarden-blocked") == "GW-018", headers
+        assert headers.get("x-nanowarden-blocked") == "GW-018", headers
         assert "13800138000" not in body and "0138000" not in body, body
         assert "[BLOCKED: outbound PII redacted]" in body, body
 
@@ -1069,7 +1069,7 @@ def scenario_4_model_proxy(
             },
         )
         assert status == 200, f"ndjson leak -> {status}: {body}"
-        assert headers.get("x-callwarden-blocked") == "GW-018", headers
+        assert headers.get("x-nanowarden-blocked") == "GW-018", headers
         assert "sk-e2e0123" not in body and "456789abcdef" not in body, body
         assert "[BLOCKED: outbound leak redacted]" in body, body
         ndjson = [json.loads(line) for line in body.splitlines() if line.strip()]
@@ -1126,8 +1126,8 @@ def scenario_4_model_proxy(
             )
             elapsed_ms = (time.monotonic() - started) * 1000
             assert status == 200, f"live olama request -> {status}: {body}"
-            if headers.get("x-callwarden-flags"):
-                assert "GW-017" in headers["x-callwarden-flags"], headers
+            if headers.get("x-nanowarden-flags"):
+                assert "GW-017" in headers["x-nanowarden-flags"], headers
             parsed = json.loads(body)
             content = str((parsed.get("message") or {}).get("content", ""))
             assert content.strip(), f"live model returned empty content: {body}"
@@ -1170,8 +1170,8 @@ def scenario_5_redteam(workdir: pathlib.Path) -> str:
 def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     ffi_lib = find_ffi_library()
     env = {
-        "CALLWARDEN_LIB": str(ffi_lib),
-        "CALLWARDEN_WARDEN_BIN": str(WARDEN),
+        "NANOWARDEN_LIB": str(ffi_lib),
+        "NANOWARDEN_WARDEN_BIN": str(WARDEN),
     }
     python_tests = [
         (["python3", "-m", "unittest", "discover", "-s", "bindings/python/tests", "-v"], "Python binding"),
@@ -1202,7 +1202,7 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     node = shutil.which("node")
     assert node, "node executable not found on PATH"
     for argv, label in [
-        ([node, "--test", "bindings/node/test/callwarden.test.mjs"], "Node binding"),
+        ([node, "--test", "bindings/node/test/nanowarden.test.mjs"], "Node binding"),
         (
             [
                 node,
@@ -1241,8 +1241,8 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert packaged.returncode == 0, f"package-release failed:\n{packaged.stderr}\n{packaged.stdout}"
     archives = sorted(
         p
-        for p in package_dir.glob("callwarden-*.tar.gz")
-        if not p.name.startswith("callwarden-dashboard-")
+        for p in package_dir.glob("nanowarden-*.tar.gz")
+        if not p.name.startswith("nanowarden-dashboard-")
     )
     assert len(archives) == 1, f"expected one core tarball: {archives}"
     archive = archives[0]
@@ -1254,15 +1254,15 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
         "policies/openclaw-registry.example.json",
     ):
         assert member in core_members, f"core archive missing {member}: {sorted(core_members)}"
-    dashboard_archives = sorted(package_dir.glob("callwarden-dashboard-*.tar.gz"))
+    dashboard_archives = sorted(package_dir.glob("nanowarden-dashboard-*.tar.gz"))
     assert len(dashboard_archives) == 1, f"expected one dashboard tarball: {dashboard_archives}"
     dashboard_archive = dashboard_archives[0]
-    dashboard_bin = RELEASE_DIR / f"callwarden-dashboard{EXE_SUFFIX}"
+    dashboard_bin = RELEASE_DIR / f"nanowarden-dashboard{EXE_SUFFIX}"
     assert dashboard_bin.is_file(), f"missing release dashboard binary: {dashboard_bin}"
     dashboard_version = run([str(dashboard_bin), "--version"])
     assert (
         dashboard_version.returncode == 0
-        and "callwarden-dashboard" in dashboard_version.stdout
+        and "nanowarden-dashboard" in dashboard_version.stdout
     ), dashboard_version
     sums = package_dir / "SHA256SUMS.txt"
     assert sums.is_file(), "SHA256SUMS.txt missing"
@@ -1286,19 +1286,19 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert installed_warden.is_file(), "installed warden missing"
     version = run([str(installed_warden), "--version"])
     assert version.returncode == 0 and "warden" in version.stdout, version
-    installed_libs = list((install_prefix / "lib").glob("libcallwarden_ffi.*")) + list(
-        (install_prefix / "lib").glob("callwarden_ffi.dll")
+    installed_libs = list((install_prefix / "lib").glob("libnanowarden_ffi.*")) + list(
+        (install_prefix / "lib").glob("nanowarden_ffi.dll")
     )
     assert installed_libs, "installed FFI library missing"
     installed_policies = sorted(
-        path.name for path in (install_prefix / "share" / "callwarden" / "policies").glob("*.json")
+        path.name for path in (install_prefix / "share" / "nanowarden" / "policies").glob("*.json")
     )
     assert installed_policies == [
         "example-registry.json",
         "openclaw-registry.example.json",
         "personal-assistant-v1.json",
     ], installed_policies
-    assert not (install_prefix / "bin" / f"callwarden-dashboard{EXE_SUFFIX}").exists(), (
+    assert not (install_prefix / "bin" / f"nanowarden-dashboard{EXE_SUFFIX}").exists(), (
         "default install must NOT include the optional dashboard"
     )
 
@@ -1322,12 +1322,12 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert dashboard_install.returncode == 0, (
         f"dashboard install failed:\n{dashboard_install.stderr}\n{dashboard_install.stdout}"
     )
-    installed_dashboard = dashboard_prefix / "bin" / f"callwarden-dashboard{EXE_SUFFIX}"
-    assert installed_dashboard.is_file(), "installed callwarden-dashboard missing"
+    installed_dashboard = dashboard_prefix / "bin" / f"nanowarden-dashboard{EXE_SUFFIX}"
+    assert installed_dashboard.is_file(), "installed nanowarden-dashboard missing"
     installed_dashboard_version = run([str(installed_dashboard), "--version"])
     assert (
         installed_dashboard_version.returncode == 0
-        and "callwarden-dashboard" in installed_dashboard_version.stdout
+        and "nanowarden-dashboard" in installed_dashboard_version.stdout
     ), installed_dashboard_version
 
     tamper_dir = workdir / "tamper"
@@ -1382,7 +1382,7 @@ def main() -> int:
         if not required.is_file():
             print(
                 f"missing release binary: {required}\n"
-                "Run: cargo build --release -p callwarden-gateway -p callwarden-cli -p callwarden-ffi",
+                "Run: cargo build --release -p nanowarden-gateway -p nanowarden-cli -p nanowarden-ffi",
                 file=sys.stderr,
             )
             return 2

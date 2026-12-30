@@ -1,40 +1,40 @@
 # Optional Read-Only Security Dashboard
 
-`callwarden-dashboard` is an **optional, standalone, read-only** local web
-dashboard for CallWarden audit chains and observation logs. It is **not
+`nanowarden-dashboard` is an **optional, standalone, read-only** local web
+dashboard for NanoWarden audit chains and observation logs. It is **not
 installed by default** and is never bundled in the core release archive: the
-core `warden` and `callwarden-gateway` binaries keep their size and behaviour
+core `warden` and `nanowarden-gateway` binaries keep their size and behaviour
 unchanged, and nothing depends on the dashboard crate.
 
 ## 1. Install the optional dashboard
 
 Default installation is unchanged and installs only the core package. To add
 the dashboard, pass `--with-dashboard` (PowerShell: `-WithDashboard`). The
-installer downloads the separate `callwarden-dashboard-<tag>-<target>`
+installer downloads the separate `nanowarden-dashboard-<tag>-<target>`
 archive, verifies its SHA-256 against the same `SHA256SUMS.txt`, and installs
-`bin/callwarden-dashboard` next to `warden`.
+`bin/nanowarden-dashboard` next to `warden`.
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1 --with-dashboard
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0 --with-dashboard
 
 # Windows x64
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1 -WithDashboard"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0 -WithDashboard"
 ```
 
 Offline / air-gapped installation from local archives:
 
 ```console
 $ sh scripts/install.sh \
-    --from-local dist/callwarden-v1.2.1-<target>.tar.gz \
+    --from-local dist/nanowarden-v1.3.0-<target>.tar.gz \
     --with-dashboard \
-    --from-local-dashboard dist/callwarden-dashboard-v1.2.1-<target>.tar.gz \
+    --from-local-dashboard dist/nanowarden-dashboard-v1.3.0-<target>.tar.gz \
     --checksums dist/SHA256SUMS.txt \
     --prefix "$HOME/.local"
 ```
 
 When `--from-local-dashboard` is omitted, the installer looks for the sibling
-`callwarden-dashboard-<same-suffix>` archive next to the core archive. A
+`nanowarden-dashboard-<same-suffix>` archive next to the core archive. A
 `--from-local-dashboard` flag without `--with-dashboard` is rejected.
 
 ## 2. Start the dashboard
@@ -43,9 +43,9 @@ The dashboard runs in the foreground and reads existing logs only. Stop it
 with Ctrl+C.
 
 ```console
-$ callwarden-dashboard \
-    --audit ~/.local/share/callwarden/audit.jsonl \
-    --observe ~/.local/share/callwarden/observe.jsonl \
+$ nanowarden-dashboard \
+    --audit ~/.local/share/nanowarden/audit.jsonl \
+    --observe ~/.local/share/nanowarden/observe.jsonl \
     --bind 127.0.0.1:8788
 ```
 
@@ -111,7 +111,7 @@ first failing index where known.
 ```json
 {
   "audit": {
-    "path": "/home/me/.local/share/callwarden/audit.jsonl",
+    "path": "/home/me/.local/share/nanowarden/audit.jsonl",
     "entries_total": 42,
     "malformed_lines": 0,
     "chain_status": "VALID",
@@ -181,10 +181,10 @@ first failing index where known.
 ## 6. Build and test from source
 
 ```console
-$ cargo build --release -p callwarden-dashboard
-$ ./target/release/callwarden-dashboard --version
-$ cargo test -p callwarden-dashboard
+$ cargo build --release -p nanowarden-dashboard
+$ ./target/release/nanowarden-dashboard --version
+$ cargo test -p nanowarden-dashboard
 ```
 
 The dashboard shares the workspace `serde` / `serde_json` dependencies and
-`callwarden-schema` / `callwarden-audit`; it adds no new external crate.
+`nanowarden-schema` / `nanowarden-audit`; it adds no new external crate.

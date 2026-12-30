@@ -1,4 +1,4 @@
-# CallWarden Conformance Vectors
+# NanoWarden Conformance Vectors
 
 Language-independent JSON test vectors for the frozen contracts (`specs/*.schema.json`,
 `specs/reason-codes-v1.json`, `SCHEMA-v1.md`). Every implementation of those contracts
@@ -66,7 +66,7 @@ arrive pre-resolved; the kernel never does I/O).
 `input`: `{ "target": "policy-validate", "policy": { ... } }`
 `expect`: `{ "accept": true }` **or** `{ "error": "GW-013" }`.
 
-### `pipeline` — full evaluation pipeline (runner: `crates/callwarden-conformance`)
+### `pipeline` — full evaluation pipeline (runner: `crates/nanowarden-conformance`)
 
 ```json
 {
@@ -161,7 +161,7 @@ by these vectors and must be implemented exactly):
 
 ```text
 mac = HMAC-SHA256(session_key,
-        b"callwarden-confirm-v1"
+        b"nanowarden-confirm-v1"
         ‖ u32be(len) ‖ utf8(challenge_id)
         ‖ bytes.fromhex(normalized_call_hash)
         ‖ u32be(len) ‖ utf8(principal)
@@ -174,7 +174,7 @@ Vector `session_key_hex` is 16 bytes; HMAC accepts it directly.
 
 ## Runner placement (normative, SCHEMA-v1 §7)
 
-`callwarden-schema` unit tests execute `entry-parse` and `policy-validate` vectors only.
-The full-pipeline runner (`pipeline`, `audit-verify`) lives in `crates/callwarden-conformance`
-because it needs core + audit + scan together and `callwarden-schema` deliberately depends
+`nanowarden-schema` unit tests execute `entry-parse` and `policy-validate` vectors only.
+The full-pipeline runner (`pipeline`, `audit-verify`) lives in `crates/nanowarden-conformance`
+because it needs core + audit + scan together and `nanowarden-schema` deliberately depends
 on none of them.

@@ -3,13 +3,13 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "callwarden"
-version = "1.2.1"
-description = "Zero-dependency Python binding for the CallWarden deterministic on-device agent security gate (ctypes over the frozen cw_* C ABI)."
+name = "nanowarden"
+version = "1.3.0"
+description = "Zero-dependency Python binding for the NanoWarden deterministic on-device agent security gate (ctypes over the frozen nw_* C ABI)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
-authors = [{ name = "CallWarden contributors" }]
+authors = [{ name = "NanoWarden contributors" }]
 keywords = ["agent", "security", "policy", "local-llm", "mcp"]
 classifiers = [
     "License :: OSI Approved :: Apache Software License",
@@ -19,9 +19,9 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/m6ack/callwarden"
-Repository = "https://github.com/m6ack/callwarden"
+Homepage = "https://github.com/m6ack/nanowarden"
+Repository = "https://github.com/m6ack/nanowarden"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["callwarden*"]
+include = ["nanowarden*"]

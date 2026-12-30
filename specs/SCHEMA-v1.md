@@ -1,6 +1,6 @@
-# CallWarden Schemas v1
+# NanoWarden Schemas v1
 
-> **Status:** Frozen v1 data contracts for CallWarden 1.x. This document defines the data contracts referenced by [`ARCHITECTURE.md`](../docs/ARCHITECTURE.md) §3–§6 and materialized in `specs/*.schema.json`, `specs/reason-codes-v1.json` and `specs/conformance/*.json`. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per [`docs/STABILITY.md`](../docs/STABILITY.md): additive fields = minor; breaking = major with one deprecation cycle.
+> **Status:** Frozen v1 data contracts for NanoWarden 1.x. This document defines the data contracts referenced by [`ARCHITECTURE.md`](../docs/ARCHITECTURE.md) §3–§6 and materialized in `specs/*.schema.json`, `specs/reason-codes-v1.json` and `specs/conformance/*.json`. **All schemas reject unknown fields** (FR-GATE-02 posture applied to our own configuration surface). Versioning per [`docs/STABILITY.md`](../docs/STABILITY.md): additive fields = minor; breaking = major with one deprecation cycle.
 
 ## 1. Policy document (`policy-v1`)
 
@@ -81,7 +81,7 @@ Allowed `match` keys (unknown keys are invalid):
 }
 ```
 
-**Validation rules** (enforced by `callwarden-schema`, violating documents are rejected as `GW-013 policy_invalid`):
+**Validation rules** (enforced by `nanowarden-schema`, violating documents are rejected as `GW-013 policy_invalid`):
 
 1. Unknown fields anywhere → invalid (FR-GATE-02 posture).
 2. A rule must set at least one `match` key; `decision` ∈ {allow, deny, confirm}.
@@ -178,7 +178,7 @@ Token (opaque to consumers), computed by the kernel over the confirmed fields:
 
 ```text
 mac = HMAC-SHA256(session_key,
-        b"callwarden-confirm-v1" ‖ len_prefixed(challenge_id)
+        b"nanowarden-confirm-v1" ‖ len_prefixed(challenge_id)
         ‖ normalized_call_hash ‖ len_prefixed(principal) ‖ expires_at_be_u64
       )[0..16]
 ```
@@ -246,9 +246,9 @@ A governed registry, not loose strings: `{ "code": "GW-006", "severity": "high",
 }
 ```
 
-Runner placement (normative): `callwarden-schema` tests execute **schema and policy-validation vectors only**; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished target) because full vectors exercise core + audit + scan together and `callwarden-schema` deliberately depends on none of them.
+Runner placement (normative): `nanowarden-schema` tests execute **schema and policy-validation vectors only**; the **full-pipeline conformance runner lives in the workspace integration tests** (`tests/conformance/`, unpublished target) because full vectors exercise core + audit + scan together and `nanowarden-schema` deliberately depends on none of them.
 
-Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1), and v1.2 context-state/external-signal tightening. Vectors are language-independent JSON (PR-TEST-01); the suite currently ships **71 vectors across 7 files** (`callwarden-conformance` asserts exactly 71 executed and 71 passed).
+Vector classes: policy validation (incl. bottom-line rejections), entry-parsing attacks (duplicate keys, deep path `../`, symlink targets, 3-layer base64 nesting), registry/unknown-tool, taint watermark transitions, four sequence patterns, budget exhaustion, confirmation issuance/timeout/single-use, audit rolling anchor, benign corpus (must not fire — feeds the <1 % false-block acceptance, quality table §1), and v1.2 context-state/external-signal tightening. Vectors are language-independent JSON (PR-TEST-01); the suite currently ships **71 vectors across 7 files** (`nanowarden-conformance` asserts exactly 71 executed and 71 passed).
 
 ## 8. Event contract (`event-v1`)
 

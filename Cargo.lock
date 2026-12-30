@@ -57,126 +57,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
-name = "callwarden-audit"
-version = "1.2.1"
-dependencies = [
- "callwarden-schema",
- "hex",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "callwarden-cli"
-version = "1.2.1"
-dependencies = [
- "callwarden-audit",
- "callwarden-core",
- "callwarden-ffi",
- "callwarden-gateway",
- "callwarden-scan",
- "callwarden-schema",
- "getrandom 0.2.17",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
-name = "callwarden-conformance"
-version = "1.2.1"
-dependencies = [
- "base64",
- "callwarden-audit",
- "callwarden-core",
- "callwarden-schema",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "callwarden-core"
-version = "1.2.1"
-dependencies = [
- "callwarden-schema",
- "hmac",
- "regex",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "callwarden-dashboard"
-version = "1.2.1"
-dependencies = [
- "callwarden-audit",
- "callwarden-schema",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "callwarden-ffi"
-version = "1.2.1"
-dependencies = [
- "callwarden-audit",
- "callwarden-core",
- "callwarden-scan",
- "callwarden-schema",
- "criterion",
- "libc",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "callwarden-gateway"
-version = "1.2.1"
-dependencies = [
- "callwarden-audit",
- "callwarden-core",
- "callwarden-ffi",
- "callwarden-scan",
- "callwarden-schema",
- "getrandom 0.2.17",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "callwarden-scan"
-version = "1.2.1"
-dependencies = [
- "base64",
- "callwarden-schema",
- "regex",
- "serde",
- "serde_json",
- "thiserror",
- "unicode-normalization",
-]
-
-[[package]]
-name = "callwarden-schema"
-version = "1.2.1"
-dependencies = [
- "base64",
- "serde",
- "serde_json",
- "thiserror",
- "unicode-normalization",
-]
-
-[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -502,6 +382,126 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "nanowarden-audit"
+version = "1.3.0"
+dependencies = [
+ "hex",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "nanowarden-cli"
+version = "1.3.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "nanowarden-audit",
+ "nanowarden-core",
+ "nanowarden-ffi",
+ "nanowarden-gateway",
+ "nanowarden-scan",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "nanowarden-conformance"
+version = "1.3.0"
+dependencies = [
+ "base64",
+ "nanowarden-audit",
+ "nanowarden-core",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nanowarden-core"
+version = "1.3.0"
+dependencies = [
+ "hmac",
+ "nanowarden-schema",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "nanowarden-dashboard"
+version = "1.3.0"
+dependencies = [
+ "nanowarden-audit",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nanowarden-ffi"
+version = "1.3.0"
+dependencies = [
+ "criterion",
+ "libc",
+ "nanowarden-audit",
+ "nanowarden-core",
+ "nanowarden-scan",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "nanowarden-gateway"
+version = "1.3.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "nanowarden-audit",
+ "nanowarden-core",
+ "nanowarden-ffi",
+ "nanowarden-scan",
+ "nanowarden-schema",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "nanowarden-scan"
+version = "1.3.0"
+dependencies = [
+ "base64",
+ "nanowarden-schema",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "nanowarden-schema"
+version = "1.3.0"
+dependencies = [
+ "base64",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+]
 
 [[package]]
 name = "num-traits"

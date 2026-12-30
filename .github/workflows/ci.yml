@@ -66,7 +66,7 @@ jobs:
       - name: Workspace tests (incl. 55/55 conformance exam + gateway + cli)
         run: cargo test --workspace
       - name: Build M2 shells (FFI shared library + warden CLI)
-        run: cargo build -p callwarden-ffi -p callwarden-cli
+        run: cargo build -p nanowarden-ffi -p nanowarden-cli
       - name: End-to-end demo smoke (EN)
         run: cargo run -q --example m1_demo
       - name: End-to-end demo smoke (ZH)
@@ -80,7 +80,7 @@ jobs:
       - name: Hermes Agent probe tests (unittest)
         run: python -m unittest discover -s probes/hermes/tests -v
       - name: Node binding tests (node:test over warden eval-pipe)
-        run: node --test bindings/node/test/callwarden.test.mjs
+        run: node --test bindings/node/test/nanowarden.test.mjs
       - name: Node binding quickstart example
         run: node bindings/node/examples/quickstart_15loc.mjs
       - name: OpenClaw probe & native plugin tests (node:test)

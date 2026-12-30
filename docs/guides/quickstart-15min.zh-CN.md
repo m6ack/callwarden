@@ -1,23 +1,23 @@
-# CallWarden 15 分钟上手指南
+# NanoWarden 15 分钟上手指南
 
-从全新安装到第一次拦截决策与防骗因果确认卡片，全程 15 分钟内完成。两条路径：OpenClaw 原生插件（约 3 分钟）或任意 MCP 客户端（约 10 分钟）。两条路径都从 `v1.2.1` 预编译包开始。
+从全新安装到第一次拦截决策与防骗因果确认卡片，全程 15 分钟内完成。两条路径：OpenClaw 原生插件（约 3 分钟）或任意 MCP 客户端（约 10 分钟）。两条路径都从 `v1.3.0` 预编译包开始。
 
 ## 0. 安装预编译包（约 1 分钟）
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
 确认二进制已进 `PATH`：
 
 ```console
 $ warden --version
-$ callwarden-gateway --version
+$ nanowarden-gateway --version
 ```
 
 ## 路径 A —— OpenClaw 原生插件（约 3 分钟）
@@ -25,31 +25,31 @@ $ callwarden-gateway --version
 先检出仓库，再初始化引擎并安装插件：
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
-$ warden init --dir "$HOME/.callwarden"                 # 生成 policy.json + 空 registry.json
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
+$ warden init --dir "$HOME/.nanowarden"                 # 生成 policy.json + 空 registry.json
 $ cp policies/openclaw-registry.example.json \
-      "$HOME/.callwarden/registry.json"                 # OpenClaw 的 27 个内置工具
+      "$HOME/.nanowarden/registry.json"                 # OpenClaw 的 27 个内置工具
 $ openclaw plugins install ./probes/openclaw
-$ openclaw plugins list && openclaw plugins inspect callwarden
+$ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
 
-插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.callwarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
+插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
 
 ## 路径 B —— 任意 MCP 客户端（约 10 分钟）
 
 ### 1. 初始化本地工作区
 
 ```console
-$ warden init --dir .callwarden
+$ warden init --dir .nanowarden
 ```
 
-写出 `.callwarden/policy.json`（内置个人助理策略）、空 `.callwarden/registry.json` 与 `.callwarden/backups/`。
+写出 `.nanowarden/policy.json`（内置个人助理策略）、空 `.nanowarden/registry.json` 与 `.nanowarden/backups/`。
 
 ### 2. 自动发现 MCP 工具
 
 ```console
-$ warden discover --out .callwarden/discover-draft.json -- <你的 MCP Server 命令>
-$ warden discover approve --draft .callwarden/discover-draft.json --out .callwarden/registry.json --yes
+$ warden discover --out .nanowarden/discover-draft.json -- <你的 MCP Server 命令>
+$ warden discover approve --draft .nanowarden/discover-draft.json --out .nanowarden/registry.json --yes
 ```
 
 `discover` 自动完成 MCP 握手（`initialize` → `notifications/initialized` → `tools/list`）并生成保守风险推断草稿：
@@ -66,7 +66,7 @@ $ warden discover approve --draft .callwarden/discover-draft.json --out .callwar
 
 ```console
 $ warden policy test \
-    --policy .callwarden/policy.json --registry .callwarden/registry.json \
+    --policy .nanowarden/policy.json --registry .nanowarden/registry.json \
     --tool file_delete --args '{"path":"/tmp/old.txt"}' --tainted
 ```
 
@@ -75,10 +75,10 @@ $ warden policy test \
 ### 4. 用网关包装 MCP Server
 
 ```console
-$ callwarden-gateway \
-    --policy .callwarden/policy.json \
-    --registry .callwarden/registry.json \
-    --audit-log .callwarden/audit.jsonl \
+$ nanowarden-gateway \
+    --policy .nanowarden/policy.json \
+    --registry .nanowarden/registry.json \
+    --audit-log .nanowarden/audit.jsonl \
     --confirm-mode loopback \
     -- <你的 MCP Server 命令>
 ```
@@ -86,8 +86,8 @@ $ callwarden-gateway \
 所有网关日志写 **stderr**，stdout 只承载 MCP JSON-RPC 协议。启动时 stderr 打印：
 
 ```text
-[callwarden] confirmation UI: http://127.0.0.1:<port>/
-[callwarden] ui_secret (one-time): <32 位十六进制>
+[nanowarden] confirmation UI: http://127.0.0.1:<port>/
+[nanowarden] ui_secret (one-time): <32 位十六进制>
 ```
 
 把 MCP 客户端的启动命令改成网关即可——只需改 `command` 与 `args`：
@@ -96,11 +96,11 @@ $ callwarden-gateway \
 {
   "mcpServers": {
     "my-server": {
-      "command": "/绝对路径/callwarden-gateway",
+      "command": "/绝对路径/nanowarden-gateway",
       "args": [
-        "--policy", "/绝对路径/.callwarden/policy.json",
-        "--registry", "/绝对路径/.callwarden/registry.json",
-        "--audit-log", "/绝对路径/.callwarden/audit.jsonl",
+        "--policy", "/绝对路径/.nanowarden/policy.json",
+        "--registry", "/绝对路径/.nanowarden/registry.json",
+        "--audit-log", "/绝对路径/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--", "<你的 MCP Server 命令>", "<参数...>"
       ]
@@ -124,11 +124,11 @@ $ callwarden-gateway \
 
 ```console
 $ warden status \
-    --policy .callwarden/policy.json --registry .callwarden/registry.json \
-    --audit-log .callwarden/audit.jsonl
+    --policy .nanowarden/policy.json --registry .nanowarden/registry.json \
+    --audit-log .nanowarden/audit.jsonl
 
 $ warden replay \
-    --audit-log .callwarden/audit.jsonl --policy .callwarden/policy.json
+    --audit-log .nanowarden/audit.jsonl --policy .nanowarden/policy.json
 ```
 
 `status` 输出一屏总览与明确的 `READY / 就绪` 或 `NOT READY / 未就绪` 结论（退出码 0 / 1）。`replay` 核验哈希链（篡改时精确报告首个断裂条目索引），并声明默认脱敏模式下未执行参数级决策重演。
@@ -137,15 +137,15 @@ $ warden replay \
 
 ```console
 $ warden learn --summary \
-    --observe-log .callwarden/observe.jsonl \
-    --registry .callwarden/registry.json \
-    --out .callwarden/learned-policy.json
+    --observe-log .nanowarden/observe.jsonl \
+    --registry .nanowarden/registry.json \
+    --out .nanowarden/learned-policy.json
 ```
 
 提交 GitHub Issue 时，用 `warden diag` 导出脱敏诊断快照（不含环境变量、密钥、原始消息、原始参数或本机路径）：
 
 ```console
-$ warden diag --config-dir .callwarden --out diag.json
+$ warden diag --config-dir .nanowarden --out diag.json
 ```
 
 ## 从源码构建（可选）
@@ -156,13 +156,13 @@ $ warden diag --config-dir .callwarden --out diag.json
 <summary>展开源码构建命令</summary>
 
 ```console
-$ cargo build --release -p callwarden-gateway -p callwarden-cli
-$ ls target/release/warden target/release/callwarden-gateway
+$ cargo build --release -p nanowarden-gateway -p nanowarden-cli
+$ ls target/release/warden target/release/nanowarden-gateway
 # 可选——为 Python / Node 绑定编译共享库：
-$ cargo build --release -p callwarden-ffi
+$ cargo build --release -p nanowarden-ffi
 ```
 
-把上文命令里的 `warden` / `callwarden-gateway` 换成 `./target/release/warden` / `./target/release/callwarden-gateway` 即可。
+把上文命令里的 `warden` / `nanowarden-gateway` 换成 `./target/release/warden` / `./target/release/nanowarden-gateway` 即可。
 
 </details>
 
@@ -172,5 +172,5 @@ $ cargo build --release -p callwarden-ffi
 |---|---|
 | 配置客户端、回环安全、CLI 模式、审计故障排错 | [mcp-gateway.zh-CN.md](mcp-gateway.zh-CN.md) |
 | 读懂并安全修改默认策略 | [policy-guide.zh-CN.md](policy-guide.zh-CN.md) |
-| 用 ≤15 行把 CallWarden 嵌入 Python / Node | [`bindings/python/`](../../bindings/python/README.md)、[`bindings/node/`](../../bindings/node/README.md) |
+| 用 ≤15 行把 NanoWarden 嵌入 Python / Node | [`bindings/python/`](../../bindings/python/README.md)、[`bindings/node/`](../../bindings/node/README.md) |
 | 挂载 OpenClaw 探针并了解其覆盖范围 | [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) |

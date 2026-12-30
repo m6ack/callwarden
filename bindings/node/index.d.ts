@@ -1,5 +1,5 @@
 /**
- * Type declarations for the zero-dependency CallWarden Node.js binding.
+ * Type declarations for the zero-dependency NanoWarden Node.js binding.
  */
 
 export type Verdict = "allow" | "allow_flagged" | "need_confirm" | "deny";
@@ -61,19 +61,19 @@ export interface AuditEntry {
   hash: string;
 }
 
-export class CallWardenError extends Error {
+export class NanoWardenError extends Error {
   reasonCode: string | null;
   errorCode: number | null;
   constructor(message: string, options?: { reasonCode?: string | null; errorCode?: number | null });
 }
 
-export class CallWardenDenied extends CallWardenError {
+export class NanoWardenDenied extends NanoWardenError {
   summary: string;
   decision: Decision;
   constructor(reasonCode: string, summary: string, decision: Decision);
 }
 
-export class CallWardenConfirmRequired extends CallWardenError {
+export class NanoWardenConfirmRequired extends NanoWardenError {
   challengeId: string | null;
   decision: Decision;
   summary: string;

@@ -1,7 +1,7 @@
 """Stdlib-only unittest suite for the Open WebUI native probe.
 
 Run from the repository root after building the FFI shared library:
-    cargo build -p callwarden-ffi
+    cargo build -p nanowarden-ffi
     python3 -m unittest discover -s probes/openwebui/tests -v
 """
 
@@ -14,8 +14,8 @@ PROBE_DIR = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROBE_DIR))
 
-import callwarden_filter  # noqa: E402
-from callwarden_filter import (  # noqa: E402
+import nanowarden_filter  # noqa: E402
+from nanowarden_filter import (  # noqa: E402
     DEFAULT_PROTECTED_PATHS,
     Filter,
     LEAK_PLACEHOLDER,
@@ -27,7 +27,7 @@ from callwarden_filter import (  # noqa: E402
 
 POLICY = str(REPO_ROOT / "policies" / "personal-assistant-v1.json")
 REGISTRY = str(REPO_ROOT / "policies" / "personal-assistant-registry.example.json")
-CANARY = "CANARY_CALLWARDEN_HONEYPOT_01"
+CANARY = "CANARY_NANOWARDEN_HONEYPOT_01"
 
 
 class OpenWebUIProbeTests(unittest.TestCase):
@@ -321,14 +321,14 @@ class OpenWebUIProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = pathlib.Path(tmp) / "prompt.txt"
             target.write_text("v1", encoding="utf-8")
-            baseline = callwarden_filter.snapshot_integrity([str(target)])
+            baseline = nanowarden_filter.snapshot_integrity([str(target)])
             self.assertEqual(baseline["version"], 1)
             self.assertEqual(len(baseline["files"]), 1)
             self.assertTrue(
-                callwarden_filter.verify_integrity([str(target)], baseline)["ok"]
+                nanowarden_filter.verify_integrity([str(target)], baseline)["ok"]
             )
             target.write_text("v2", encoding="utf-8")
-            drift = callwarden_filter.verify_integrity([str(target)], baseline)
+            drift = nanowarden_filter.verify_integrity([str(target)], baseline)
             self.assertFalse(drift["ok"])
             self.assertEqual(len(drift["modified"]), 1)
 

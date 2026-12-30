@@ -1,11 +1,11 @@
-# MCP 网关指南 — `callwarden-gateway`
+# MCP 网关指南 — `nanowarden-gateway`
 
-`callwarden-gateway` 是透明的 MCP stdio 代理：存量 MCP 客户端只需修改 `command` + `args`。stdout 只承载 JSON-RPC 2.0 NDJSON 协议；所有网关日志（含回环确认地址与一次性 `ui_secret`）一律输出到 **stderr**。
+`nanowarden-gateway` 是透明的 MCP stdio 代理：存量 MCP 客户端只需修改 `command` + `args`。stdout 只承载 JSON-RPC 2.0 NDJSON 协议；所有网关日志（含回环确认地址与一次性 `ui_secret`）一律输出到 **stderr**。
 
 ## 1. 命令行参数
 
 ```text
-callwarden-gateway --policy <路径> --registry <路径> \
+nanowarden-gateway --policy <路径> --registry <路径> \
   [--audit-log <路径>] [--observe-log <路径>] [--confirm-mode loopback|cli] \
   [--confirm-timeout-s <秒>] [--fsync batch|always] [--lang en|zh] \
   [--principal <主体>] [--max-holds <n>] \
@@ -34,11 +34,11 @@ callwarden-gateway --policy <路径> --registry <路径> \
 {
   "mcpServers": {
     "files": {
-      "command": "/opt/callwarden/callwarden-gateway",
+      "command": "/opt/nanowarden/nanowarden-gateway",
       "args": [
-        "--policy", "/home/me/.callwarden/policy.json",
-        "--registry", "/home/me/.callwarden/registry.json",
-        "--audit-log", "/home/me/.callwarden/audit.jsonl",
+        "--policy", "/home/me/.nanowarden/policy.json",
+        "--registry", "/home/me/.nanowarden/registry.json",
+        "--audit-log", "/home/me/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--confirm-timeout-s", "60",
         "--lang", "zh",
@@ -67,7 +67,7 @@ callwarden-gateway --policy <路径> --registry <路径> \
 
 - 只绑定 **`127.0.0.1:0`**（系统分配随机端口），绝不监听 `0.0.0.0`。
 - `ui_secret`：一次性 128-bit OS 熵十六进制串，**仅向 stderr 打印一次**；访问 URL 不嵌入密钥。在页面输入后仅存于当前页面内存（不落 `localStorage`）。该密钥绝不进入模型上下文或工具结果。
-- 每个请求严格校验 `Host` 精确等于 `127.0.0.1:<port>`；存在 `Origin` 时必须为 `http://127.0.0.1:<port>`；存在 `Sec-Fetch-Site` 时必须为 `same-origin` 或 `none`。`/api/pending` 与 `POST /confirm` 必须携带有效 `X-CallWarden-Secret`（恒定时间比较），否则 `403`。
+- 每个请求严格校验 `Host` 精确等于 `127.0.0.1:<port>`；存在 `Origin` 时必须为 `http://127.0.0.1:<port>`；存在 `Sec-Fetch-Site` 时必须为 `same-origin` 或 `none`。`/api/pending` 与 `POST /confirm` 必须携带有效 `X-NanoWarden-Secret`（恒定时间比较），否则 `403`。
 - `principal` 由服务端固定（参数/默认值），请求体无法设置。
 - 确认卡片渲染已消毒的人话摘要、风险徽章（L1–L4）、规范化目标、原因码、基于真实剩余时间（`expires_at_ms`）的倒计时；**仅当存在因果上下文时**才显示红色 **防骗因果警报** 横幅（绝不展示裸 JSON）。
 - 加固：5 秒读写超时、最多 16 并发连接（超限 `503`）、请求头 ≤ 8 KiB / 请求体 ≤ 64 KiB（`413`）、非法 UTF-8 → `400`。
@@ -80,7 +80,7 @@ callwarden-gateway --policy <路径> --registry <路径> \
 ## 5. 审计链、持久化与故障排错
 
 - **双档持久化：** `--fsync batch`（默认，顺序写 + 周期刷盘，可容忍进程崩溃）或 `--fsync always`（每条 `sync_data`，适合对掉电敏感的部署）。
-- **重启续链：** 审计文件已有条目时，启动校验尾部哈希，stderr 打印 `[callwarden] audit chain resumed`，链从尾部继续，绝不分叉。
+- **重启续链：** 审计文件已有条目时，启动校验尾部哈希，stderr 打印 `[nanowarden] audit chain resumed`，链从尾部继续，绝不分叉。
 - **尾部损坏：** 文件非空但最后一行无法解析为审计条目时，启动直接拒绝（退出码 1）而不是静默接回更早的行。请修复/恢复文件后再启动。
 - **审计故障态（磁盘写满、写失败）：** 写入器置位 `audit_faulted`；按底线第 4 条，L3/L4 与确认类调用一律 fail-closed 返回 `GW-016 engine_unavailable_fail_closed`（确认等待期间进入故障态同样拒批）。低危 L1/L2 只读调用可放行并记入应急日志。恢复写入器后用 `warden replay` 核验链。
 - **常见错误码：** `GW-003` JSON 非法/重复键；`GW-006` SSRF / 不可信来源触达敏感工具；`GW-010` 人工明确拒绝；`GW-011` 超时/关停/取消；`GW-012` 令牌无效/过期/已消费；`GW-016` 引擎/审计不可用；`GW-018` 出站泄露已脱敏；`GW-019` 触碰蜜罐（会话隔离）；`GW-021` 策略拒绝。

@@ -11,7 +11,7 @@ Two embedding shapes are plausible for v1.0: (a) a resident local daemon that mu
 v1.0 ships exactly two runtime forms:
 
 1. **In-process library** (bindings / native probes) — core embedded in the host process; host owns I/O, clock, persistence.
-2. **Standalone executable gateway** (`callwarden-gateway`: MCP stdio gateway and `proxy` model-endpoint mode) — embeds the same core, adds downstream forwarding with canonical re-serialization and the built-in loopback confirmation service.
+2. **Standalone executable gateway** (`nanowarden-gateway`: MCP stdio gateway and `proxy` model-endpoint mode) — embeds the same core, adds downstream forwarding with canonical re-serialization and the built-in loopback confirmation service.
 
 A cross-agent resident daemon (separate process + local IPC + FR-CONSOLE-08 sharing) is **v2.0**, together with managed mode.
 

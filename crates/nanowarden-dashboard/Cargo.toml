@@ -1,0 +1,17 @@
+[package]
+name = "nanowarden-dashboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Optional read-only localhost security dashboard for NanoWarden audit chains and observation logs (standalone binary, not installed by default)."
+
+[[bin]]
+name = "nanowarden-dashboard"
+path = "src/main.rs"
+
+[dependencies]
+nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-audit = { path = "../nanowarden-audit" }
+serde = { workspace = true }
+serde_json = { workspace = true }

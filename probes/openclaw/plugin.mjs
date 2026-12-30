@@ -1,4 +1,4 @@
-// CallWarden native plugin for OpenClaw 2026 (manifest: openclaw.plugin.json).
+// NanoWarden native plugin for OpenClaw 2026 (manifest: openclaw.plugin.json).
 //
 // Registers real OpenClaw plugin hooks through api.on(...):
 //   before_tool_call     -> deterministic gate (deny / native requireApproval / scheduled fail-closed)
@@ -65,14 +65,14 @@ function isPlainObject(value) {
 }
 
 /**
- * Resolve plugin configuration with ~/.callwarden defaults.
+ * Resolve plugin configuration with ~/.nanowarden defaults.
  * @param {Record<string, unknown>} [pluginConfig]
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
   const cfg = isPlainObject(pluginConfig) ? pluginConfig : {};
   const home = cleanString(env?.HOME) || cleanString(env?.USERPROFILE) || os.homedir();
-  const baseDir = path.join(home, ".callwarden");
+  const baseDir = path.join(home, ".nanowarden");
   const protectedPaths = Array.isArray(cfg.protectedPaths)
     ? cfg.protectedPaths.map(cleanString).filter((value) => typeof value === "string")
     : null;
@@ -81,7 +81,7 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
     policyPath: cleanString(cfg.policyPath) ?? path.join(baseDir, "policy.json"),
     registryPath: cleanString(cfg.registryPath) ?? path.join(baseDir, "registry.json"),
     auditLogPath: cleanString(cfg.auditLogPath) ?? path.join(baseDir, "audit.jsonl"),
-    wardenBin: cleanString(cfg.wardenBin) ?? cleanString(env?.CALLWARDEN_WARDEN_BIN),
+    wardenBin: cleanString(cfg.wardenBin) ?? cleanString(env?.NANOWARDEN_WARDEN_BIN),
     protectedPaths: protectedPaths && protectedPaths.length > 0 ? protectedPaths : null,
     lang: lang && ["auto", "en", "zh"].includes(lang) ? lang : "auto",
   };
@@ -112,7 +112,7 @@ function findingsFromKinds(kinds) {
     detail:
       kind === "canary"
         ? "planted policy canary detected in outbound content"
-        : "sensitive material redacted by CallWarden OpenClaw plugin",
+        : "sensitive material redacted by NanoWarden OpenClaw plugin",
   }));
 }
 
@@ -182,7 +182,7 @@ function newSessionRecord(sessionKey) {
 async function callEngine(api, config, record, payload) {
   const system = api?.runtime?.system;
   if (!system || typeof system.runCommandWithTimeout !== "function") {
-    throw new Error("CallWarden engine transport unavailable (OpenClaw runtime command helper missing).");
+    throw new Error("NanoWarden engine transport unavailable (OpenClaw runtime command helper missing).");
   }
   const lines = [];
   if (record.state) {
@@ -242,7 +242,7 @@ async function callEngine(api, config, record, payload) {
   record.state = exportResponse.state;
   const response = responses[evalIndex];
   if (!response || response.ok !== true) {
-    const error = new Error(response?.error?.message ?? "CallWarden engine error");
+    const error = new Error(response?.error?.message ?? "NanoWarden engine error");
     if (response?.error?.reason_code) error.reasonCode = response.error.reason_code;
     throw error;
   }
@@ -348,9 +348,9 @@ function describeParams(params) {
 }
 
 function formatBlockReason(reasonCode, summary, howToFix) {
-  const text = cleanString(summary) ?? "Blocked by CallWarden.";
+  const text = cleanString(summary) ?? "Blocked by NanoWarden.";
   const fix = cleanString(howToFix) ? ` ${howToFix}` : "";
-  return `[CallWarden ${reasonCode}] ${text}${fix}`;
+  return `[NanoWarden ${reasonCode}] ${text}${fix}`;
 }
 
 function sessionKeyFrom(ctx = {}, event = {}) {
@@ -405,12 +405,12 @@ function redactMessage(message, canaries) {
 }
 
 function approvalResult(tool, params, summary, causalWarning, riskLevel) {
-  const details = [cleanString(summary) ?? "CallWarden requires explicit human approval."];
+  const details = [cleanString(summary) ?? "NanoWarden requires explicit human approval."];
   if (causalWarning) details.push(causalWarning);
   details.push(`Action: ${tool}(${describeParams(params)})`);
   return {
     requireApproval: {
-      title: `CallWarden approval required: ${tool || "tool call"}`,
+      title: `NanoWarden approval required: ${tool || "tool call"}`,
       description: details.join(" "),
       severity: riskLevel === "L4" ? "critical" : "warning",
       timeoutMs: 60000,
@@ -422,10 +422,10 @@ function approvalResult(tool, params, summary, causalWarning, riskLevel) {
 // ─── plugin registration ────────────────────────────────────────────────
 
 /**
- * Register the CallWarden hooks on one OpenClaw plugin API object.
+ * Register the NanoWarden hooks on one OpenClaw plugin API object.
  * @param {object} api
  */
-export function registerCallWardenPlugin(api) {
+export function registerNanoWardenPlugin(api) {
   const config = resolvePluginConfig(api?.pluginConfig ?? {});
   const protectedPathPatterns = config.protectedPaths ?? [...DEFAULT_PROTECTED_PATHS];
   const canaries = loadPolicyCanaries(config.policyPath);
@@ -599,7 +599,7 @@ export function registerCallWardenPlugin(api) {
       const findings = scanWriteContent(content).map((finding) => ({
         rule: finding.rule,
         code: "GW-017",
-        detail: "prompt-injection signal flagged by CallWarden OpenClaw plugin",
+        detail: "prompt-injection signal flagged by NanoWarden OpenClaw plugin",
       }));
       if (findings.length === 0) return;
       await recordToolResult(api, config, sessionKeyFrom(ctx, event), "prompt_input", content, {
@@ -646,11 +646,11 @@ export function registerCallWardenPlugin(api) {
 }
 
 export default {
-  id: "callwarden",
-  name: "CallWarden Security Gate",
+  id: "nanowarden",
+  name: "NanoWarden Security Gate",
   description:
     "Deterministic on-device action-layer security gate for OpenClaw tool calls, tool results and outbound messages.",
   register(api) {
-    registerCallWardenPlugin(api);
+    registerNanoWardenPlugin(api);
   },
 };

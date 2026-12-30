@@ -1,5 +1,5 @@
 name: Agent probe proposal
-description: Propose a new agent integration (probe) for CallWarden
+description: Propose a new agent integration (probe) for NanoWarden
 labels: ["area:probes", "triage"]
 body:
   - type: input
@@ -29,11 +29,11 @@ body:
     id: notes
     attributes:
       label: Coverage honesty
-      description: Which events CANNOT be intercepted? CallWarden documents honest coverage gaps rather than pretending.
+      description: Which events CANNOT be intercepted? NanoWarden documents honest coverage gaps rather than pretending.
   - type: checkboxes
     id: scope
     attributes:
       label: Scope alignment
       options:
         - label: This agent runs local small models on personal/edge devices (in scope)
-        - label: I understand officially unsupported agents get no native probe/default policy/false-positive tuning (v1.2.1)
+        - label: I understand officially unsupported agents get no native probe/default policy/false-positive tuning (v1.3.0)

@@ -1,11 +1,11 @@
 # Design: Confirmation Loop (Kernel Two-Phase + MCP Gateway Sync-Hold)
 
-> **Status:** v1.0.0 design reference. This document describes the confirmation contract shipped in v1.0.0: the kernel's stateless two-phase protocol and the `callwarden-gateway` MCP sync-hold flow with its built-in loopback confirmer. Normative byte-level contracts live in [`specs/SCHEMA-v1.md`](../specs/SCHEMA-v1.md) §4 and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) §4; compatibility promises are in [`docs/STABILITY.md`](STABILITY.md).
+> **Status:** v1.0.0 design reference. This document describes the confirmation contract shipped in v1.0.0: the kernel's stateless two-phase protocol and the `nanowarden-gateway` MCP sync-hold flow with its built-in loopback confirmer. Normative byte-level contracts live in [`specs/SCHEMA-v1.md`](../specs/SCHEMA-v1.md) §4 and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) §4; compatibility promises are in [`docs/STABILITY.md`](STABILITY.md).
 
 ## 1. Kernel protocol: stateless two-phase (all embedders)
 
 ```text
-host/probe                 callwarden-core                    OOB confirmer
+host/probe                 nanowarden-core                    OOB confirmer
     │  evaluate(state, bundle, ctx, call) │
     │────────────────────────────────────►│
     │  NeedConfirm{Challenge}             │   challenge recorded in StateDelta
@@ -23,7 +23,7 @@ host/probe                 callwarden-core                    OOB confirmer
 
 ```text
 mac = HMAC-SHA256(session_key,
-        b"callwarden-confirm-v1" ‖ len_prefixed(challenge_id)
+        b"nanowarden-confirm-v1" ‖ len_prefixed(challenge_id)
         ‖ normalized_call_hash ‖ len_prefixed(principal) ‖ expires_at_be_u64
       )[0..16]
 ```

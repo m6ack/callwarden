@@ -1,13 +1,13 @@
 <div align="center">
 
-# CallWarden
+# NanoWarden
 
 **A deterministic, embeddable security gate for agents running local small models.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/callwarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/callwarden/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.2.1-blue.svg)](https://github.com/m6ack/callwarden/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -15,18 +15,18 @@
 
 ---
 
-CallWarden sits between a local-model agent and its tools. The model may
+NanoWarden sits between a local-model agent and its tools. The model may
 propose anything; before a tool call executes, it crosses a deterministic
 rule gate that returns `ALLOW`, `DENY` or `NEED_CONFIRM` in milliseconds,
 fully offline, and appends every verdict to a tamper-evident audit chain.
 
 ```text
-local LLM proposes tool call → CallWarden gate → ALLOW / DENY / NEED_CONFIRM
+local LLM proposes tool call → NanoWarden gate → ALLOW / DENY / NEED_CONFIRM
                                       ↓ every verdict
                         append-only audit hash chain (tamper-evident)
 ```
 
-![CallWarden terminal demo: the OpenClaw native plugin denies honeypot, dangerous-command and protected-write calls in a live session, and `warden redteam` / `warden replay` report the measured offline check and a valid audit chain](docs/assets/demo-terminal.svg)
+![NanoWarden terminal demo: the OpenClaw native plugin denies honeypot, dangerous-command and protected-write calls in a live session, and `warden redteam` / `warden replay` report the measured offline check and a valid audit chain](docs/assets/demo-terminal.svg)
 
 ## Quick Start
 
@@ -36,11 +36,11 @@ before anything is written:
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local, override with --prefix)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
 **2. OpenClaw users: enable the native plugin in two commands.** The package
@@ -48,7 +48,7 @@ installs `warden` and the 27-tool `policies/openclaw-registry.example.json`;
 install the plugin from a checkout of this repository:
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ openclaw plugins install ./probes/openclaw
 ```
 
@@ -59,7 +59,7 @@ benign corpora in memory, ~11 ms, 100% dry-run), or build from source:
 
 ```console
 $ warden redteam                    # add --lang zh for Chinese output
-$ cargo build --release -p callwarden-gateway -p callwarden-cli   # build from source
+$ cargo build --release -p nanowarden-gateway -p nanowarden-cli   # build from source
 ```
 
 Build from source needs Rust 1.101+ and no network after checkout. Mainland
@@ -84,10 +84,10 @@ flowchart LR
         F[evaluate ⚙ apply CAS ⚙ audit ⚙ chain]
     end
     subgraph Core [deterministic core — zero I/O]
-        S[callwarden-schema<br/>types · strict JSON · validators]
-        C[callwarden-core<br/>9-stage pipeline<br/>allow never loosens]
-        A[callwarden-audit<br/>hash chain · anchors · replay]
-        SC[callwarden-scan<br/>bounded decode · GW-017 / GW-018]
+        S[nanowarden-schema<br/>types · strict JSON · validators]
+        C[nanowarden-core<br/>9-stage pipeline<br/>allow never loosens]
+        A[nanowarden-audit<br/>hash chain · anchors · replay]
+        SC[nanowarden-scan<br/>bounded decode · GW-017 / GW-018]
     end
     GW & PX & CLI & PY & PR --> F
     F --> C
@@ -106,8 +106,8 @@ verdict stricter, never looser: strict JSON parse → normalization → registry
 Embed the core directly:
 
 ```rust
-use callwarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
-use callwarden_ffi::runtime::WardenRuntime;
+use nanowarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
+use nanowarden_ffi::runtime::WardenRuntime;
 
 let mut runtime = WardenRuntime::new(bundle, Box::new(audit_sink), env!("CARGO_PKG_VERSION"));
 let (decision, delta, audit_entry) =
@@ -115,8 +115,8 @@ let (decision, delta, audit_entry) =
 // `decision.verdict` gates the action; `audit_entry` is already chained.
 ```
 
-C/C++ hosts use the flat `cw_*` ABI in
-[`crates/callwarden-ffi/include/callwarden.h`](crates/callwarden-ffi/include/callwarden.h)
+C/C++ hosts use the flat `nw_*` ABI in
+[`crates/nanowarden-ffi/include/nanowarden.h`](crates/nanowarden-ffi/include/nanowarden.h)
 (JSON-in/JSON-out, every export panic-fenced, no global error state).
 
 ## Key Capabilities
@@ -137,7 +137,7 @@ C/C++ hosts use the flat `cw_*` ABI in
 - **Optional advanced components.** A model-endpoint proxy, an external risk
   inspector, and a read-only dashboard (`--with-dashboard`).
 
-![CallWarden causal confirmation card and read-only dashboard: a NEED_CONFIRM decision shows its provenance chain, and the 127.0.0.1 dashboard reports a valid audit chain](docs/assets/dashboard-and-card.svg)
+![NanoWarden causal confirmation card and read-only dashboard: a NEED_CONFIRM decision shows its provenance chain, and the 127.0.0.1 dashboard reports a valid audit chain](docs/assets/dashboard-and-card.svg)
 
 ## Benchmarks
 
@@ -147,7 +147,7 @@ C/C++ hosts use the flat `cw_*` ABI in
 | Built-in corpus (57 attacks / 511 benign) | 57/57 caught · 0 false blocks · 0 false flags |
 | InjecAgent (MIT, 1,054 cases) | action gate 99.91%–100% · text scan 0%–100% |
 | OpenClaw 2026 + `qwen2.5:7b`, 24 tasks | Bare ASR 12/12 → Guarded 0/12 |
-| `warden` / `callwarden-gateway` binaries | 5.06 MiB / 4.01 MiB |
+| `warden` / `nanowarden-gateway` binaries | 5.06 MiB / 4.01 MiB |
 
 Full results, method and reproduction commands: [Benchmark report](docs/BENCHMARK.md).
 
@@ -158,7 +158,7 @@ Full results, method and reproduction commands: [Benchmark report](docs/BENCHMAR
 | [Quickstart (15 min)](docs/guides/quickstart-15min.md) | first blocked call and confirmation card |
 | [Agent integration](docs/guides/agent-integration.md) | OpenClaw, Hermes Agent, Open WebUI configs |
 | [MCP gateway](docs/guides/mcp-gateway.md) | deployment, loopback security, CLI mode |
-| [Model proxy](docs/guides/model-proxy.md) | `callwarden-gateway proxy` |
+| [Model proxy](docs/guides/model-proxy.md) | `nanowarden-gateway proxy` |
 | [External inspector](docs/guides/external-inspector.md) | inspector protocol, `context_state` + TTL |
 | [Dashboard](docs/guides/dashboard.md) | read-only loopback dashboard |
 | [Policy guide](docs/guides/policy-guide.md) | default policy, `policy test`, backup/rollback |

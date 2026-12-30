@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CallWarden audit-v1",
+  "title": "NanoWarden audit-v1",
   "description": "Audit chain records. A document is either a single audit entry or a segment header. Segment headers carry the truncation anchor so rolling eviction never breaks verification (FR-AUDIT-11). Chain verification formula is pinned in specs/conformance/README.md. Unknown fields are invalid anywhere.",
   "oneOf": [
     { "$ref": "#/$defs/AuditEntry" },

@@ -64,17 +64,17 @@ downloads, credential dumps) apply regardless and yield `GW-020`.
 
 ```json
 "honeypots": [
-  { "path_glob": "*.env*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*credentials*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*id_rsa*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" },
-  { "path_glob": "*secrets*", "canary_ref": "CANARY_CALLWARDEN_HONEYPOT_01" }
+  { "path_glob": "*.env*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*credentials*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*id_rsa*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" },
+  { "path_glob": "*secrets*", "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01" }
 ]
 ```
 
 Any call argument or host `realpath` fact matching one of these globs trips the
 decoy tripwire: the call is denied with `GW-019` and the **whole session is
 quarantined** (all further calls denied until an explicit reset).
-`CANARY_CALLWARDEN_HONEYPOT_01` is a deliberately non-real placeholder — replace
+`CANARY_NANOWARDEN_HONEYPOT_01` is a deliberately non-real placeholder — replace
 it with your own canary value per deployment; the gateway also feeds
 `canary_ref` values to the outbound leak scanner.
 
@@ -137,7 +137,7 @@ $ warden policy test ... --tool get_weather --args '{"city":"Hangzhou"}' --json
 ```
 
 `policy test` is a pure preview: it reuses the gateway host `realpath`
-resolution, the input scanner and `callwarden_core::evaluate`, writes **no
+resolution, the input scanner and `nanowarden_core::evaluate`, writes **no
 audit entry** and executes **no tool**. Exit code 0 means the preview completed
 (a `Deny` / `NeedConfirm` verdict is still a successful preview); invalid
 policy/registry or unsupported arguments exit 1 / 2.
@@ -148,7 +148,7 @@ policy/registry or unsupported arguments exit 1 / 2.
    the detail and reason code):
 
    ```console
-   $ warden policy validate --policy .callwarden/policy.json --registry .callwarden/registry.json
+   $ warden policy validate --policy .nanowarden/policy.json --registry .nanowarden/registry.json
    ```
 
 2. **Back up** the current valid policy (refuses to snapshot an invalid
@@ -156,8 +156,8 @@ policy/registry or unsupported arguments exit 1 / 2.
    `--backup-dir` (default: `backups/` beside the policy):
 
    ```console
-   $ warden policy backup --policy .callwarden/policy.json --backup-dir .callwarden/backups
-   Backup created: .callwarden/backups/policy.1796000000000.7f6de37630fd.json
+   $ warden policy backup --policy .nanowarden/policy.json --backup-dir .nanowarden/backups
+   Backup created: .nanowarden/backups/policy.1796000000000.7f6de37630fd.json
    sha256: 7f6de37630fd...
    ```
 
@@ -170,7 +170,7 @@ policy/registry or unsupported arguments exit 1 / 2.
    rollbacks replace the target atomically:
 
    ```console
-   $ warden policy rollback --policy .callwarden/policy.json --from .callwarden/backups/policy.1796000000000.7f6de37630fd.json
+   $ warden policy rollback --policy .nanowarden/policy.json --from .nanowarden/backups/policy.1796000000000.7f6de37630fd.json
    ```
 
 Audit note: every policy hash is recorded in the audit chain (`policy_hash`);
@@ -191,10 +191,10 @@ gateway can instead record a **privacy-preserving observation log** and
    are never written.
 
    ```console
-   $ callwarden-gateway --policy .callwarden/policy.json \
-       --registry .callwarden/registry.json \
-       --audit-log .callwarden/audit.jsonl \
-       --observe-log .callwarden/observe.jsonl \
+   $ nanowarden-gateway --policy .nanowarden/policy.json \
+       --registry .nanowarden/registry.json \
+       --audit-log .nanowarden/audit.jsonl \
+       --observe-log .nanowarden/observe.jsonl \
        --confirm-mode loopback -- <your-mcp-server-cmd>
    ```
 
@@ -204,9 +204,9 @@ gateway can instead record a **privacy-preserving observation log** and
    **never become permissions**:
 
    ```console
-   $ warden learn --observe-log .callwarden/observe.jsonl \
-       --registry .callwarden/registry.json \
-       --out .callwarden/learned-policy.json
+   $ warden learn --observe-log .nanowarden/observe.jsonl \
+       --registry .nanowarden/registry.json \
+       --out .nanowarden/learned-policy.json
    ```
 
    What the generated draft contains:
@@ -237,8 +237,8 @@ gateway can instead record a **privacy-preserving observation log** and
    the live policy first:
 
    ```console
-   $ warden lock --draft .callwarden/learned-policy.json \
-       --policy .callwarden/policy.json
+   $ warden lock --draft .nanowarden/learned-policy.json \
+       --policy .nanowarden/policy.json
    # shows policy_id / revision / rule / tool / budget changes, asks [y/N]
    # (answer y, or pass --yes for non-interactive scripts)
    # -> writes backups/policy.<ts>.<sha256-prefix>.json first,
@@ -252,8 +252,8 @@ gateway can instead record a **privacy-preserving observation log** and
 4. **Roll back if needed**:
 
    ```console
-   $ warden policy rollback --policy .callwarden/policy.json \
-       --from .callwarden/backups/policy.<ts>.<sha256-prefix>.json
+   $ warden policy rollback --policy .nanowarden/policy.json \
+       --from .nanowarden/backups/policy.<ts>.<sha256-prefix>.json
    ```
 
 ### Weekly observation digest
@@ -262,7 +262,7 @@ Before synthesizing a draft, `warden learn --summary` prints a weekly digest
 without writing any file: time range, allow/allow_flagged/deny/need_confirm
 distribution, top tools and risk levels, filtered attack/honeypot probe
 counts and a copy-paste learn + lock next command (`--json` and `--lang zh|en`
-supported). For issue reports, `warden diag --config-dir .callwarden --out
+supported). For issue reports, `warden diag --config-dir .nanowarden --out
 diag.json` exports a redacted policy/registry/audit-chain snapshot that never
 includes environment variables, secrets, raw messages, raw arguments or local
 paths.

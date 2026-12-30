@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CallWarden event-v1",
+  "title": "NanoWarden event-v1",
   "description": "Probe-facing event contract (ARCHITECTURE.md section 3.1). Events carry digests, host-resolved facts and pre-computed findings. v1.2 optional fields (context_state, external_signals) are additive: absent fields are exactly equivalent to v1.0 events.",
   "oneOf": [
     { "$ref": "#/$defs/toolCall" },

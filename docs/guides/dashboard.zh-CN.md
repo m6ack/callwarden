@@ -1,40 +1,40 @@
 # 可选只读安全仪表盘
 
-`callwarden-dashboard` 是面向 CallWarden 审计链与观察日志的**独立、可选、只读**本机 Web 仪表盘。它**默认不安装**，也绝不会打进核心发布包：核心 `warden` 与 `callwarden-gateway` 二进制的体积与行为保持不变，核心代码也不依赖仪表盘 crate。
+`nanowarden-dashboard` 是面向 NanoWarden 审计链与观察日志的**独立、可选、只读**本机 Web 仪表盘。它**默认不安装**，也绝不会打进核心发布包：核心 `warden` 与 `nanowarden-gateway` 二进制的体积与行为保持不变，核心代码也不依赖仪表盘 crate。
 
 ## 1. 安装可选仪表盘
 
-默认安装行为完全不变，只安装核心包。需要仪表盘时追加 `--with-dashboard`（PowerShell 为 `-WithDashboard`）。安装脚本会额外下载独立的 `callwarden-dashboard-<tag>-<target>` 压缩包，使用同一份 `SHA256SUMS.txt` 强制校验 SHA-256，然后把 `bin/callwarden-dashboard` 安装到 `warden` 旁边。
+默认安装行为完全不变，只安装核心包。需要仪表盘时追加 `--with-dashboard`（PowerShell 为 `-WithDashboard`）。安装脚本会额外下载独立的 `nanowarden-dashboard-<tag>-<target>` 压缩包，使用同一份 `SHA256SUMS.txt` 强制校验 SHA-256，然后把 `bin/nanowarden-dashboard` 安装到 `warden` 旁边。
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1 --with-dashboard
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0 --with-dashboard
 
 # Windows x64
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1 -WithDashboard"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0 -WithDashboard"
 ```
 
 离线 / 内网环境使用本地归档安装：
 
 ```console
 $ sh scripts/install.sh \
-    --from-local dist/callwarden-v1.2.1-<target>.tar.gz \
+    --from-local dist/nanowarden-v1.3.0-<target>.tar.gz \
     --with-dashboard \
-    --from-local-dashboard dist/callwarden-dashboard-v1.2.1-<target>.tar.gz \
+    --from-local-dashboard dist/nanowarden-dashboard-v1.3.0-<target>.tar.gz \
     --checksums dist/SHA256SUMS.txt \
     --prefix "$HOME/.local"
 ```
 
-省略 `--from-local-dashboard` 时，安装脚本会在核心归档同目录查找同后缀的 `callwarden-dashboard-<后缀>` 归档。只传 `--from-local-dashboard` 而不传 `--with-dashboard` 会被拒绝。
+省略 `--from-local-dashboard` 时，安装脚本会在核心归档同目录查找同后缀的 `nanowarden-dashboard-<后缀>` 归档。只传 `--from-local-dashboard` 而不传 `--with-dashboard` 会被拒绝。
 
 ## 2. 启动仪表盘
 
 仪表盘在前台运行，只读取已有日志；按 Ctrl+C 退出。
 
 ```console
-$ callwarden-dashboard \
-    --audit ~/.local/share/callwarden/audit.jsonl \
-    --observe ~/.local/share/callwarden/observe.jsonl \
+$ nanowarden-dashboard \
+    --audit ~/.local/share/nanowarden/audit.jsonl \
+    --observe ~/.local/share/nanowarden/observe.jsonl \
     --bind 127.0.0.1:8788
 ```
 
@@ -77,7 +77,7 @@ $ callwarden-dashboard \
 ```json
 {
   "audit": {
-    "path": "/home/me/.local/share/callwarden/audit.jsonl",
+    "path": "/home/me/.local/share/nanowarden/audit.jsonl",
     "entries_total": 42,
     "malformed_lines": 0,
     "chain_status": "VALID",
@@ -146,9 +146,9 @@ $ callwarden-dashboard \
 ## 6. 从源码构建与测试
 
 ```console
-$ cargo build --release -p callwarden-dashboard
-$ ./target/release/callwarden-dashboard --version
-$ cargo test -p callwarden-dashboard
+$ cargo build --release -p nanowarden-dashboard
+$ ./target/release/nanowarden-dashboard --version
+$ cargo test -p nanowarden-dashboard
 ```
 
-仪表盘复用工作区既有的 `serde` / `serde_json` 依赖与 `callwarden-schema` / `callwarden-audit`，未新增任何外部 crate。
+仪表盘复用工作区既有的 `serde` / `serde_json` 依赖与 `nanowarden-schema` / `nanowarden-audit`，未新增任何外部 crate。

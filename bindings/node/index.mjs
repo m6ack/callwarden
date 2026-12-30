@@ -1,12 +1,12 @@
-// CallWarden Node.js binding — zero external dependencies, ESM, Node 20+.
+// NanoWarden Node.js binding — zero external dependencies, ESM, Node 20+.
 //
 // Default transport: `pipe` — spawns the local `warden eval-pipe` child
 // process and speaks newline-delimited JSON over stdin/stdout. No network
 // port is ever opened (ADR-0005: no resident daemon).
 //
 // Optional transport hook: `ffi` — hosts that have the optional `koffi`
-// package may call `loadKoffiHook(libPath)` and bind the frozen `cw_*`
-// symbols directly (see crates/callwarden-ffi/include/callwarden.h).
+// package may call `loadKoffiHook(libPath)` and bind the frozen `nw_*`
+// symbols directly (see crates/nanowarden-ffi/include/nanowarden.h).
 
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -44,30 +44,30 @@ export const REASON_SUMMARIES = {
   "GW-021": "Denied by policy.",
 };
 
-export class CallWardenError extends Error {
+export class NanoWardenError extends Error {
   constructor(message, { reasonCode = null, errorCode = null } = {}) {
     super(message);
-    this.name = "CallWardenError";
+    this.name = "NanoWardenError";
     this.reasonCode = reasonCode;
     this.errorCode = errorCode;
   }
 }
 
-export class CallWardenDenied extends CallWardenError {
+export class NanoWardenDenied extends NanoWardenError {
   constructor(reasonCode, summary, decision) {
     super(summary, { reasonCode });
-    this.name = "CallWardenDenied";
+    this.name = "NanoWardenDenied";
     this.summary = summary;
     this.decision = decision;
   }
 }
 
-export class CallWardenConfirmRequired extends CallWardenError {
+export class NanoWardenConfirmRequired extends NanoWardenError {
   constructor(challengeId, decision, summary = null) {
     super(summary ?? decision?.summary ?? "Human confirmation required.", {
       reasonCode: "GW-010",
     });
-    this.name = "CallWardenConfirmRequired";
+    this.name = "NanoWardenConfirmRequired";
     this.challengeId = challengeId;
     this.decision = decision;
     this.summary = summary ?? decision?.summary ?? "Human confirmation required.";
@@ -128,7 +128,7 @@ function mapSource(source) {
 
 function errorFromResponse(response) {
   const error = response?.error ?? {};
-  return new CallWardenError(error.message ?? "CallWarden request failed", {
+  return new NanoWardenError(error.message ?? "NanoWarden request failed", {
     reasonCode: error.reason_code ?? null,
     errorCode: error.code ?? null,
   });
@@ -216,7 +216,7 @@ export function resolvePathFacts(args) {
 
 export function findWardenBinary(explicit = undefined) {
   if (explicit) return explicit;
-  if (process.env.CALLWARDEN_WARDEN_BIN) return process.env.CALLWARDEN_WARDEN_BIN;
+  if (process.env.NANOWARDEN_WARDEN_BIN) return process.env.NANOWARDEN_WARDEN_BIN;
   const ext = process.platform === "win32" ? ".exe" : "";
   const repoRoot = path.resolve(HERE, "../..");
   const candidates = [
@@ -232,23 +232,23 @@ export function findWardenBinary(explicit = undefined) {
 /**
  * Optional FFI transport hook (not used by the default zero-dependency
  * `pipe` transport). If the optional `koffi` package is installed, this
- * loads the CallWarden FFI shared library so a host can bind the frozen
- * `cw_*` symbols from `crates/callwarden-ffi/include/callwarden.h`:
- *   cw_version, cw_free_string, cw_engine_new/free,
- *   cw_session_new/free/evaluate/export_json/import_json, cw_replay_verify.
+ * loads the NanoWarden FFI shared library so a host can bind the frozen
+ * `nw_*` symbols from `crates/nanowarden-ffi/include/nanowarden.h`:
+ *   nw_version, nw_free_string, nw_engine_new/free,
+ *   nw_session_new/free/evaluate/export_json/import_json, nw_replay_verify.
  */
 export async function loadKoffiHook(libPath = undefined) {
   let koffi;
   try {
     koffi = await import("koffi");
   } catch {
-    throw new CallWardenError(
+    throw new NanoWardenError(
       "optional `koffi` package is not installed; the default zero-dependency transport is \"pipe\""
     );
   }
-  const target = libPath ?? process.env.CALLWARDEN_LIB ?? "";
+  const target = libPath ?? process.env.NANOWARDEN_LIB ?? "";
   if (!target) {
-    throw new CallWardenError("loadKoffiHook requires libPath or CALLWARDEN_LIB");
+    throw new NanoWardenError("loadKoffiHook requires libPath or NANOWARDEN_LIB");
   }
   const lib = koffi.load(target);
   return { koffi, lib };
@@ -277,7 +277,7 @@ export class Session {
 
   _assertOpen() {
     if (this.closed || this.warden.closed) {
-      throw new CallWardenError("session or warden is closed");
+      throw new NanoWardenError("session or warden is closed");
     }
   }
 
@@ -358,9 +358,9 @@ export class Session {
         return fn.apply(this, args);
       }
       if (decision.verdict === "need_confirm") {
-        throw new CallWardenConfirmRequired(decision.challenge?.challenge_id ?? null, decision);
+        throw new NanoWardenConfirmRequired(decision.challenge?.challenge_id ?? null, decision);
       }
-      throw new CallWardenDenied(decision.reasonCode || "GW-021", decision.summary, decision);
+      throw new NanoWardenDenied(decision.reasonCode || "GW-021", decision.summary, decision);
     };
   }
 
@@ -406,10 +406,10 @@ export class Warden {
       env = {},
     } = options;
     if (!policyPath || !registryPath) {
-      throw new CallWardenError("policyPath and registryPath are required");
+      throw new NanoWardenError("policyPath and registryPath are required");
     }
     if (transport !== "pipe") {
-      throw new CallWardenError(
+      throw new NanoWardenError(
         "transport \"ffi\" is an optional koffi hook (see loadKoffiHook); the zero-dependency default is \"pipe\""
       );
     }
@@ -436,16 +436,16 @@ export class Warden {
       try {
         resolver.resolve(JSON.parse(trimmed));
       } catch (error) {
-        resolver.reject(new CallWardenError(`invalid eval-pipe response: ${error.message}`));
+        resolver.reject(new NanoWardenError(`invalid eval-pipe response: ${error.message}`));
       }
     });
     this.child.on("error", (error) => {
-      this._failAll(new CallWardenError(`warden spawn error: ${error.message}`));
+      this._failAll(new NanoWardenError(`warden spawn error: ${error.message}`));
     });
     this.child.on("exit", (code, signal) => {
       this.closed = true;
       this._failAll(
-        new CallWardenError(
+        new NanoWardenError(
           `warden eval-pipe exited (code=${code}, signal=${signal}): ${this.stderrText.trim()}`
         )
       );
@@ -460,12 +460,12 @@ export class Warden {
 
   _request(payload) {
     if (this.closed) {
-      return Promise.reject(new CallWardenError("warden is closed"));
+      return Promise.reject(new NanoWardenError("warden is closed"));
     }
     const run = () =>
       new Promise((resolve, reject) => {
         if (this.closed) {
-          reject(new CallWardenError("warden is closed"));
+          reject(new NanoWardenError("warden is closed"));
           return;
         }
         this._pending.push({ resolve, reject });

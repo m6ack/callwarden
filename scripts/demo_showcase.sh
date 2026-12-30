@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CallWarden 30-second showcase for screen recordings / community demos.
+# NanoWarden 30-second showcase for screen recordings / community demos.
 #
 # Zero external dependencies beyond a built (or installed) `warden` binary.
 # Shows the three differentiators:
@@ -16,7 +16,7 @@ usage() {
     cat <<'EOF'
 Usage: scripts/demo_showcase.sh [--lang zh|en]
 
-Prints a clean terminal walkthrough of CallWarden's three headline features
+Prints a clean terminal walkthrough of NanoWarden's three headline features
 using a temporary sandbox directory (removed on exit).
 Set WARDEN_BIN to override binary discovery (default: target/release/warden,
 target/debug/warden, or `warden` on PATH).
@@ -47,7 +47,7 @@ elif command -v warden >/dev/null 2>&1; then
     WARDEN="$(command -v warden)"
 else
     echo "error: warden binary not found. Build it with:" >&2
-    echo "  cargo build --release -p callwarden-cli" >&2
+    echo "  cargo build --release -p nanowarden-cli" >&2
     exit 1
 fi
 
@@ -68,10 +68,10 @@ trap 'cd / 2>/dev/null || true; rm -rf "$TMP"' EXIT
 cd "$TMP"
 
 if is_zh; then
-    printf '\033[1mCallWarden\033[0m — 端侧本地小模型 Agent 的确定性安全闸门\n'
+    printf '\033[1mNanoWarden\033[0m — 端侧本地小模型 Agent 的确定性安全闸门\n'
     printf '版本：%s · 零云端 · 完全离线 · 毫秒级判定\n' "$("$WARDEN" --version)"
 else
-    printf '\033[1mCallWarden\033[0m — deterministic on-device security gate for local-small-model agents\n'
+    printf '\033[1mNanoWarden\033[0m — deterministic on-device security gate for local-small-model agents\n'
     printf 'Version: %s · zero cloud · fully offline · millisecond verdicts\n' "$("$WARDEN" --version)"
 fi
 

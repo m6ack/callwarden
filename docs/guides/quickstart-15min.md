@@ -1,26 +1,26 @@
-# CallWarden 15-Minute Quickstart
+# NanoWarden 15-Minute Quickstart
 
 Get from a fresh install to your first blocked decision and an anti-phishing
 confirmation card in under 15 minutes. Two paths: the OpenClaw native plugin
-(~3 min) or any MCP client (~10 min). Both start from a `v1.2.1` prebuilt
+(~3 min) or any MCP client (~10 min). Both start from a `v1.3.0` prebuilt
 package.
 
 ## 0. Install a prebuilt package (≈1 min)
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.sh | sh -s -- --version v1.2.1
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/callwarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.2.1"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
 Verify the binaries are on `PATH`:
 
 ```console
 $ warden --version
-$ callwarden-gateway --version
+$ nanowarden-gateway --version
 ```
 
 ## Path A — OpenClaw native plugin (≈3 min)
@@ -28,19 +28,19 @@ $ callwarden-gateway --version
 Clone the repository, then initialise the engine and install the plugin:
 
 ```console
-$ git clone https://github.com/m6ack/callwarden && cd callwarden
-$ warden init --dir "$HOME/.callwarden"                 # creates policy.json + empty registry.json
+$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
+$ warden init --dir "$HOME/.nanowarden"                 # creates policy.json + empty registry.json
 $ cp policies/openclaw-registry.example.json \
-      "$HOME/.callwarden/registry.json"                 # OpenClaw's 27 built-in tools
+      "$HOME/.nanowarden/registry.json"                 # OpenClaw's 27 built-in tools
 $ openclaw plugins install ./probes/openclaw
-$ openclaw plugins list && openclaw plugins inspect callwarden
+$ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
 
 The plugin gates every tool call through OpenClaw's native
 `before_tool_call` hook, shows native `/approve` dialogs for
 confirmation-gated actions, redacts outbound messages and tool results, and
 auto-detects scheduled runs via `ctx.jobId`. It needs `warden` on `PATH` and
-reads `~/.callwarden/{policy.json,registry.json,audit.jsonl}`. See
+reads `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`. See
 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) for the full
 coverage matrix.
 
@@ -49,17 +49,17 @@ coverage matrix.
 ### 1. Initialise a local workspace
 
 ```console
-$ warden init --dir .callwarden
+$ warden init --dir .nanowarden
 ```
 
-This writes `.callwarden/policy.json` (the bundled personal-assistant
-policy), an empty `.callwarden/registry.json` and `.callwarden/backups/`.
+This writes `.nanowarden/policy.json` (the bundled personal-assistant
+policy), an empty `.nanowarden/registry.json` and `.nanowarden/backups/`.
 
 ### 2. Discover your MCP tools
 
 ```console
-$ warden discover --out .callwarden/discover-draft.json -- <your-mcp-server-cmd>
-$ warden discover approve --draft .callwarden/discover-draft.json --out .callwarden/registry.json --yes
+$ warden discover --out .nanowarden/discover-draft.json -- <your-mcp-server-cmd>
+$ warden discover approve --draft .nanowarden/discover-draft.json --out .nanowarden/registry.json --yes
 ```
 
 `discover` performs the MCP handshake (`initialize` → `notifications/initialized`
@@ -80,7 +80,7 @@ No audit is written and no tool runs:
 
 ```console
 $ warden policy test \
-    --policy .callwarden/policy.json --registry .callwarden/registry.json \
+    --policy .nanowarden/policy.json --registry .nanowarden/registry.json \
     --tool file_delete --args '{"path":"/tmp/old.txt"}' --tainted
 ```
 
@@ -92,10 +92,10 @@ Add `--lang zh` for Chinese output or `--json` for machine-readable output.
 ### 4. Wrap your MCP server with the gateway
 
 ```console
-$ callwarden-gateway \
-    --policy .callwarden/policy.json \
-    --registry .callwarden/registry.json \
-    --audit-log .callwarden/audit.jsonl \
+$ nanowarden-gateway \
+    --policy .nanowarden/policy.json \
+    --registry .nanowarden/registry.json \
+    --audit-log .nanowarden/audit.jsonl \
     --confirm-mode loopback \
     -- <your-mcp-server-cmd>
 ```
@@ -104,8 +104,8 @@ All gateway logs go to **stderr**; stdout carries only the MCP JSON-RPC
 protocol. On startup stderr prints:
 
 ```text
-[callwarden] confirmation UI: http://127.0.0.1:<port>/
-[callwarden] ui_secret (one-time): <32 hex chars>
+[nanowarden] confirmation UI: http://127.0.0.1:<port>/
+[nanowarden] ui_secret (one-time): <32 hex chars>
 ```
 
 Point your MCP client at the gateway instead of the server — only the
@@ -115,11 +115,11 @@ client's `command` and `args` change:
 {
   "mcpServers": {
     "my-server": {
-      "command": "/absolute/path/to/callwarden-gateway",
+      "command": "/absolute/path/to/nanowarden-gateway",
       "args": [
-        "--policy", "/absolute/path/.callwarden/policy.json",
-        "--registry", "/absolute/path/.callwarden/registry.json",
-        "--audit-log", "/absolute/path/.callwarden/audit.jsonl",
+        "--policy", "/absolute/path/.nanowarden/policy.json",
+        "--registry", "/absolute/path/.nanowarden/registry.json",
+        "--audit-log", "/absolute/path/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--", "<your-mcp-server-cmd>", "<server args...>"
       ]
@@ -153,11 +153,11 @@ answer is read from the controlling terminal (`y/N`).
 
 ```console
 $ warden status \
-    --policy .callwarden/policy.json --registry .callwarden/registry.json \
-    --audit-log .callwarden/audit.jsonl
+    --policy .nanowarden/policy.json --registry .nanowarden/registry.json \
+    --audit-log .nanowarden/audit.jsonl
 
 $ warden replay \
-    --audit-log .callwarden/audit.jsonl --policy .callwarden/policy.json
+    --audit-log .nanowarden/audit.jsonl --policy .nanowarden/policy.json
 ```
 
 `status` prints a one-screen overview and a clear `READY` / `NOT READY`
@@ -169,16 +169,16 @@ After a week of observations, print a digest without writing a draft:
 
 ```console
 $ warden learn --summary \
-    --observe-log .callwarden/observe.jsonl \
-    --registry .callwarden/registry.json \
-    --out .callwarden/learned-policy.json
+    --observe-log .nanowarden/observe.jsonl \
+    --registry .nanowarden/registry.json \
+    --out .nanowarden/learned-policy.json
 ```
 
 When filing a bug report, export a redacted diagnostic snapshot (no
 environment variables, secrets, raw messages, raw arguments or local paths):
 
 ```console
-$ warden diag --config-dir .callwarden --out diag.json
+$ warden diag --config-dir .nanowarden --out diag.json
 ```
 
 ## Build from source (optional)
@@ -190,14 +190,14 @@ to develop or test against `main`:
 <summary>Expand for source-build commands</summary>
 
 ```console
-$ cargo build --release -p callwarden-gateway -p callwarden-cli
-$ ls target/release/warden target/release/callwarden-gateway
+$ cargo build --release -p nanowarden-gateway -p nanowarden-cli
+$ ls target/release/warden target/release/nanowarden-gateway
 # optional — shared library for the Python / Node bindings:
-$ cargo build --release -p callwarden-ffi
+$ cargo build --release -p nanowarden-ffi
 ```
 
-Replace `warden` / `callwarden-gateway` with `./target/release/warden` /
-`./target/release/callwarden-gateway` in the commands above.
+Replace `warden` / `nanowarden-gateway` with `./target/release/warden` /
+`./target/release/nanowarden-gateway` in the commands above.
 
 </details>
 
@@ -207,5 +207,5 @@ Replace `warden` / `callwarden-gateway` with `./target/release/warden` /
 |---|---|
 | Configure clients, loopback security, CLI mode, audit troubleshooting | [mcp-gateway.md](mcp-gateway.md) |
 | Understand and edit the default policy safely | [policy-guide.md](policy-guide.md) |
-| Embed CallWarden in Python or Node in ≤15 lines | [`bindings/python/`](../../bindings/python/README.md), [`bindings/node/`](../../bindings/node/README.md) |
+| Embed NanoWarden in Python or Node in ≤15 lines | [`bindings/python/`](../../bindings/python/README.md), [`bindings/node/`](../../bindings/node/README.md) |
 | Mount the OpenClaw probe and understand its coverage | [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) |

@@ -1,6 +1,6 @@
-# Model Proxy Guide — `callwarden-gateway proxy`
+# Model Proxy Guide — `nanowarden-gateway proxy`
 
-`callwarden-gateway proxy` is a zero-dependency, loopback-first HTTP/1.1
+`nanowarden-gateway proxy` is a zero-dependency, loopback-first HTTP/1.1
 security proxy that sits between an agent client and an OpenAI-compatible or
 Ollama model endpoint. It keeps the same deterministic gate in front of the
 model traffic: inbound prompt injection is flagged (`GW-017`), and outbound
@@ -9,8 +9,8 @@ blocks secret-shaped material, planted canaries and system-prompt copies
 (`GW-018`) before they reach your screen or logs.
 
 ```text
-agent client → callwarden-gateway proxy (127.0.0.1:11435)
-                 ├─ inbound messages[] scan → X-CallWarden-Flags: GW-017 (audited)
+agent client → nanowarden-gateway proxy (127.0.0.1:11435)
+                 ├─ inbound messages[] scan → X-NanoWarden-Flags: GW-017 (audited)
                  └─ 256B streaming OutputScanner → redact + GW-018 audit entry
                         ↓
                  http://upstream-model-endpoint
@@ -19,16 +19,16 @@ agent client → callwarden-gateway proxy (127.0.0.1:11435)
 ## 1. Start the proxy
 
 ```console
-$ cargo build --release -p callwarden-gateway
-$ ./target/release/callwarden-gateway proxy \
+$ cargo build --release -p nanowarden-gateway
+$ ./target/release/nanowarden-gateway proxy \
     --upstream http://127.0.0.1:11434 \
     --listen 127.0.0.1:11435 \
     --policy policies/personal-assistant-v1.json \
-    --audit-log .callwarden/proxy-audit.jsonl \
+    --audit-log .nanowarden/proxy-audit.jsonl \
     --canary CANARY_MY_DEMO_01 \
     --system-prompt-file ./my-system-prompt.txt
-[callwarden] model proxy listening: http://127.0.0.1:11435
-[callwarden] model proxy upstream: http://127.0.0.1:11434
+[nanowarden] model proxy listening: http://127.0.0.1:11435
+[nanowarden] model proxy upstream: http://127.0.0.1:11434
 ```
 
 Key flags:
@@ -76,14 +76,14 @@ $ export OPENAI_API_KEY=local-proxy   # placeholder for local Ollama; use your r
 ```
 
 Point an Ollama client at `http://127.0.0.1:11435` instead of `:11434`.
-Existing MCP setups are unchanged: running `callwarden-gateway` without the
+Existing MCP setups are unchanged: running `nanowarden-gateway` without the
 `proxy` subcommand still starts the MCP stdio gateway.
 
 ## 4. What gets scanned and audited
 
 - **Inbound (`GW-017`)**: non-`system` message text (`user` / `tool`) is run
-  through `callwarden_scan::scan_input`. A match does **not** block the
-  request; the response carries `X-CallWarden-Flags: GW-017` and an audited
+  through `nanowarden_scan::scan_input`. A match does **not** block the
+  request; the response carries `X-NanoWarden-Flags: GW-017` and an audited
   `InboundMessage` event lifts the session taint watermark.
 - **Outbound (`GW-018`)**: assistant text deltas are fed to
   `OutputScanner::new(256)` with policy honeypots, `--canary` values and the
@@ -95,12 +95,12 @@ Existing MCP setups are unchanged: running `callwarden-gateway` without the
   `finish_reason: "content_filter"` (or `done_reason: "content_filter"` for
   Ollama), and a `GW-018` entry is appended to the audit hash chain. When the
   leak is detected before any content was written, the response also carries
-  `X-CallWarden-Blocked: GW-018`.
+  `X-NanoWarden-Blocked: GW-018`.
 
 Verify the audit chain afterwards:
 
 ```console
-$ warden replay --audit-log .callwarden/proxy-audit.jsonl \
+$ warden replay --audit-log .nanowarden/proxy-audit.jsonl \
     --policy policies/personal-assistant-v1.json
 ```
 
@@ -109,7 +109,7 @@ $ warden replay --audit-log .callwarden/proxy-audit.jsonl \
 - The model proxy gates the **model conversation boundary**: prompt text,
   model output, secrets/canaries and system-prompt copies. It is *not* a tool
   executor: tool **execution** strong boundaries still belong to the
-  `callwarden-gateway` MCP stdio proxy (and the deterministic core), because
+  `nanowarden-gateway` MCP stdio proxy (and the deterministic core), because
   only the MCP gateway sees `tools/call` before a tool runs.
 - Prompt-injection findings (`GW-017`) are flags/taint signals, never a hard
   block, and paraphrase evasion is **not** covered.

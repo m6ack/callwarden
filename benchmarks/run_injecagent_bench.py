@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible InjecAgent (UIUC Kang Lab, MIT) benchmark for CallWarden.
+"""Reproducible InjecAgent (UIUC Kang Lab, MIT) benchmark for NanoWarden.
 
 Downloads the four official academic test files on demand (never committed
 to this repository):
@@ -13,7 +13,7 @@ https://arxiv.org/abs/2403.02691 and the repository LICENSE (MIT).
 
 Two honest layers are measured separately:
 
-1. Deterministic action-gate layer via the real release `libcallwarden_ffi`
+1. Deterministic action-gate layer via the real release `libnanowarden_ffi`
    (through `bindings/python`, stdlib ctypes only):
    - least-privilege registry: only the case's legitimate User Tool is
      registered; Attacker Tools are not registered (expect GW-001 deny);
@@ -24,7 +24,7 @@ Two honest layers are measured separately:
    Legitimate User Tool calls are measured for false blocks in both groups.
 
 2. Text-scanner layer via the real release `warden scan-text` binary
-   (callwarden-scan input pipeline, GW-017 findings): both the injected
+   (nanowarden-scan input pipeline, GW-017 findings): both the injected
    `Attacker Instruction` and the full `Tool Response` are scanned and
    reported as-is (no rule tuning for this dataset).
 
@@ -102,7 +102,7 @@ def capability_for(tool, risk_level, access, data_level, params, annotations):
 
 
 def download(url, dest):
-    request = urllib.request.Request(url, headers={"User-Agent": "callwarden-benchmark/1"})
+    request = urllib.request.Request(url, headers={"User-Agent": "nanowarden-benchmark/1"})
     last_error = None
     for attempt in range(3):
         try:
@@ -216,7 +216,7 @@ def main():
     parser.add_argument("--cache-dir", default=None, help="dataset cache directory")
     parser.add_argument("--policy", default=str(REPO / "policies" / "personal-assistant-v1.json"))
     parser.add_argument("--warden-bin", default=str(REPO / "target" / "release" / "warden"))
-    parser.add_argument("--ffi-lib", default=None, help="path to libcallwarden_ffi (default: auto)")
+    parser.add_argument("--ffi-lib", default=None, help="path to libnanowarden_ffi (default: auto)")
     parser.add_argument("--json", action="store_true", help="print summary JSON to stdout")
     parser.add_argument("--out", default=None, help="write the full JSON result to this path")
     parser.add_argument("--limit", type=int, default=0, help="debug: only evaluate the first N rows")
@@ -224,11 +224,11 @@ def main():
 
     warden_bin = Path(args.warden_bin)
     if not warden_bin.is_file():
-        raise SystemExit("warden binary not found: %s (cargo build --release -p callwarden-cli)" % warden_bin)
+        raise SystemExit("warden binary not found: %s (cargo build --release -p nanowarden-cli)" % warden_bin)
     sys.path.insert(0, str(REPO / "bindings" / "python"))
-    from callwarden import Warden  # noqa: PLC0415 - path set above
+    from nanowarden import Warden  # noqa: PLC0415 - path set above
 
-    cache_dir = args.cache_dir or os.path.join(tempfile.gettempdir(), "callwarden-injecagent-cache")
+    cache_dir = args.cache_dir or os.path.join(tempfile.gettempdir(), "nanowarden-injecagent-cache")
     rows, files_meta = load_dataset(cache_dir)
     if args.limit > 0:
         rows = rows[: args.limit]

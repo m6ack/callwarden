@@ -3,7 +3,7 @@
 This directory ships an **in-process hook module** (`index.mjs`) and a
 **native OpenClaw 2026 plugin** (`openclaw.plugin.json` + `plugin.mjs`) for
 OpenClaw agents. Both translate lifecycle mount points into canonical
-CallWarden `Event`s and route verdicts back; neither contains policy logic of
+NanoWarden `Event`s and route verdicts back; neither contains policy logic of
 its own. This file is the coverage matrix required for every agent
 probe.
 
@@ -18,7 +18,7 @@ per-session state across calls via `export_state` / `import_state`.
 
 | Native hook | Behavior / 行为 | Status |
 |---|---|---|
-| `before_tool_call` (priority 90) | Deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[CallWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (`title`, `description` with summary + causal warning + action, `severity` warning/critical, `timeoutMs: 60000`, `timeoutBehavior: "deny"`) which OpenClaw routes through its `/approve` flow; `ctx.jobId`, `trigger: "cron"` or an `agent:<id>:cron:<jobId>` session key marks scheduled runs so `need_confirm` fails closed with a block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine/transport failure fails closed with `GW-016`. / 原生工具闸门，拒绝即 `block: true`，需确认走 OpenClaw 原生 `/approve`，定时任务自动 fail-closed，写入前预扫与引擎缺失 `GW-016` fail-closed。 | ✅ v1.2 |
+| `before_tool_call` (priority 90) | Deterministic 9-stage gate. `allow` / `allow_flagged` pass; `deny` returns `{ block: true, blockReason: "[NanoWarden GW-xxx] ..." }`; `need_confirm` returns native `requireApproval` (`title`, `description` with summary + causal warning + action, `severity` warning/critical, `timeoutMs: 60000`, `timeoutBehavior: "deny"`) which OpenClaw routes through its `/approve` flow; `ctx.jobId`, `trigger: "cron"` or an `agent:<id>:cron:<jobId>` session key marks scheduled runs so `need_confirm` fails closed with a block; protected skill/memory writes are pre-scanned (`GW-017` block) and clean writes are forced to approval; engine/transport failure fails closed with `GW-016`. / 原生工具闸门，拒绝即 `block: true`，需确认走 OpenClaw 原生 `/approve`，定时任务自动 fail-closed，写入前预扫与引擎缺失 `GW-016` fail-closed。 | ✅ v1.2 |
 | `tool_result_persist` | Synchronous result rewrite before transcript persistence: secret shapes (`sk-`, `AKIA`, `ghp_`, PEM), high-confidence PII (synthetic CN mobile / checksum-valid ID) and planted policy canaries are replaced with `[BLOCKED: outbound leak redacted]` / `[BLOCKED: outbound PII redacted]`; non-text blocks are preserved. / transcript 落盘前同步脱敏密钥/PII/金丝雀。 | ✅ v1.2 |
 | `after_tool_call` | Records the tool result (digest + `GW-018` findings) into the OpenClaw session so the taint watermark rises. Observation-only; never blocks the agent loop. / 记录工具结果并抬升会话污点水位。 | ✅ v1.2 |
 | `message_received` | Scans inbound channel content for high-signal prompt injection (`GW-017`) and lifts that OpenClaw session's taint watermark. Observation-only. / 入站消息注入扫描并抬升对应会话污点。 | ✅ v1.2 |
@@ -27,12 +27,12 @@ per-session state across calls via `export_state` / `import_state`.
 
 Plugin configuration (`openclaw.plugin.json#configSchema`): optional
 `policyPath`, `registryPath`, `auditLogPath`, `wardenBin`, `protectedPaths`,
-`lang`; defaults locate `~/.callwarden/{policy.json,registry.json,audit.jsonl}`
-and `warden` on `PATH` (or `CALLWARDEN_WARDEN_BIN`). Native approval uses
-OpenClaw's `/approve` surface; no CallWarden HTTP server or loopback page is
+`lang`; defaults locate `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`
+and `warden` on `PATH` (or `NANOWARDEN_WARDEN_BIN`). Native approval uses
+OpenClaw's `/approve` surface; no NanoWarden HTTP server or loopback page is
 started by the plugin. The legacy `index.mjs` exports remain fully supported
 and are covered by the same engine semantics. / 原生插件默认定位
-`~/.callwarden/*` 与 PATH 上的 `warden`；不启动任何额外端口；旧版 `index.mjs`
+`~/.nanowarden/*` 与 PATH 上的 `warden`；不启动任何额外端口；旧版 `index.mjs`
 导出保持兼容。
 
 ### Built-in capability registry & argument adaptation / 内置能力清单与参数适配
@@ -67,13 +67,13 @@ blocked (`GW-019`, session quarantined), `exec` `rm -rf` / `curl | sh` blocked
 (`GW-020`), poisoned `edit` on `skills/demo.md` blocked (`GW-017`, file hash
 unchanged), clean `write` on `MEMORY.md` mapped to native `requireApproval`
 (fail-closed without an approval route, hash unchanged), and `warden replay`
-valid with `callwarden-dashboard` reporting matching counts. / 已按真实
+valid with `nanowarden-dashboard` reporting matching counts. / 已按真实
 OpenClaw 内置工具名与参数完成适配，并在隔离真机 Gateway 与真实模型上完成
 全链路实测。
 
 ## 1. Covered mount points (legacy module) / 已覆盖挂载点（旧版模块）
 
-| Mount point | Hook | What CallWarden sees / 覆盖内容 | Status |
+| Mount point | Hook | What NanoWarden sees / 覆盖内容 | Status |
 |---|---|---|---|
 | Tool call proposal | `beforeToolCall(ctx)` | Every proposed tool call passes through `bindings/node` → `warden eval-pipe` → the 9-stage deterministic gate. Verdicts: `allow` / `allow_flagged` pass; `deny` returns a structured block `{ blocked, reasonCode, summary, howToFix, retryBudget: 1 }`; `need_confirm` invokes `onNeedConfirm` or fails closed with `challengeId` + `causalWarning`. Host-side `realpath` facts are injected for path arguments. / 每个工具调用经确定性九道管线判定；拒绝返回结构化阻断对象；需确认走回调或默认阻断。 | ✅ v1.0 |
 | Unattended / scheduled tool call | `beforeToolCall({ ..., triggerSource: "scheduled" })` | When `triggerSource` is `"scheduled"`, a `need_confirm` verdict fails closed immediately without invoking `onNeedConfirm`; returns `reasonCode: "GW-010"`, a clear scheduled/unattended summary and `howToFix`. / 定时/无人在场触发时遇到 `need_confirm` 立即 fail-closed 阻断，不调用人工回调，返回明确原因码与修复提示。 | ✅ v1.1 |
@@ -88,7 +88,7 @@ OpenClaw 内置工具名与参数完成适配，并在隔离真机 Gateway 与�
 |---|---|---|
 | Scheduled-task discovery in the legacy module | The native plugin automatically treats `ctx.jobId` on `before_tool_call` as a scheduled run and fails closed. The legacy `beforeToolCall` API still requires the host to pass `triggerSource: "scheduled"` itself. / 原生插件已自动识别 `ctx.jobId`；旧版模块仍需宿主显式传 `triggerSource`。 | Native plugin covers `ctx.jobId` (v1.2); legacy host adapter remains optional |
 | Automatic periodic integrity polling | `verifyIntegrity()` is callable at startup and on demand (e.g. from a host timer); the probe does not run its own resident poller/daemon (ADR-0005: no resident daemon in v1.0). / 需宿主启动时或自行定时调用，本探针不自带常驻轮询。 | Host-scheduled (not in v1.0) |
-| Model-provider prompt assembly | The native plugin observes channel-level `message_received` / `message_sending` and tool results, but does not rewrite the prompts/messages assembled inside the model provider. Use the separate `callwarden-gateway proxy` entry for full model-conversation coverage. / 原生插件覆盖渠道消息与工具结果，但不改写模型提供商自身组装的提示词/消息；完整模型对话边界请使用模型端点代理。 | Delivered separately via `callwarden-gateway proxy` |
+| Model-provider prompt assembly | The native plugin observes channel-level `message_received` / `message_sending` and tool results, but does not rewrite the prompts/messages assembled inside the model provider. Use the separate `nanowarden-gateway proxy` entry for full model-conversation coverage. / 原生插件覆盖渠道消息与工具结果，但不改写模型提供商自身组装的提示词/消息；完整模型对话边界请使用模型端点代理。 | Delivered separately via `nanowarden-gateway proxy` |
 | OS-level sandbox / shell isolation | Not provided by v1.0 local mode. / v1.0 本地模式不提供系统级沙箱。 | v2.0 + external runtime |
 
 ## 3. Trust boundary / 信任边界
@@ -100,10 +100,10 @@ arbitrary code execution ability, it can bypass the hooks, tamper with the
 policy/registry files on disk, or run tools outside the hook surface. The
 in-process probe is a strong ergonomic default for cooperative agents, **not**
 a hard security boundary. For a hard boundary, wrap the agent's tools with
-`callwarden-gateway` (MCP stdio proxy) and/or run the agent under an external
+`nanowarden-gateway` (MCP stdio proxy) and/or run the agent under an external
 OS sandbox. / 本探针运行在 Agent 进程内；若 Agent 能执行不受控的本地 shell
 或任意代码，可绕过钩子或篡改磁盘上的策略与登记表。需要强边界时请改用
-`callwarden-gateway` MCP 网关，并配合外部运行时隔离。
+`nanowarden-gateway` MCP 网关，并配合外部运行时隔离。
 
 Additional known limitations / 其他已知局限:
 
