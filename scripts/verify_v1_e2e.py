@@ -83,6 +83,7 @@ def run(
         cwd=str(cwd) if cwd else None,
         env=full_env,
         input=input_text,
+        stdin=subprocess.DEVNULL if input_text is None else None,
         text=True,
         capture_output=True,
         timeout=timeout,

@@ -116,9 +116,16 @@ pub fn run(args: &[String], lang: Lang) -> CliResult {
         i += 1;
     }
 
-    // Interactive two-step wizard only when stdin is a real terminal, no --yes
-    // and no explicit --profile was given.
-    if !yes && profile.is_none() && std::io::stdin().is_terminal() {
+    // Interactive two-step wizard only when stdin is a real terminal, no --yes,
+    // and neither --profile, --host nor --with-example-registry was given
+    // (an explicit host/registry or profile is a fully-specified non-interactive
+    // request).
+    if !yes
+        && profile.is_none()
+        && host.is_none()
+        && !with_example_registry
+        && std::io::stdin().is_terminal()
+    {
         let mut input = String::new();
         if host.is_none() {
             print!("{}", lang.pick(WIZARD_HOST_EN, WIZARD_HOST_ZH));
