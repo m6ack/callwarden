@@ -35,6 +35,11 @@
         "type": "string",
         "enum": ["auto", "en", "zh"],
         "description": "Human-facing language for approval and block details."
+      },
+      "maxConsecutiveDenies": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Consecutive same-tool denials that trip the local retry circuit-breaker (default: 3)."
       }
     }
   },
@@ -44,6 +49,7 @@
     "auditLogPath": { "label": "Audit log path" },
     "wardenBin": { "label": "warden binary path" },
     "protectedPaths": { "label": "Protected skill/memory paths" },
-    "lang": { "label": "Language", "placeholder": "auto" }
+    "lang": { "label": "Language", "placeholder": "auto" },
+    "maxConsecutiveDenies": { "label": "Consecutive-deny circuit-breaker threshold" }
   }
 }

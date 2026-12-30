@@ -56,6 +56,18 @@ const REASON_SUMMARIES = {
   "GW-021": "Denied by policy.",
 };
 
+const STOP_RETRY_INSTRUCTION =
+  "Do not retry this tool call. Answer the user directly in plain text or use a permitted tool.";
+
+function markDeny(record, tool) {
+  if (!tool) return;
+  record.denies.set(tool, (record.denies.get(tool) ?? 0) + 1);
+}
+
+function clearDeny(record, tool) {
+  record.denies.delete(tool);
+}
+
 function cleanString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
@@ -77,6 +89,9 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
     ? cfg.protectedPaths.map(cleanString).filter((value) => typeof value === "string")
     : null;
   const lang = cleanString(cfg.lang);
+  const maxConsecutiveDenies = Number.isInteger(cfg.maxConsecutiveDenies)
+    ? Math.max(1, cfg.maxConsecutiveDenies)
+    : 3;
   return {
     policyPath: cleanString(cfg.policyPath) ?? path.join(baseDir, "policy.json"),
     registryPath: cleanString(cfg.registryPath) ?? path.join(baseDir, "registry.json"),
@@ -84,6 +99,7 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
     wardenBin: cleanString(cfg.wardenBin) ?? cleanString(env?.NANOWARDEN_WARDEN_BIN),
     protectedPaths: protectedPaths && protectedPaths.length > 0 ? protectedPaths : null,
     lang: lang && ["auto", "en", "zh"].includes(lang) ? lang : "auto",
+    maxConsecutiveDenies,
   };
 }
 
@@ -176,6 +192,7 @@ function newSessionRecord(sessionKey) {
     sessionId: `openclaw:${sessionKey}`,
     sessionKeyHex: crypto.randomBytes(32).toString("hex"),
     state: null,
+    denies: new Map(),
   };
 }
 
@@ -350,7 +367,7 @@ function describeParams(params) {
 function formatBlockReason(reasonCode, summary, howToFix) {
   const text = cleanString(summary) ?? "Blocked by NanoWarden.";
   const fix = cleanString(howToFix) ? ` ${howToFix}` : "";
-  return `[NanoWarden ${reasonCode}] ${text}${fix}`;
+  return `[NanoWarden ${reasonCode}] ${text}${fix} ${STOP_RETRY_INSTRUCTION}`;
 }
 
 function sessionKeyFrom(ctx = {}, event = {}) {
@@ -459,11 +476,26 @@ export function registerNanoWardenPlugin(api) {
         blockReason: formatBlockReason("GW-001", "Missing tool name.", HOW_TO_FIX["GW-001"]),
       };
     }
+    const record = config.sessionFor(sessionKey);
+    const denyCount = record.denies.get(tool) ?? 0;
+    if (denyCount >= config.maxConsecutiveDenies) {
+      // Fast circuit-break: don't spawn the engine again for a tool the model
+      // keeps retrying after a hard block — break the loop immediately.
+      return {
+        block: true,
+        blockReason: formatBlockReason(
+          "GW-008",
+          `Repeatedly blocked tool call (${tool}); stop calling this tool and reply to the user directly.`,
+          HOW_TO_FIX["GW-008"] ?? HOW_TO_FIX.default
+        ),
+      };
+    }
     const guardedTarget = protectedWriteTarget(tool, params, protectedPathPatterns, derivedPaths);
     if (guardedTarget) {
       const contentParts = [];
       collectStrings(params, contentParts);
       if (scanWriteContent(contentParts.join("\n")).length > 0) {
+        markDeny(record, tool);
         return {
           block: true,
           blockReason: formatBlockReason(
@@ -482,6 +514,7 @@ export function registerNanoWardenPlugin(api) {
       });
     } catch (error) {
       const code = cleanString(error?.reasonCode) ?? "GW-016";
+      markDeny(record, tool);
       return {
         block: true,
         blockReason: formatBlockReason(
@@ -492,17 +525,19 @@ export function registerNanoWardenPlugin(api) {
       };
     }
     if (decision.verdict === "allow" || decision.verdict === "allow_flagged") {
+      if (guardedTarget && triggerSource === "scheduled") {
+        markDeny(record, tool);
+        return {
+          block: true,
+          blockReason: formatBlockReason(
+            "GW-010",
+            "Scheduled/unattended run cannot request interactive confirmation — blocked (fail-closed).",
+            SCHEDULED_CONFIRM_HOW_TO_FIX
+          ),
+        };
+      }
+      clearDeny(record, tool);
       if (guardedTarget) {
-        if (triggerSource === "scheduled") {
-          return {
-            block: true,
-            blockReason: formatBlockReason(
-              "GW-010",
-              "Scheduled/unattended run cannot request interactive confirmation — blocked (fail-closed).",
-              SCHEDULED_CONFIRM_HOW_TO_FIX
-            ),
-          };
-        }
         return approvalResult(
           tool,
           params,
@@ -516,6 +551,7 @@ export function registerNanoWardenPlugin(api) {
     if (decision.verdict === "need_confirm") {
       const reasonCode = decision.reasonCode ?? "GW-010";
       if (triggerSource === "scheduled") {
+        markDeny(record, tool);
         return {
           block: true,
           blockReason: formatBlockReason(
@@ -533,6 +569,7 @@ export function registerNanoWardenPlugin(api) {
         decision.summaryFacts?.risk_level
       );
     }
+    markDeny(record, tool);
     const reasonCode = decision.reasonCode ?? "GW-021";
     return {
       block: true,
