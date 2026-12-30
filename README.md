@@ -44,12 +44,12 @@ $ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 **2. OpenClaw users: enable the native plugin in two commands.** The package
-installs `warden` and the 27-tool `policies/openclaw-registry.example.json`;
+installs `warden` and the 31-tool `policies/openclaw-registry.example.json`;
 install the plugin from a checkout of this repository:
 
 ```console
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 ```
 
 No proxy, no extra port, no model-provider changes.

@@ -38,11 +38,11 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
-**2. OpenClaw 用户两条命令启用原生插件。** 安装包会装好 `warden` 与 27 工具 `policies/openclaw-registry.example.json`；再从本仓库检出目录安装插件：
+**2. OpenClaw 用户两条命令启用原生插件。** 安装包会装好 `warden` 与 31 工具 `policies/openclaw-registry.example.json`；再从本仓库检出目录安装插件：
 
 ```console
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 ```
 
 零代理、零额外端口、不改模型配置。

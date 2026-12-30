@@ -9,8 +9,9 @@ probe.
 
 ## 0. Native OpenClaw 2026 plugin / 原生 OpenClaw 2026 插件
 
-Installed with `openclaw plugins install ./probes/openclaw` (one line, no
-extra port, no model proxy, no model configuration change). The package is
+Installed with `openclaw plugins install ./probes/openclaw --force
+--accept-capabilities` (one line, no extra port, no model proxy, no model
+configuration change). The package is
 self-contained (`plugin.mjs` + `core.mjs`, zero third-party dependencies) and
 drives the installed `warden eval-pipe` NDJSON protocol through OpenClaw's own
 runtime command helper (`api.runtime.system.runCommandWithTimeout`), carrying

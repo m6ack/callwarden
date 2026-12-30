@@ -31,10 +31,13 @@ Clone the repository, then initialise the engine and install the plugin:
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ warden init --dir "$HOME/.nanowarden"                 # creates policy.json + empty registry.json
 $ cp policies/openclaw-registry.example.json \
-      "$HOME/.nanowarden/registry.json"                 # OpenClaw's 27 built-in tools
-$ openclaw plugins install ./probes/openclaw
+      "$HOME/.nanowarden/registry.json"                 # OpenClaw's 31 built-in tools
+$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 $ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
+
+`--force` accepts a local-path install; `--accept-capabilities` records the
+capability consent — OpenClaw 2026 asks for both on the first local install.
 
 The plugin gates every tool call through OpenClaw's native
 `before_tool_call` hook, shows native `/approve` dialogs for
@@ -43,6 +46,26 @@ auto-detects scheduled runs via `ctx.jobId`. It needs `warden` on `PATH` and
 reads `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`. See
 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) for the full
 coverage matrix.
+
+### Notes for 7B/8B local models
+
+- Approve or deny the `requireApproval` card in `openclaw dashboard` (Web) or
+  `openclaw chat` (TUI). A headless `openclaw agent` run has no approval route,
+  so an L4 call waits and then fails closed.
+- Narrow the tool allow-list so a small model does not loop on unconfigured
+  network tools (`web_search`/`web_fetch`/`x_search`):
+
+```console
+$ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","apply_patch","exec","memory_search","memory_get"]'
+```
+
+- Local Ollama needs `OLLAMA_API_KEY=ollama-local` in the gateway environment.
+- If the gateway cannot find `warden` on `PATH` (common for background macOS
+  services), point the plugin at the binary explicitly:
+
+```console
+$ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
+```
 
 ## Path B — any MCP client (≈10 min)
 

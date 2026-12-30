@@ -68,7 +68,7 @@ Install the native plugin from a NanoWarden checkout:
 
 ```console
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw
+$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 $ openclaw plugins list
 $ openclaw plugins inspect nanowarden
 ```

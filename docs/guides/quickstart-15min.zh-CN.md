@@ -28,12 +28,30 @@ $ nanowarden-gateway --version
 $ git clone https://github.com/m6ack/nanowarden && cd nanowarden
 $ warden init --dir "$HOME/.nanowarden"                 # 生成 policy.json + 空 registry.json
 $ cp policies/openclaw-registry.example.json \
-      "$HOME/.nanowarden/registry.json"                 # OpenClaw 的 27 个内置工具
-$ openclaw plugins install ./probes/openclaw
+      "$HOME/.nanowarden/registry.json"                 # OpenClaw 的 31 个内置工具
+$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
 $ openclaw plugins list && openclaw plugins inspect nanowarden
 ```
 
+`--force` 接受本地路径安装；`--accept-capabilities` 记录能力同意——OpenClaw 2026 首次本地安装会要求这两个参数。
+
 插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
+
+### 本地 7B/8B 小模型建议配置
+
+- 在 `openclaw dashboard`（Web 控制台）或 `openclaw chat`（TUI）里点击批准/拒绝 `requireApproval` 卡片；无界面的 `openclaw agent` CLI 没有审批通道，遇到 L4 会一直等待至 fail-closed。
+- 收窄工具允许列表，避免小模型反复瞎调未配置的网络工具（`web_search`/`web_fetch`/`x_search`）导致死循环与超时：
+
+```console
+$ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","apply_patch","exec","memory_search","memory_get"]'
+```
+
+- 本地 Ollama 需要在 gateway 环境里设置 `OLLAMA_API_KEY=ollama-local`。
+- 如果 gateway 在 `PATH` 上找不到 `warden`（macOS 后台服务常见），把插件显式指向二进制：
+
+```console
+$ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
+```
 
 ## 路径 B —— 任意 MCP 客户端（约 10 分钟）
 

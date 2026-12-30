@@ -252,6 +252,8 @@ test("before_tool_call maps need_confirm to native requireApproval with causal/a
     assert.ok(result.requireApproval, JSON.stringify(result));
     assert.match(result.requireApproval.title, /NanoWarden approval required: file_delete/);
     assert.match(result.requireApproval.description, /Action: file_delete\(/);
+    assert.match(result.requireApproval.description, /openclaw approvals pending/);
+    assert.match(result.requireApproval.description, /openclaw approvals resolve <id> allow-once/);
     assert.equal(result.requireApproval.timeoutMs, 60000);
     assert.equal(result.requireApproval.timeoutBehavior, "deny");
     assert.ok(["warning", "critical"].includes(result.requireApproval.severity));

@@ -408,6 +408,10 @@ function approvalResult(tool, params, summary, causalWarning, riskLevel) {
   const details = [cleanString(summary) ?? "NanoWarden requires explicit human approval."];
   if (causalWarning) details.push(causalWarning);
   details.push(`Action: ${tool}(${describeParams(params)})`);
+  details.push(
+    "Approve or deny in the OpenClaw dashboard (openclaw dashboard) or chat TUI, " +
+      "or run `openclaw approvals pending` / `openclaw approvals resolve <id> allow-once`."
+  );
   return {
     requireApproval: {
       title: `NanoWarden approval required: ${tool || "tool call"}`,

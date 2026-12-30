@@ -984,6 +984,95 @@
       },
       "registered_by": "openclaw-example",
       "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "suggest_task",
+      "description_sha256": "f163c2a7adc9475f366cad87d7c4689d53d185a9487a66ece6e9913ce831111a",
+      "risk_level": "L1",
+      "access": "read-only",
+      "data_level": "personal",
+      "params": {
+        "title": {
+          "type": "string"
+        },
+        "tldr": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "tts",
+      "description_sha256": "0ca42a0c0b20eb6a7ae0540aa3e82fafaa4b8464699aaa5f6884cbeb20309efb",
+      "risk_level": "L2",
+      "access": "read",
+      "data_level": "personal",
+      "params": {
+        "text": {
+          "type": "string",
+          "required": true
+        },
+        "channel": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "code_execution",
+      "description_sha256": "8c6902fbe50f8636b755f8e51850a768efe34ac3892e7c758c147425e54d3b9e",
+      "risk_level": "L4",
+      "access": "write-irreversible",
+      "data_level": "personal",
+      "params": {
+        "task": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
+    },
+    {
+      "tool": "skill_workshop",
+      "description_sha256": "070344f500e88be9ff0145d0082c26eaa3b0c4ee2f1d4aceffdf7f3b76379a9e",
+      "risk_level": "L4",
+      "access": "write",
+      "data_level": "personal",
+      "params": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "proposal_id": {
+          "type": "string"
+        }
+      },
+      "mcp_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "registered_by": "openclaw-example",
+      "registered_at_ms": 1796000000000
     }
   ],
   "disabled": []
