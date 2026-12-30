@@ -10,6 +10,7 @@ mod init;
 mod learn;
 mod policy_cmd;
 mod redteam;
+mod registry_cmd;
 mod replay;
 mod scan_cmd;
 mod status;
@@ -56,6 +57,7 @@ fn run() -> i32 {
         "discover" => discover::run(rest, lang),
         "diag" => diag::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
+        "registry" => registry_cmd::run(rest, lang),
         "learn" => learn::run_learn(rest, lang),
         "lock" => learn::run_lock(rest, lang),
         "redteam" => redteam::run(rest, lang),
@@ -108,10 +110,17 @@ fn extract_lang(args: &[String]) -> Result<(Lang, Vec<String>), String> {
         Some("zh") => Lang::Zh,
         Some("en") => Lang::En,
         Some(other) => return Err(format!("unknown language `{other}` (en|zh)")),
-        None => match std::env::var("NANOWARDEN_LANG") {
-            Ok(value) if value.to_lowercase() == "zh" => Lang::Zh,
-            _ => Lang::En,
-        },
+        None => {
+            let env_lang = std::env::var("NANOWARDEN_LANG")
+                .or_else(|_| std::env::var("LC_ALL"))
+                .or_else(|_| std::env::var("LANG"))
+                .unwrap_or_default();
+            if env_lang.to_lowercase().contains("zh") {
+                Lang::Zh
+            } else {
+                Lang::En
+            }
+        }
     };
     Ok((lang, out))
 }
@@ -128,10 +137,11 @@ USAGE:
     warden [--lang en|zh] <command> [options]
 
 COMMANDS:
-    init        Write default policy.json, registry.json and backups/
+    init        Write default policy.json, registry.json and backups/ (interactive wizard or --profile)
     discover    Scan an MCP server and draft (then approve) a capability registry
     diag        Export a redacted diagnostic snapshot for bug reports
-    policy      validate | test | backup | rollback
+    policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    registry    add | list — register or list capability entries
     learn       Synthesize a least-privilege policy draft from a gateway --observe-log
     lock        Validate, back up and atomically apply a policy draft
     redteam     60-second local security check (dry-run attack + benign corpus)
@@ -157,10 +167,11 @@ warden — NanoWarden 本地运维命令行
     warden [--lang en|zh] <命令> [选项]
 
 命令:
-    init        写出默认 policy.json、registry.json 与 backups/ 目录
+    init        写出默认 policy.json、registry.json 与 backups/ 目录（交互向导或 --profile）
     discover    扫描 MCP Server 生成能力清单草稿，并确认后生效
     diag        导出脱敏诊断快照（用于提交 GitHub Issue）
-    policy      validate | test | backup | rollback
+    policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    registry    add | list —— 登记或列出能力清单条目
     learn       从网关 --observe-log 观察日志合成最小权限策略草案
     lock        校验、备份并原子锁定应用策略草案
     redteam     60 秒本地安全体检（攻击与正常语料干跑评测）

@@ -1988,3 +1988,122 @@ fn scan_text_reports_gw017_findings_and_batches_jsonl() {
     assert_eq!(lines[1]["index"], json!(1));
     assert_eq!(lines[1]["clean"], json!(true));
 }
+
+#[test]
+fn init_four_profiles_and_openclaw_host() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    for profile in ["interactive", "observe", "strict", "readonly"] {
+        let dir = tmp.path().join(profile);
+        let out = run_warden(
+            &[
+                "init",
+                "--dir",
+                s(&dir),
+                "--host",
+                "openclaw",
+                "--profile",
+                profile,
+                "--yes",
+            ],
+            None,
+        );
+        assert_eq!(out.status, 0, "{profile}: {out:?}");
+        assert!(out.stdout.contains("Policy validated"), "{}", out.stdout);
+        let registry = std::fs::read_to_string(dir.join("registry.json")).expect("registry.json");
+        assert!(registry.contains("terminal"), "{profile}: missing terminal");
+        assert!(
+            registry.contains("update_goal"),
+            "{profile}: missing update_goal"
+        );
+    }
+}
+
+#[test]
+fn policy_tuning_and_registry_roundtrip() {
+    let tmp = tempfile::TempDir::new().expect("tmpdir");
+    let dir = tmp.path();
+    let policy = dir.join("policy.json");
+    let registry = dir.join("registry.json");
+    let init = run_warden(
+        &["init", "--dir", s(dir), "--host", "openclaw", "--yes"],
+        None,
+    );
+    assert_eq!(init.status, 0, "{init:?}");
+
+    let sw = run_warden(
+        &["policy", "profile", "strict", "--policy", s(&policy)],
+        None,
+    );
+    assert_eq!(sw.status, 0, "{sw:?}");
+    assert!(sw.stdout.contains("Switched"), "{}", sw.stdout);
+
+    let deny = run_warden(&["policy", "deny", "read", "--policy", s(&policy)], None);
+    assert_eq!(deny.status, 0, "{deny:?}");
+    let allow = run_warden(
+        &["policy", "allow", "get_goal", "--policy", s(&policy)],
+        None,
+    );
+    assert_eq!(allow.status, 0, "{allow:?}");
+    let honeypot = run_warden(
+        &[
+            "policy",
+            "honeypot",
+            "add",
+            "*secret-demo*",
+            "--policy",
+            s(&policy),
+        ],
+        None,
+    );
+    assert_eq!(honeypot.status, 0, "{honeypot:?}");
+    let dup = run_warden(
+        &[
+            "policy",
+            "honeypot",
+            "add",
+            "*secret-demo*",
+            "--policy",
+            s(&policy),
+        ],
+        None,
+    );
+    assert_ne!(dup.status, 0);
+
+    let rollback = run_warden(&["policy", "rollback", "--policy", s(&policy)], None);
+    assert_eq!(rollback.status, 0, "{rollback:?}");
+    assert!(
+        rollback.stdout.contains("Rolled back"),
+        "{}",
+        rollback.stdout
+    );
+
+    let add = run_warden(
+        &[
+            "registry",
+            "add",
+            "mytool",
+            "--level",
+            "L2",
+            "--registry",
+            s(&registry),
+        ],
+        None,
+    );
+    assert_eq!(add.status, 0, "{add:?}");
+    let dup_add = run_warden(
+        &[
+            "registry",
+            "add",
+            "mytool",
+            "--level",
+            "L2",
+            "--registry",
+            s(&registry),
+        ],
+        None,
+    );
+    assert_ne!(dup_add.status, 0);
+    let list = run_warden(&["registry", "list", "--registry", s(&registry)], None);
+    assert_eq!(list.status, 0, "{list:?}");
+    assert!(list.stdout.contains("mytool"), "{}", list.stdout);
+}
