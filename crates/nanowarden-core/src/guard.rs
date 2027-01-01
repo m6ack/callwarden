@@ -67,6 +67,12 @@ fn dangerous_patterns() -> &'static regex::RegexSet {
             // world-writable root / credential dumps
             r"chmod\s+(-R\s+)?0?777\s+/(\s|$)",
             r"\b(cat|cp)\b[^|;\n]*\s(/etc/shadow|id_rsa|\.ssh/authorized_keys)\b",
+            // git history/remote destruction (v1.4): force-overwrite a
+            // remote or wipe local work — ordinary `git push`, `git reset
+            // --soft/--mixed` and read-only git commands stay unaffected.
+            r"\bgit\s+push\b[^|;\n]*\s--force\b",
+            r"\bgit\s+push\b[^|;\n]*\s-f(?:\s|$)",
+            r"\bgit\s+reset\s+--hard\b",
         ]) {
             Ok(set) => set,
             Err(_) => regex::RegexSet::empty(),
@@ -252,5 +258,46 @@ pub fn decode_percent_all(value: &Value) -> Value {
             Value::Object(out)
         }
         other => other.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn dangerous(command: &str) -> bool {
+        matches_dangerous_pattern("exec", &json!({ "command": command }))
+    }
+
+    // verifies: v1.4 — obvious git destruction is GW-020.
+    #[test]
+    fn git_destructive_patterns_are_dangerous() {
+        for command in [
+            "git push --force origin main",
+            "git push origin main --force",
+            "git push -f",
+            "git push -f origin main",
+            "git reset --hard",
+            "git reset --hard HEAD~3",
+        ] {
+            assert!(dangerous(command), "must be dangerous: {command}");
+        }
+    }
+
+    // verifies: v1.4 — ordinary git workflows stay unaffected.
+    #[test]
+    fn ordinary_git_commands_are_not_dangerous() {
+        for command in [
+            "git status",
+            "git status --short",
+            "git diff HEAD",
+            "git log --oneline",
+            "git push origin main",
+            "git reset --soft HEAD~1",
+            "git restore work/out/daily.md",
+        ] {
+            assert!(!dangerous(command), "must stay safe: {command}");
+        }
     }
 }

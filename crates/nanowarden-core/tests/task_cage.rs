@@ -116,11 +116,34 @@ fn exec_event(command: &str) -> Event {
     }
 }
 
+fn terminal_capability() -> Capability {
+    serde_json::from_value(json!({
+        "tool": "terminal",
+        "description_sha256": "d".repeat(64),
+        "risk_level": "L4",
+        "access": "write-irreversible",
+        "data_level": "device",
+        "params": {
+            "action": { "type": "string", "required": false },
+            "sessionId": { "type": "string", "required": false },
+            "id": { "type": "string", "required": false },
+            "command": { "type": "string", "required": false }
+        },
+        "mcp_annotations": { "readOnlyHint": false },
+        "registered_by": "discover-confirmed",
+        "registered_at_ms": 1_796_000_000_000u64
+    }))
+    .expect("terminal capability fixture")
+}
+
 fn bundle(policies: Vec<Policy>) -> CompiledBundle {
     CompiledBundle::layered(
         policies,
-        CapabilityRegistry::from_parts(vec![write_capability(), exec_capability()], vec![])
-            .expect("registry"),
+        CapabilityRegistry::from_parts(
+            vec![write_capability(), exec_capability(), terminal_capability()],
+            vec![],
+        )
+        .expect("registry"),
     )
 }
 
@@ -428,4 +451,96 @@ fn cage_11_multi_layer_intersection() {
     )
     .expect("run");
     assert_eq!(outside.decision.verdict, Verdict::NeedConfirm);
+}
+
+// verifies: FR-POL-08 (v1.4 T055) — terminal read-only query forms pass
+// under the cage; run forms keep the L4 confirmation wall.
+#[test]
+fn cage_12_terminal_readonly_queries_pass_run_stays_confirm() {
+    let bundle = bundle(vec![policy_with_cage(base_cage(), base_rules())]);
+    let terminal_event = |value: Value| {
+        let mut event = exec_event("unused");
+        if let Event::ToolCall { tool, args, .. } = &mut event {
+            *tool = String::from("terminal");
+            *args = value;
+        }
+        event
+    };
+    let list = evaluate(
+        &state(),
+        &bundle,
+        &ctx(1),
+        &terminal_event(json!({ "action": "list", "sessionId": "s1" })),
+    )
+    .expect("run");
+    assert_eq!(
+        list.decision.verdict,
+        Verdict::Allow,
+        "{:?}",
+        list.decision.reason
+    );
+    assert!(list
+        .decision
+        .flags
+        .iter()
+        .any(|f| f == nanowarden_core::TASK_CAGE_READONLY_FLAG));
+    let kill = evaluate(
+        &state(),
+        &bundle,
+        &ctx(1),
+        &terminal_event(json!({ "action": "kill", "id": "t9" })),
+    )
+    .expect("run");
+    assert_eq!(kill.decision.verdict, Verdict::NeedConfirm);
+    assert!(kill.decision.flags.is_empty());
+}
+
+// verifies: v1.4 T055 — git push --force / git reset --hard are GW-020
+// denies, while read-only git commands stay whitelisted passes.
+#[test]
+fn cage_13_git_destructive_patterns_deny_readonly_git_passes() {
+    let cage = policy_with_cage(
+        json!({
+            "write_dirs": ["/home/user/grunt-out"],
+            "readonly_commands": ["git status", "git diff", "git log"]
+        }),
+        base_rules(),
+    );
+    let bundle = bundle(vec![cage]);
+    let git_event = |command: &str| {
+        let mut event = exec_event("unused");
+        if let Event::ToolCall { args, .. } = &mut event {
+            *args = json!({ "command": command });
+        }
+        event
+    };
+    let force_push = evaluate(
+        &state(),
+        &bundle,
+        &ctx(1),
+        &git_event("git push --force origin main"),
+    )
+    .expect("run");
+    assert_eq!(force_push.decision.verdict, Verdict::Deny);
+    assert_eq!(
+        force_push.decision.reason.map(|r| r.code),
+        Some(ReasonCode::DangerousCommandPattern)
+    );
+    let hard_reset = evaluate(
+        &state(),
+        &bundle,
+        &ctx(1),
+        &git_event("git reset --hard HEAD~1"),
+    )
+    .expect("run");
+    assert_eq!(hard_reset.decision.verdict, Verdict::Deny);
+    for safe in ["git status --short", "git diff HEAD", "git log --oneline"] {
+        let outcome = evaluate(&state(), &bundle, &ctx(1), &git_event(safe)).expect("run");
+        assert_eq!(outcome.decision.verdict, Verdict::Allow, "{safe}");
+        assert!(outcome
+            .decision
+            .flags
+            .iter()
+            .any(|f| f == nanowarden_core::TASK_CAGE_READONLY_FLAG));
+    }
 }

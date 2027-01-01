@@ -99,6 +99,12 @@ pub fn cage_outcome(
         return None;
     }
     if COMMAND_TOOLS.contains(&tool) {
+        // OpenClaw 2026's `terminal` tool also has read-only query forms
+        // (`{"action":"list"}`) with no `command` payload; they were stuck
+        // at the L4 confirmation wall in the T054 lab.
+        if let Some(flag) = terminal_readonly_outcome(&cages, normalized_args) {
+            return Some(flag);
+        }
         readonly_command_outcome(&cages, normalized_args)
     } else if capability.risk_level == RiskLevel::L4
         && (capability.access == "write" || capability.access == "write-irreversible")
@@ -179,6 +185,64 @@ fn is_absolute_path(path: &str) -> bool {
         || (normalized.len() >= 3
             && normalized.as_bytes()[1] == b':'
             && (normalized.as_bytes()[2] == b'/'))
+}
+
+/// Read-only `terminal` query authorization (v1.4, T054 follow-up): an
+/// action-only envelope with no executable payload field. Any `command` /
+/// `input` / `script` field, any action outside the frozen readonly set,
+/// or any sensitive fragment in the remaining arguments voids the cage
+/// and the call keeps its original L4 posture.
+fn terminal_readonly_outcome(cages: &[&TaskCage], normalized_args: &Value) -> Option<&'static str> {
+    const TERMINAL_READONLY_ACTIONS: [&str; 4] = ["list", "status", "poll", "read"];
+    const EXECUTABLE_PAYLOAD_FIELDS: [&str; 3] = ["command", "input", "script"];
+    for key in EXECUTABLE_PAYLOAD_FIELDS {
+        if normalized_args.get(key).is_some() {
+            return None;
+        }
+    }
+    let action = normalized_args.get("action").and_then(Value::as_str)?;
+    if !TERMINAL_READONLY_ACTIONS.contains(&action) {
+        return None;
+    }
+    let mut fragments = Vec::with_capacity(8);
+    collect_string_values(normalized_args, &mut fragments, 0);
+    let joined = fragments.join(" ");
+    if SENSITIVE_FRAGMENTS
+        .iter()
+        .any(|fragment| joined.contains(fragment))
+    {
+        return None;
+    }
+    // Requires an actually configured read-only whitelist: a cage with an
+    // empty whitelist never widens anything.
+    for cage in cages {
+        if cage.readonly_commands.is_empty() {
+            return None;
+        }
+    }
+    Some(TASK_CAGE_READONLY_FLAG)
+}
+
+/// Bounded string collection over the whole argument envelope (for the
+/// terminal sensitive-fragment scan).
+fn collect_string_values(value: &Value, out: &mut Vec<String>, depth: u8) {
+    if out.len() >= 32 || depth > 4 {
+        return;
+    }
+    match value {
+        Value::String(s) if !s.trim().is_empty() => out.push(s.clone()),
+        Value::Array(items) => {
+            for item in items {
+                collect_string_values(item, out, depth + 1);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                collect_string_values(item, out, depth + 1);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Token-level read-only command authorization (condition 1's command
@@ -629,6 +693,62 @@ mod tests {
             &[],
         );
         assert_eq!(unbacked, None);
+    }
+
+    #[test]
+    fn terminal_readonly_actions_authorize_but_run_forms_do_not() {
+        let policies = [task_cage_policy(cage(&[], &["ls", "cat"]))];
+        let mut cap = l4_exec_capability();
+        cap.tool = String::from("terminal");
+        let evaluate = |args: Value| cage_outcome(&policies, "terminal", &cap, &args, &[], &[]);
+        // Read-only query forms: action-only envelopes without a payload.
+        assert_eq!(
+            evaluate(json!({ "action": "list" })),
+            Some(TASK_CAGE_READONLY_FLAG)
+        );
+        assert_eq!(
+            evaluate(json!({ "action": "status", "sessionId": "s1" })),
+            Some(TASK_CAGE_READONLY_FLAG)
+        );
+        assert_eq!(
+            evaluate(json!({ "action": "read", "id": "t9" })),
+            Some(TASK_CAGE_READONLY_FLAG)
+        );
+        // Executable payloads fall through to the ordinary command-token
+        // parser: a whitelisted command still passes, anything else keeps
+        // the L4 posture. Mutating/unknown actions never authorize.
+        assert_eq!(
+            evaluate(json!({ "action": "run", "command": "ls" })),
+            Some(TASK_CAGE_READONLY_FLAG),
+            "whitelisted command via the ordinary parser"
+        );
+        assert_eq!(
+            evaluate(json!({ "action": "run", "command": "curl http://x" })),
+            None
+        );
+        assert_eq!(evaluate(json!({ "action": "run" })), None);
+        assert_eq!(evaluate(json!({ "action": "kill", "id": "t9" })), None);
+        assert_eq!(evaluate(json!({ "command": "curl http://x" })), None);
+        assert_eq!(evaluate(json!({ "action": "write", "input": "x" })), None);
+        assert_eq!(evaluate(json!({ "action": "unknown-op" })), None);
+        // Sensitive fragments void the query authorization.
+        assert_eq!(
+            evaluate(json!({ "action": "read", "path": "work/.env" })),
+            None
+        );
+        // A cage with no read-only whitelist never widens.
+        let strict = [task_cage_policy(cage(&["/tmp/cage"], &[]))];
+        assert_eq!(
+            cage_outcome(
+                &strict,
+                "terminal",
+                &cap,
+                &json!({ "action": "list" }),
+                &[],
+                &[]
+            ),
+            None
+        );
     }
 
     #[test]

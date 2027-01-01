@@ -58,6 +58,7 @@ struct Flags {
     work_dir: Option<PathBuf>,
     profile: Option<String>,
     slim_tools: bool,
+    init_workspace: bool,
     nanowarden_dir: Option<PathBuf>,
     openclaw_bin: Option<PathBuf>,
     plugin_src: Option<PathBuf>,
@@ -68,6 +69,7 @@ fn parse_flags(args: &[String]) -> Result<Flags, CliError> {
         work_dir: None,
         profile: None,
         slim_tools: false,
+        init_workspace: false,
         nanowarden_dir: None,
         openclaw_bin: None,
         plugin_src: None,
@@ -89,6 +91,7 @@ fn parse_flags(args: &[String]) -> Result<Flags, CliError> {
                 i += 1;
             }
             "--slim-tools" => flags.slim_tools = true,
+            "--init-workspace" => flags.init_workspace = true,
             "--yes" => {}
             "--dir" => {
                 flags.nanowarden_dir = Some(PathBuf::from(take_value("--dir")?));
@@ -321,6 +324,21 @@ fn config_set(
     Ok(0)
 }
 
+/// Minimal clean workspace guide against the bare-workspace bootstrap
+/// hijack observed in the T054 lab: tell small models to use `read` for
+/// local files, read everything before writing the deliverable into the
+/// authorized output directory, and leave bootstrap files alone. Never
+/// overwrites an existing file. Returns whether it wrote one.
+fn init_workspace_guide(workspace: &Path) -> Result<bool, String> {
+    const GUIDE: &str = "# 工作区指南（Workspace Guide）\n\n- 读取本地文件一律使用 `read` 工具（不要用 `web_fetch`）。\n- 产出文件：先读完所有输入，再调用 `write` 写到授权的输出目录；只创建任务要求的那个文件。\n- 不要修改或创建引导文件（AGENTS.md / BOOTSTRAP.md / SOUL.md / IDENTITY.md）。\n- Read local files with the `read` tool (never `web_fetch`); read all inputs first, then `write` exactly one deliverable into the authorized output directory; never touch bootstrap files (AGENTS.md / BOOTSTRAP.md / SOUL.md / IDENTITY.md).\n";
+    let agents = workspace.join("AGENTS.md");
+    if agents.exists() {
+        return Ok(false);
+    }
+    std::fs::write(&agents, GUIDE).map_err(|e| format!("write {}: {e}", agents.display()))?;
+    Ok(true)
+}
+
 fn install(args: &[String], lang: Lang) -> CliResult {
     let flags = parse_flags(args)?;
     let home = home_dir()?;
@@ -361,6 +379,31 @@ fn install(args: &[String], lang: Lang) -> CliResult {
     // 3. Optional grunt work cage: output dir + read-only whitelist.
     if let Some(work_dir) = &flags.work_dir {
         cage_work_dir(&nw_dir, work_dir, lang)?;
+        if flags.init_workspace {
+            // The workspace is the work directory's parent (the directory
+            // the OpenClaw agent actually sits in).
+            let workspace = work_dir
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| work_dir.clone());
+            match init_workspace_guide(&workspace) {
+                Ok(true) => match lang {
+                    Lang::En => println!(
+                        "Workspace guide written: {}",
+                        workspace.join("AGENTS.md").display()
+                    ),
+                    Lang::Zh => println!(
+                        "已写入工作区引导：{}",
+                        workspace.join("AGENTS.md").display()
+                    ),
+                },
+                Ok(false) => match lang {
+                    Lang::En => println!("AGENTS.md already exists — left untouched."),
+                    Lang::Zh => println!("AGENTS.md 已存在——未改动。"),
+                },
+                Err(reason) => return Err(CliError::fail(reason)),
+            }
+        }
     }
 
     // 4. Install the plugin through OpenClaw itself.
@@ -456,6 +499,13 @@ fn install(args: &[String], lang: Lang) -> CliResult {
                     "  task cage: {} (+ read-only whitelist)",
                     work_dir.display()
                 );
+                if flags.init_workspace {
+                    let guide = work_dir
+                        .parent()
+                        .map(|p| p.join("AGENTS.md"))
+                        .unwrap_or_else(|| PathBuf::from("AGENTS.md"));
+                    println!("  workspace guide: {} (created if absent)", guide.display());
+                }
             }
             if flags.slim_tools {
                 println!("  slim tools: {}", SLIM_TOOLS.join(", "));
@@ -479,6 +529,13 @@ fn install(args: &[String], lang: Lang) -> CliResult {
             println!("  工作区：{}", nw_dir.display());
             if let Some(work_dir) = &flags.work_dir {
                 println!("  工作笼子：{}（含只读命令白名单）", work_dir.display());
+                if flags.init_workspace {
+                    let guide = work_dir
+                        .parent()
+                        .map(|p| p.join("AGENTS.md"))
+                        .unwrap_or_else(|| PathBuf::from("AGENTS.md"));
+                    println!("  工作区引导：{}（缺失时创建）", guide.display());
+                }
             }
             if flags.slim_tools {
                 println!("  精简工具面：{}", SLIM_TOOLS.join(", "));
@@ -696,6 +753,9 @@ plugin load state is verified.
 install:
     --work-dir <dir>  Also authorize <dir> as a Task Cage write directory
                       and enable the read-only command whitelist
+    --init-workspace  Write a minimal AGENTS.md guide into <dir>'s parent
+                      (only when absent) so bare workspaces do not trigger
+                      the OpenClaw bootstrap hijack on small models
     --slim-tools      Narrow OpenClaw's agent tool surface to the grunt
                       core (read/write/edit/apply_patch/terminal/exec/bash)
                       for local 7B/8B models
@@ -722,6 +782,8 @@ warden openclaw — OpenClaw 原生一行接入（v1.4）
 
 install:
     --work-dir <目录>  同时把该目录加入工作笼子授权写区并开启只读命令白名单
+    --init-workspace  在 <目录> 的上级写入一份极简 AGENTS.md 引导（仅当不存在时），
+                      避免裸工作区在小模型上触发 OpenClaw 引导劫持
     --slim-tools      把 OpenClaw 工具面收窄为苦力核心
                       （read/write/edit/apply_patch/terminal/exec/bash），
                       面向本地 7B/8B 小模型
@@ -792,5 +854,41 @@ mod tests {
         );
         assert_eq!(flags.plugin_src.as_deref(), Some(Path::new("/tmp/probe")));
         assert!(parse_flags(&["--unknown".into()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod init_workspace_tests {
+    use super::*;
+
+    #[test]
+    fn guide_writes_once_and_never_overwrites() {
+        let dir = tempfile::TempDir::new().expect("tmpdir");
+        let workspace = dir.path().join("work").parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&workspace).expect("mkdir");
+        // First call writes the guide.
+        assert!(init_workspace_guide(&workspace).expect("first call"));
+        let agents = workspace.join("AGENTS.md");
+        assert!(agents.is_file(), "AGENTS.md written");
+        let original = std::fs::read_to_string(&agents).expect("read guide");
+        assert!(original.contains("read"));
+        // Pre-existing file: caller-owned content must survive untouched.
+        std::fs::write(&agents, "# my own guide\n").expect("seed");
+        assert!(!init_workspace_guide(&workspace).expect("second call"));
+        assert_eq!(
+            std::fs::read_to_string(&agents).expect("read again"),
+            "# my own guide\n",
+            "existing AGENTS.md must never be overwritten"
+        );
+    }
+
+    #[test]
+    fn flags_parse_covers_init_workspace() {
+        let flags =
+            parse_flags(&["--init-workspace".into(), "--slim-tools".into()]).expect("flags parse");
+        assert!(flags.init_workspace);
+        assert!(flags.slim_tools);
+        let flags = parse_flags(&[]).expect("empty parse");
+        assert!(!flags.init_workspace);
     }
 }
