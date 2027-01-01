@@ -38,15 +38,14 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
-**2. OpenClaw 用户启用原生插件。** 先用 OpenClaw 预设一条命令初始化（写出策略与 34 工具清单），再从本仓库检出目录安装插件：
+**2. OpenClaw 用户：一行搞定。** 发行包已内置插件，`warden openclaw install` 一条命令完成：以 34 工具清单初始化引擎、离线安装插件（无需 `git clone`）、写好插件配置并自检加载状态。加 `--work-dir` 划出工作笼子产出目录（附只读命令白名单），加 `--slim-tools` 为本地 7B/8B 小模型收窄工具面：
 
 ```console
-$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
+$ warden openclaw install --work-dir "$HOME/claw-work" --slim-tools
+$ warden openclaw status
 ```
 
-零代理、零额外端口、不改模型配置。`--profile` 四档管控（`interactive` / `observe` / `strict` / `readonly`），后续用 `warden policy deny/allow/honeypot/rollback` 与 `warden registry add/list` 一行调规则。
+零代理、零额外端口、不改模型配置。想用别的管控档？先 `warden init --host openclaw --profile strict`，install 会保留既有工作区。后续用 `warden policy deny/allow/honeypot/rollback`、`warden registry add/list` 与 `warden cage show/add-dir/enable-readonly/clear` 一行调规则。从源码构建安装？追加 `--plugin-src ./probes/openclaw`。
 
 **3. 跑一次离线体检**（`warden redteam` 在内存中重放内置攻击与正常语料，约 11 ms，全程 100% dry-run），或从源码构建：
 

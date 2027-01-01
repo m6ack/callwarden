@@ -22,27 +22,22 @@ $ nanowarden-gateway --version
 
 ## 路径 A —— OpenClaw 原生插件（约 3 分钟）
 
-先检出仓库，再初始化引擎并安装插件：
+发行包已内置插件，一行装完：
 
 ```console
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
-$ openclaw plugins list && openclaw plugins inspect nanowarden
+$ warden openclaw install --work-dir "$HOME/claw-work" --slim-tools
+$ warden openclaw status
+$ openclaw gateway restart   # 之后用 `openclaw dashboard` 审批动作卡片
 ```
 
-`--host openclaw` 直接写出完整的 34 工具 OpenClaw 清单（无需手动 `cp`）；`--profile interactive` 是默认管控档。`--force` 接受本地路径安装；`--accept-capabilities` 记录能力同意——OpenClaw 2026 首次本地安装会要求这两个参数。
+这一条 `install` 命令完成全部接入：以完整 34 工具 OpenClaw 清单初始化引擎、离线安装内置插件（无需 `git clone`）、写好 `wardenBin` / `policyPath` / `registryPath` / `auditLogPath`、把 `~/claw-work` 授权为工作笼子产出目录（附只读命令白名单，`warden cage show` 可查），并为本地小模型收窄工具面。不加 `--work-dir` / `--slim-tools` 则保持全量严格确认；从源码构建安装？追加 `--plugin-src ./probes/openclaw`。
 
 插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
 
 ### 本地 7B/8B 小模型建议配置
 
 - 在 `openclaw dashboard`（Web 控制台）或 `openclaw chat`（TUI）里点击批准/拒绝 `requireApproval` 卡片；无界面的 `openclaw agent` CLI 没有审批通道，遇到 L4 会一直等待至 fail-closed。
-- 收窄工具允许列表，避免小模型反复瞎调未配置的网络工具（`web_search`/`web_fetch`/`x_search`）导致死循环与超时：
-
-```console
-$ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","apply_patch","exec","memory_search","memory_get"]'
-```
+- 收窄工具允许列表，避免小模型反复瞎调未配置的网络工具（`web_search`/`web_fetch`/`x_search`）导致死循环与超时——`warden openclaw install --slim-tools` 一行完成（等价手写：`openclaw config set agents.entries.main.tools.allow '["read","write","edit","apply_patch","terminal","exec","bash"]' --strict-json`）。
 
 - 本地 Ollama 需要在 gateway 环境里设置 `OLLAMA_API_KEY=ollama-local`。
 - 如果 gateway 在 `PATH` 上找不到 `warden`（macOS 后台服务常见），把插件显式指向二进制：

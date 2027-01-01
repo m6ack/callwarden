@@ -95,6 +95,30 @@ The merge grid is `deny > confirm > allow` and **`confirm` alone never grants**
 `confirm` rule: together they produce `NeedConfirm` with a 60-second timeout.
 L1/L2/L3 get a plain `allow`.
 
+### Task Cage (v1.4)
+
+```json
+"task_cage": {
+  "write_dirs": ["/home/me/claw-work/out"],
+  "readonly_commands": ["ls", "df", "du", "pwd", "wc", "head", "tail", "grep", "cat", "git status", "git diff", "git log"]
+}
+```
+
+An explicit operator pre-authorization for local grunt-work. The kernel
+upgrades a merged `need_confirm` to a bare `allow` — and nothing else — when
+ALL five conditions hold: the write target sits strictly inside a
+`write_dirs` directory, the target is neither a honeypot nor a protected
+skill/memory surface nor a sensitive path (`.env`/`.ssh`/`.aws`/`.gnupg`),
+the session is clean (no quarantine, no untrusted taint, no governed scan
+finding), no explicit deny rule matched, and the write content carries no
+injection signal. A read-only command passes the same way when it is a
+single simple command (no pipes, redirects, substitution or chaining) whose
+argv starts with one of the whitelisted prefixes. Everything else — deny,
+honeypots, dangerous commands, unattended fail-closed — keeps tightening
+exactly as before. Manage it with `warden cage show / add-dir /
+enable-readonly / clear`; absent `task_cage` means the strict v1.0–v1.3
+posture everywhere.
+
 ### Taint posture
 
 ```json

@@ -16,6 +16,7 @@
 #   policies/personal-assistant-v1.json
 #   policies/example-registry.json
 #   policies/openclaw-registry.example.json
+#   share/nanowarden/probes/openclaw/   (OpenClaw plugin, offline install)
 #   LICENSE
 #   README.md
 #
@@ -135,7 +136,7 @@ merge_checksum() {
     rm -f "$tmp_sums"
 }
 
-mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/policies"
+mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/policies" "$STAGE/share/nanowarden/probes/openclaw"
 cp "${BUILD_DIR}/warden" "$STAGE/bin/warden"
 cp "${BUILD_DIR}/nanowarden-gateway" "$STAGE/bin/nanowarden-gateway"
 cp "${BUILD_DIR}/${LIB_NAME}" "$STAGE/lib/${LIB_NAME}"
@@ -145,12 +146,24 @@ cp "policies/openclaw-registry.example.json" "$STAGE/policies/openclaw-registry.
 cp "LICENSE" "$STAGE/LICENSE"
 cp "README.md" "$STAGE/README.md"
 
+# Ship the OpenClaw plugin inside the release archive so `warden openclaw
+# install` works fully offline — no `git clone` of this repository.
+for probe_file in openclaw.plugin.json package.json plugin.mjs core.mjs index.mjs integrity.mjs index.d.ts; do
+    if [ -f "probes/openclaw/${probe_file}" ]; then
+        cp "probes/openclaw/${probe_file}" "$STAGE/share/nanowarden/probes/openclaw/${probe_file}"
+    else
+        echo "error: probe file missing: probes/openclaw/${probe_file}" >&2
+        exit 1
+    fi
+done
+
 chmod 755 "$STAGE/bin/warden" "$STAGE/bin/nanowarden-gateway"
 chmod 644 "$STAGE/lib/${LIB_NAME}" "$STAGE/policies/personal-assistant-v1.json" \
     "$STAGE/policies/example-registry.json" "$STAGE/policies/openclaw-registry.example.json" \
+    "$STAGE"/share/nanowarden/probes/openclaw/* \
     "$STAGE/LICENSE" "$STAGE/README.md"
 
-tar -czf "${OUT_DIR}/${ARCHIVE_NAME}" -C "$STAGE" bin lib policies LICENSE README.md
+tar -czf "${OUT_DIR}/${ARCHIVE_NAME}" -C "$STAGE" bin lib policies share LICENSE README.md
 
 # Optional standalone dashboard archive (never part of the core archive).
 mkdir -p "$DASHBOARD_STAGE/bin"

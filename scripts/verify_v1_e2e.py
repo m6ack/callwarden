@@ -1253,8 +1253,19 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
         "policies/personal-assistant-v1.json",
         "policies/example-registry.json",
         "policies/openclaw-registry.example.json",
+        # v1.4: the OpenClaw plugin ships inside the core archive so
+        # `warden openclaw install` works fully offline (no git clone).
+        "share/nanowarden/probes/openclaw/openclaw.plugin.json",
+        "share/nanowarden/probes/openclaw/package.json",
+        "share/nanowarden/probes/openclaw/plugin.mjs",
+        "share/nanowarden/probes/openclaw/core.mjs",
+        "share/nanowarden/probes/openclaw/index.mjs",
+        "share/nanowarden/probes/openclaw/integrity.mjs",
     ):
         assert member in core_members, f"core archive missing {member}: {sorted(core_members)}"
+    assert not any(m.startswith("probes/openclaw/test/") for m in core_members), (
+        "probe test/ directory must not ship in the archive"
+    )
     dashboard_archives = sorted(package_dir.glob("nanowarden-dashboard-*.tar.gz"))
     assert len(dashboard_archives) == 1, f"expected one dashboard tarball: {dashboard_archives}"
     dashboard_archive = dashboard_archives[0]
@@ -1302,6 +1313,66 @@ def scenario_6_bindings_probes_package(workdir: pathlib.Path) -> str:
     assert not (install_prefix / "bin" / f"nanowarden-dashboard{EXE_SUFFIX}").exists(), (
         "default install must NOT include the optional dashboard"
     )
+    installed_probe = install_prefix / "share" / "nanowarden" / "probes" / "openclaw"
+    for name in ("openclaw.plugin.json", "package.json", "plugin.mjs", "core.mjs"):
+        assert (installed_probe / name).is_file(), f"installed probe missing {name}"
+
+    # v1.4 one-line OpenClaw integration, fully isolated from the real
+    # ~/.openclaw: an OpenClaw named profile keeps every write inside
+    # ~/.openclaw-<name>, which this test removes afterwards.
+    if shutil.which("openclaw"):
+        oc_profile = "nw-e2e-one-line"
+        oc_home = pathlib.Path.home() / f".openclaw-{oc_profile}"
+        if oc_home.exists():
+            shutil.rmtree(oc_home)
+        oc_dir = workdir / "oc-lab"
+        work_dir = workdir / "oc-lab-work"
+        try:
+            one_line = run(
+                [
+                    str(installed_warden),
+                    "openclaw",
+                    "install",
+                    "--work-dir",
+                    str(work_dir),
+                    "--profile",
+                    oc_profile,
+                    "--slim-tools",
+                    "--yes",
+                    "--dir",
+                    str(oc_dir / "nanowarden"),
+                    "--plugin-src",
+                    str(installed_probe),
+                ],
+                cwd=REPO,
+            )
+            assert one_line.returncode == 0, f"openclaw install failed: {one_line.stderr} {one_line.stdout}"
+            assert "loaded" in one_line.stdout, f"plugin not loaded: {one_line.stdout}"
+            slim = run(
+                ["openclaw", "--profile", oc_profile, "config", "get",
+                 "agents.entries.main.tools.allow", "--json"],
+            )
+            assert slim.returncode == 0 and "read" in slim.stdout, f"slim tools not set: {slim.stdout}"
+            cage = run(
+                [str(installed_warden), "cage", "show", "--policy",
+                 str(oc_dir / "nanowarden" / "policy.json")],
+            )
+            assert cage.returncode == 0 and str(work_dir) in cage.stdout, cage.stdout
+            oc_status = run(
+                [str(installed_warden), "openclaw", "status",
+                 "--profile", oc_profile, "--dir", str(oc_dir / "nanowarden")],
+            )
+            assert oc_status.returncode == 0 and "loaded" in oc_status.stdout, oc_status.stdout
+            oc_uninstall = run(
+                [str(installed_warden), "openclaw", "uninstall", "--profile", oc_profile],
+            )
+            assert oc_uninstall.returncode == 0, f"openclaw uninstall failed: {oc_uninstall.stderr}"
+        finally:
+            if oc_home.exists():
+                shutil.rmtree(oc_home)
+        assert not oc_home.exists(), "isolated openclaw profile must be removed"
+    else:
+        print("    [skip] openclaw CLI not on PATH — one-line integration check skipped")
 
     dashboard_prefix = workdir / "installed-dashboard"
     dashboard_install = run(

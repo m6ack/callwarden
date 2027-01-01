@@ -25,19 +25,22 @@ $ nanowarden-gateway --version
 
 ## Path A — OpenClaw native plugin (≈3 min)
 
-Clone the repository, then initialise the engine and install the plugin:
+The release archive bundles the plugin, so one line installs everything:
 
 ```console
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
-$ openclaw plugins list && openclaw plugins inspect nanowarden
+$ warden openclaw install --work-dir "$HOME/claw-work" --slim-tools
+$ warden openclaw status
+$ openclaw gateway restart   # then `openclaw dashboard` to approve action cards
 ```
 
-`--host openclaw` writes the full 34-tool OpenClaw registry directly (no manual
-`cp`); `--profile interactive` is the default control level. `--force` accepts a
-local-path install; `--accept-capabilities` records the capability consent —
-OpenClaw 2026 asks for both on the first local install.
+That single `install` command initializes the engine with the full 34-tool
+OpenClaw registry, installs the bundled plugin offline (no `git clone`), wires
+`wardenBin` / `policyPath` / `registryPath` / `auditLogPath`, authorizes
+`~/claw-work` as a Task Cage output directory with the read-only command
+whitelist (`warden cage show` to inspect) and narrows the agent tool surface
+to the grunt core for local small models. Drop `--work-dir`/`--slim-tools`
+for the strict everywhere posture; building from a checkout? Append
+`--plugin-src ./probes/openclaw`.
 
 The plugin gates every tool call through OpenClaw's native
 `before_tool_call` hook, shows native `/approve` dialogs for
@@ -53,11 +56,11 @@ coverage matrix.
   `openclaw chat` (TUI). A headless `openclaw agent` run has no approval route,
   so an L4 call waits and then fails closed.
 - Narrow the tool allow-list so a small model does not loop on unconfigured
-  network tools (`web_search`/`web_fetch`/`x_search`):
-
-```console
-$ openclaw config set agents.entries.main.toolsAllow '["read","write","edit","apply_patch","exec","memory_search","memory_get"]'
-```
+  network tools (`web_search`/`web_fetch`/`x_search`) — `warden openclaw
+  install --slim-tools` does it in one line (manual equivalent:
+  `openclaw config set agents.entries.main.tools.allow
+  '["read","write","edit","apply_patch","terminal","exec","bash"]'
+  --strict-json`).
 
 - Local Ollama needs `OLLAMA_API_KEY=ollama-local` in the gateway environment.
 - If the gateway cannot find `warden` on `PATH` (common for background macOS

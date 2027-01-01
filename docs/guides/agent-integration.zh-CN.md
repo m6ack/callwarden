@@ -34,21 +34,15 @@ $ nanowarden-gateway \
 
 `probes/openclaw/` 是 OpenClaw 2026 原生插件（`openclaw.plugin.json` + `plugin.mjs`），通过 OpenClaw 自己的插件加载器安装：**无需额外端口、无需模型代理、无需修改模型配置**。启用后它通过 OpenClaw 原生 `before_tool_call` 钩子拦截每次工具调用（需确认动作直接拉起 OpenClaw 原生 `/approve` 审批），对工具结果与出站消息脱敏，扫描入站消息，并通过 `ctx.jobId` 自动识别定时任务。
 
-一次性初始化 NanoWarden 引擎（默认路径：`~/.nanowarden/policy.json`、`~/.nanowarden/registry.json`、`~/.nanowarden/audit.jsonl`，`warden` 在 `PATH` 上）：
+发行包已把插件放在二进制旁边（`share/nanowarden/probes/openclaw/`），一行命令即可完成引擎初始化、离线装插件、写插件配置并自检加载状态：
 
 ```console
-$ warden init --dir "$HOME/.nanowarden"       # 生成 policy.json + registry.json
-$ export PATH="$HOME/.local/bin:$PATH"        # 确保 `warden` 在 PATH 中
+$ warden openclaw install                       # 默认 interactive 管控档
+$ warden openclaw install --work-dir ~/claw-work --slim-tools   # + 工作笼子 + 精简工具面
+$ warden openclaw status
 ```
 
-在 NanoWarden 仓库中一行安装原生插件：
-
-```console
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
-$ openclaw plugins list
-$ openclaw plugins inspect nanowarden
-```
+`install` 会自动以 34 工具 OpenClaw 清单初始化 `~/.nanowarden`（已有工作区则跳过），先备份 OpenClaw 配置再写入 `plugins.entries.nanowarden.config.{wardenBin,policyPath,registryPath,auditLogPath}`；`warden openclaw uninstall` 卸载插件并打印备份路径，10 秒无损回退。从源码构建安装？追加 `--plugin-src ./probes/openclaw`，其余完全一致。
 
 仓库内置了 OpenClaw 专属能力清单 [`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json)：按真实 OpenClaw 内置工具名（`read`、`write`、`edit`、`apply_patch`、`exec`、`process`、`memory_search`、`memory_get`、`web_fetch`、`web_search`、`automations`/`cron`、`message`、`sessions*`、goal/progress 辅助工具等）、参数 Schema 与 L1–L4 风险等级注册，其中 `exec`/`write`/`edit`/`apply_patch`/`automations`/`message` 为 L4 确认门控。直接把它作为 `registryPath`，真实 OpenClaw 的读写与检索就不会被误判为 `GW-001` 未注册：
 

@@ -71,6 +71,17 @@
 
 合并格为 `deny > confirm > allow`，且**仅 `confirm` 不构成授权**（默认拒绝 → `GW-021`）。因此每个 L4 都需要同时有 `allow` 规则与 `confirm` 规则：两者叠加产出 60 秒超时的 `NeedConfirm`。L1/L2/L3 为直接 `allow`。
 
+### 工作笼子（v1.4）
+
+```json
+"task_cage": {
+  "write_dirs": ["/home/me/claw-work/out"],
+  "readonly_commands": ["ls", "df", "du", "pwd", "wc", "head", "tail", "grep", "cat", "git status", "git diff", "git log"]
+}
+```
+
+面向本地苦力活的显式预授权。内核只在五个条件同时满足时，把合并后的 `need_confirm` 升级为直接 `allow`——仅此一处放宽：写入目标严格落在某个 `write_dirs` 目录内；目标未命中蜜罐、非受保护技能/记忆路径、也非敏感路径（`.env`/`.ssh`/`.aws`/`.gnupg`）；会话干净（未隔离、无不可信污点、无送检发现）；未命中显式 `deny` 规则；写入内容无注入信号。只读命令同理放行——必须是不带管道、重定向、子命令替换或拼接的单一简单命令，且 argv 前缀命中白名单。其余一切——拒绝、蜜罐、危险命令、无人值守 fail-closed——照旧收紧。用 `warden cage show / add-dir / enable-readonly / clear` 管理；不配 `task_cage` 即维持 v1.0–v1.3 全量严格姿态。
+
 ### 污点姿态
 
 ```json

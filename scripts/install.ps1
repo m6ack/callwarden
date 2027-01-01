@@ -193,6 +193,14 @@ try {
     Copy-Item $dll $libDir -Force
     Get-ChildItem (Join-Path $extract "policies") -Filter "*.json" -ErrorAction SilentlyContinue |
         ForEach-Object { Copy-Item $_.FullName $policyDir -Force }
+    # Ship the bundled OpenClaw plugin beside the binaries so
+    # `warden openclaw install` works fully offline (no git clone).
+    $probeSrc = Join-Path $extract "share\nanowarden\probes\openclaw"
+    if (Test-Path $probeSrc) {
+        $probeDir = Join-Path $Prefix "share\nanowarden\probes\openclaw"
+        New-Item -ItemType Directory -Path $probeDir -Force | Out-Null
+        Copy-Item (Join-Path $probeSrc "*") $probeDir -Force
+    }
 
     Write-Host "[install] installed into $Prefix"
     & (Join-Path $binDir "warden.exe") --version

@@ -266,6 +266,14 @@ for policy in "${EXTRACT}"/policies/*.json; do
     [ -f "$policy" ] || continue
     cp "$policy" "${PREFIX}/share/nanowarden/policies/$(basename "$policy")"
 done
+# Ship the bundled OpenClaw plugin beside the binaries so
+# `warden openclaw install` works fully offline (no git clone).
+if [ -d "${EXTRACT}/share/nanowarden/probes/openclaw" ]; then
+    mkdir -p "${PREFIX}/share/nanowarden/probes/openclaw"
+    cp "${EXTRACT}"/share/nanowarden/probes/openclaw/* \
+        "${PREFIX}/share/nanowarden/probes/openclaw/"
+    chmod 644 "${PREFIX}"/share/nanowarden/probes/openclaw/*
+fi
 
 echo "[install] installed into ${PREFIX}"
 "${PREFIX}/bin/warden" --version || {

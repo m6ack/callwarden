@@ -43,20 +43,24 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
 ```
 
-**2. OpenClaw users: enable the native plugin.** Initialise with the OpenClaw
-preset (writes the policy and the 34-tool registry in one command), then
-install the plugin from a checkout:
+**2. OpenClaw users: one line.** The release archive bundles the plugin, so
+`warden openclaw install` initializes the engine with the 34-tool registry,
+installs the plugin offline (no `git clone`), wires the config and verifies
+the load state. Add `--work-dir` to carve a Task Cage output directory with a
+read-only whitelist, and `--slim-tools` to narrow the agent tool surface for
+local 7B/8B models:
 
 ```console
-$ warden init --dir "$HOME/.nanowarden" --host openclaw --profile interactive
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
+$ warden openclaw install --work-dir "$HOME/claw-work" --slim-tools
+$ warden openclaw status
 ```
 
-No proxy, no extra port, no model-provider changes. `--profile` picks one of
-four built-in control levels (`interactive` / `observe` / `strict` /
-`readonly`); tune it later with `warden policy deny/allow/honeypot/rollback`
-and `warden registry add/list`.
+No proxy, no extra port, no model-provider changes. Prefer another control
+level? Run `warden init --host openclaw --profile strict` first — install
+keeps an existing workspace. Tune rules later with `warden policy
+deny/allow/honeypot/rollback`, `warden registry add/list` and `warden cage
+show/add-dir/enable-readonly/clear`. Building from a checkout? Append
+`--plugin-src ./probes/openclaw`.
 
 **3. Run the offline check** (`warden redteam` replays the bundled attack and
 benign corpora in memory, ~11 ms, 100% dry-run), or build from source:

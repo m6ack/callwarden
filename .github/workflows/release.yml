@@ -77,7 +77,7 @@ jobs:
           stage = pathlib.Path("dist") / "stage"
           if stage.exists():
               shutil.rmtree(stage)
-          for sub in ("bin", "lib", "policies"):
+          for sub in ("bin", "lib", "policies", "share/nanowarden/probes/openclaw"):
               (stage / sub).mkdir(parents=True, exist_ok=True)
 
           is_windows = target.endswith("windows-msvc")
@@ -98,7 +98,16 @@ jobs:
               (pathlib.Path("policies/openclaw-registry.example.json"), stage / "policies/openclaw-registry.example.json"),
               (pathlib.Path("LICENSE"), stage / "LICENSE"),
               (pathlib.Path("README.md"), stage / "README.md"),
-          ]:
+          ]
+          probe_files = [
+              "openclaw.plugin.json", "package.json", "plugin.mjs", "core.mjs",
+              "index.mjs", "integrity.mjs", "index.d.ts",
+          ]
+          for name in probe_files:
+              src_probe = pathlib.Path("probes/openclaw") / name
+              if not src_probe.is_file():
+                  raise SystemExit(f"missing probe input: {src_probe}")
+              shutil.copy2(src_probe, stage / "share/nanowarden/probes/openclaw" / name)
               if not src.is_file():
                   raise SystemExit(f"missing build input: {src}")
               shutil.copy2(src, dst)
@@ -113,6 +122,7 @@ jobs:
               "policies/personal-assistant-v1.json",
               "policies/example-registry.json",
               "policies/openclaw-registry.example.json",
+              *[f"share/nanowarden/probes/openclaw/{n}" for n in probe_files],
               "LICENSE",
               "README.md",
           ]

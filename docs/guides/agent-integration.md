@@ -55,23 +55,24 @@ OpenClaw's native `before_tool_call` hook (with native `/approve` dialogs for
 confirmation-gated actions), redacts tool results and outbound messages,
 scans inbound messages, and auto-detects scheduled runs via `ctx.jobId`.
 
-One-time NanoWarden engine setup (defaults: `~/.nanowarden/policy.json`,
-`~/.nanowarden/registry.json`, `~/.nanowarden/audit.jsonl`, and `warden` on
-`PATH`):
+The release archive bundles the plugin
+(`share/nanowarden/probes/openclaw/` next to the binaries), so one line does
+the engine setup, the offline plugin install, the config wiring and the load
+self-check:
 
 ```console
-$ warden init --dir "$HOME/.nanowarden"       # create policy.json + registry.json
-$ export PATH="$HOME/.local/bin:$PATH"        # make sure `warden` is on PATH
+$ warden openclaw install                       # default: interactive posture
+$ warden openclaw install --work-dir ~/claw-work --slim-tools   # + Task Cage, slim tools
+$ warden openclaw status
 ```
 
-Install the native plugin from a NanoWarden checkout:
-
-```console
-$ git clone https://github.com/m6ack/nanowarden && cd nanowarden
-$ openclaw plugins install ./probes/openclaw --force --accept-capabilities
-$ openclaw plugins list
-$ openclaw plugins inspect nanowarden
-```
+`install` auto-initializes `~/.nanowarden` with the 34-tool OpenClaw
+registry (skipped when a workspace already exists), backs up the OpenClaw
+config first, and writes
+`plugins.entries.nanowarden.config.{wardenBin,policyPath,registryPath,auditLogPath}`.
+`warden openclaw uninstall` removes the plugin and prints the backup path for
+a 10-second rollback. Building from a source checkout? Append
+`--plugin-src ./probes/openclaw`; everything else is identical.
 
 OpenClaw ships a dedicated capability registry for its built-in tools:
 [`policies/openclaw-registry.example.json`](../../policies/openclaw-registry.example.json).
