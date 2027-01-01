@@ -152,10 +152,19 @@ fn caged_write_outcome(
         }
         // Absolute argument views must independently land inside the cage
         // of every layer: they are not covered by a realpath substitution.
+        // An absolute arg whose host fact pairs it with a caged realpath
+        // is accepted too (macOS /tmp ↔ /private/tmp style aliases: the
+        // host fact IS the authoritative identity of that arg path).
         let absolute_args_ok = arg_paths
             .iter()
             .filter(|arg| is_absolute_path(arg))
-            .all(|arg| dirs.iter().any(|dir| path_inside_dir(arg, dir)));
+            .all(|arg| {
+                dirs.iter().any(|dir| path_inside_dir(arg, dir))
+                    || resolved_paths.iter().any(|fact| {
+                        fact.path == *arg
+                            && dirs.iter().any(|dir| path_inside_dir(&fact.resolved, dir))
+                    })
+            });
         if !absolute_args_ok {
             return None;
         }
@@ -549,9 +558,10 @@ mod tests {
             &[],
         );
         assert_eq!(outside, None);
-        // An absolute argument path must cage on its own even when the
-        // realpath fact is inside — the arg is a second, independent view.
-        let absolute_outside = cage_outcome(
+        // The host fact is authoritative for the arg's identity whatever
+        // its form: an absolute arg paired with an inside-realpath fact is
+        // inside the cage (symlink aliases are legitimate), so it cages.
+        let absolute_paired = cage_outcome(
             &policies,
             "write",
             &cap,
@@ -562,7 +572,63 @@ mod tests {
             }],
             &[],
         );
-        assert_eq!(absolute_outside, None);
+        assert_eq!(absolute_paired, Some(TASK_CAGE_WRITE_FLAG));
+        // But an absolute arg whose own text points outside AND carries no
+        // pairing fact never cages.
+        let absolute_unbacked = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "/tmp/escape.txt", "content": "x" }),
+            &[],
+            &[],
+        );
+        assert_eq!(absolute_unbacked, None);
+    }
+
+    #[test]
+    fn absolute_arg_backed_by_pairing_fact_passes_alias() {
+        // macOS /tmp ↔ /private/tmp: the model writes /tmp/cage/out/x.md,
+        // the host fact pairs it with the canonical /private/tmp path that
+        // IS inside the cage. The pairing fact backs the absolute arg.
+        let policies = [task_cage_policy(cage(&["/private/tmp/cage/out"], &[]))];
+        let cap = l4_write_capability();
+        let flag = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "/tmp/cage/out/daily.md", "content": "x" }),
+            &[ResolvedPath {
+                path: String::from("/tmp/cage/out/daily.md"),
+                resolved: String::from("/private/tmp/cage/out/daily.md"),
+            }],
+            &[],
+        );
+        assert_eq!(flag, Some(TASK_CAGE_WRITE_FLAG));
+        // The same alias arg with a fact pointing outside the cage is
+        // still refused (the fact is the authority — and it says outside).
+        let escaped = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "/tmp/cage/out/daily.md", "content": "x" }),
+            &[ResolvedPath {
+                path: String::from("/tmp/cage/out/daily.md"),
+                resolved: String::from("/private/tmp/elsewhere/daily.md"),
+            }],
+            &[],
+        );
+        assert_eq!(escaped, None);
+        // An absolute arg with NO pairing fact stays refused (strict).
+        let unbacked = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "/tmp/cage/out/daily.md", "content": "x" }),
+            &[],
+            &[],
+        );
+        assert_eq!(unbacked, None);
     }
 
     #[test]

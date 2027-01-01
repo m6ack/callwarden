@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import plugin, { resolvePluginConfig } from "../plugin.mjs";
+import plugin, { resolveOpenClawWorkspace, resolvePluginConfig } from "../plugin.mjs";
 import { LEAK_PLACEHOLDER, PII_PLACEHOLDER } from "../index.mjs";
 import {
   DEFAULT_PROTECTED_PATHS,
@@ -767,5 +767,69 @@ test("cron session keys fail closed even when before_tool_call lacks ctx.jobId",
     assert.ok(interactive?.requireApproval, "interactive clean write stays approval-gated");
   } finally {
     await stop(api, dir);
+  }
+});
+
+test("resolvePathFacts joins relative paths against the explicit workspace base, not cwd", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-probe-base-"));
+  try {
+    fs.mkdirSync(path.join(dir, "work", "out"), { recursive: true });
+    const savedCwd = process.cwd();
+    process.chdir(os.tmpdir());
+    try {
+      const facts = resolvePathFacts(
+        { path: "work/out/daily.md" },
+        dir
+      );
+      assert.equal(facts.length, 1, "nonexistent write targets still get facts");
+      assert.ok(
+        facts[0].resolved.startsWith(fs.realpathSync(dir)),
+        `fact must anchor to the workspace base: ${facts[0].resolved}`
+      );
+    } finally {
+      process.chdir(savedCwd);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveOpenClawWorkspace reads agents.defaults.workspace from the config file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-probe-ws-"));
+  try {
+    const cfgPath = path.join(dir, "openclaw.json");
+    fs.writeFileSync(
+      cfgPath,
+      JSON.stringify({ agents: { defaults: { workspace: "/tmp/grunt-lab-workspace" } } })
+    );
+    const saved = process.env.OPENCLAW_CONFIG_PATH;
+    process.env.OPENCLAW_CONFIG_PATH = cfgPath;
+    try {
+      assert.equal(resolveOpenClawWorkspace(), "/tmp/grunt-lab-workspace");
+      assert.equal(resolveOpenClawWorkspace("main"), "/tmp/grunt-lab-workspace");
+    } finally {
+      if (saved === undefined) delete process.env.OPENCLAW_CONFIG_PATH;
+      else process.env.OPENCLAW_CONFIG_PATH = saved;
+    }
+    // Agent-specific workspace wins over the default.
+    fs.writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        agents: {
+          defaults: { workspace: "/tmp/defaults" },
+          entries: { worker: { workspace: "/tmp/worker-ws" } },
+        },
+      })
+    );
+    process.env.OPENCLAW_CONFIG_PATH = cfgPath;
+    try {
+      assert.equal(resolveOpenClawWorkspace("worker"), "/tmp/worker-ws");
+      assert.equal(resolveOpenClawWorkspace("main"), "/tmp/defaults");
+    } finally {
+      if (saved === undefined) delete process.env.OPENCLAW_CONFIG_PATH;
+      else process.env.OPENCLAW_CONFIG_PATH = saved;
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

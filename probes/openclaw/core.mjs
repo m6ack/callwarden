@@ -388,11 +388,11 @@ function lexicalFold(input) {
   return process.platform === "win32" ? out.replace(/\//g, "\\") : out;
 }
 
-export function resolveOne(raw) {
+export function resolveOne(raw, baseDir = process.cwd()) {
   if (typeof raw !== "string" || raw === "") return null;
   const expanded = expandTilde(raw);
   let folded = lexicalFold(expanded);
-  if (!path.isAbsolute(folded)) folded = path.join(process.cwd(), folded);
+  if (!path.isAbsolute(folded)) folded = path.join(baseDir, folded);
   let ancestor = folded;
   const suffix = [];
   while (!fs.existsSync(ancestor)) {
@@ -411,7 +411,7 @@ export function resolveOne(raw) {
   return suffix.length ? path.join(real, ...suffix) : real;
 }
 
-export function resolvePathFacts(args) {
+export function resolvePathFacts(args, baseDir = process.cwd()) {
   const facts = [];
   if (!args || typeof args !== "object" || Array.isArray(args)) return facts;
   const collect = (value, out) => {
@@ -423,13 +423,13 @@ export function resolvePathFacts(args) {
     const raws = [];
     collect(value, raws);
     for (const raw of raws) {
-      const resolved = resolveOne(raw);
+      const resolved = resolveOne(raw, baseDir);
       if (resolved !== null) facts.push({ path: raw, resolved });
     }
   }
   if (typeof args.input === "string") {
     for (const raw of extractPatchPaths(args.input)) {
-      const resolved = resolveOne(raw);
+      const resolved = resolveOne(raw, baseDir);
       if (resolved !== null) facts.push({ path: raw, resolved });
     }
   }

@@ -26,14 +26,25 @@
         "type": "string",
         "description": "Path to the warden binary (default: warden on PATH or NANOWARDEN_WARDEN_BIN)."
       },
+      "workspace": {
+        "type": "string",
+        "description": "Agent workspace used to resolve relative tool paths in host realpath facts (defaults to the active OpenClaw config's agents.defaults.workspace)."
+      },
       "protectedPaths": {
         "type": "array",
-        "items": { "type": "string", "minLength": 1 },
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
         "description": "Protected skill/memory path patterns for write-time pre-scan and forced confirmation."
       },
       "lang": {
         "type": "string",
-        "enum": ["auto", "en", "zh"],
+        "enum": [
+          "auto",
+          "en",
+          "zh"
+        ],
         "description": "Human-facing language for approval and block details."
       },
       "maxConsecutiveDenies": {
@@ -48,13 +59,33 @@
     }
   },
   "uiHints": {
-    "policyPath": { "label": "Policy path" },
-    "registryPath": { "label": "Registry path" },
-    "auditLogPath": { "label": "Audit log path" },
-    "wardenBin": { "label": "warden binary path" },
-    "protectedPaths": { "label": "Protected skill/memory paths" },
-    "lang": { "label": "Language", "placeholder": "auto" },
-    "maxConsecutiveDenies": { "label": "Consecutive-deny circuit-breaker threshold" },
-    "promptOnUnregisteredTool": { "label": "Confirm unregistered tools in chat" }
+    "policyPath": {
+      "label": "Policy path"
+    },
+    "registryPath": {
+      "label": "Registry path"
+    },
+    "auditLogPath": {
+      "label": "Audit log path"
+    },
+    "wardenBin": {
+      "label": "warden binary path"
+    },
+    "protectedPaths": {
+      "label": "Protected skill/memory paths"
+    },
+    "lang": {
+      "label": "Language",
+      "placeholder": "auto"
+    },
+    "maxConsecutiveDenies": {
+      "label": "Consecutive-deny circuit-breaker threshold"
+    },
+    "promptOnUnregisteredTool": {
+      "label": "Confirm unregistered tools in chat"
+    },
+    "workspace": {
+      "label": "Agent workspace"
+    }
   }
 }

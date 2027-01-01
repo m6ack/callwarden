@@ -132,6 +132,7 @@ export function resolvePluginConfig(pluginConfig = {}, env = process.env) {
     registryPath: cleanString(cfg.registryPath) ?? path.join(baseDir, "registry.json"),
     auditLogPath: cleanString(cfg.auditLogPath) ?? path.join(baseDir, "audit.jsonl"),
     wardenBin: cleanString(cfg.wardenBin) ?? cleanString(env?.NANOWARDEN_WARDEN_BIN),
+    workspace: cleanString(cfg.workspace),
     protectedPaths: protectedPaths && protectedPaths.length > 0 ? protectedPaths : null,
     lang: lang && ["auto", "en", "zh"].includes(lang) ? lang : "auto",
     maxConsecutiveDenies,
@@ -304,7 +305,8 @@ async function callEngine(api, config, record, payload) {
 
 async function evaluateToolCall(api, config, sessionKey, tool, args, options = {}) {
   const record = config.sessionFor(sessionKey);
-  const resolved = resolvePathFacts(args);
+  const baseDir = options.baseDir ?? process.cwd();
+  const resolved = resolvePathFacts(args, baseDir);
   const derivedPaths = Array.isArray(options.derivedPaths) ? options.derivedPaths : [];
   for (const raw of derivedPaths) {
     if (typeof raw === "string" && raw.trim()) resolved.push({ path: raw, resolved: raw });
@@ -493,12 +495,55 @@ function unregisteredToolApproval(lang, tool, params) {
  * Register the NanoWarden hooks on one OpenClaw plugin API object.
  * @param {object} api
  */
+/**
+ * Best-effort OpenClaw agent workspace for host path facts: read the
+ * active config file (env `OPENCLAW_CONFIG_PATH`, else the state dir from
+ * `OPENCLaw_STATE_DIR`/`~/.openclaw`) and take the agent-specific
+ * `workspace` or `agents.defaults.workspace`. Absent everywhere → null
+ * (callers fall back to cwd).
+ */
+export function resolveOpenClawWorkspace(agentId) {
+  const candidates = [];
+  if (process.env.OPENCLAW_CONFIG_PATH) candidates.push(process.env.OPENCLAW_CONFIG_PATH);
+  if (process.env.OPENCLAW_STATE_DIR) {
+    candidates.push(path.join(process.env.OPENCLAW_STATE_DIR, "openclaw.json"));
+  }
+  const home = process.env.HOME ?? process.env.USERPROFILE;
+  if (home) candidates.push(path.join(home, ".openclaw", "openclaw.json"));
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      const entries = parsed?.agents?.entries;
+      const specific =
+        agentId && entries && typeof entries === "object"
+          ? entries[agentId]?.workspace
+          : undefined;
+      const workspace =
+        (typeof specific === "string" && specific.trim()) ||
+        (typeof parsed?.agents?.defaults?.workspace === "string"
+          ? parsed.agents.defaults.workspace.trim()
+          : "");
+      if (workspace) return workspace;
+    } catch {
+      // unreadable config → try the next candidate
+    }
+  }
+  return null;
+}
+
 export function registerNanoWardenPlugin(api) {
   const config = resolvePluginConfig(api?.pluginConfig ?? {});
   const protectedPathPatterns = config.protectedPaths ?? [...DEFAULT_PROTECTED_PATHS];
   const canaries = loadPolicyCanaries(config.policyPath);
   const sessions = new Map();
   const MAX_SESSION_RECORDS = 64;
+
+  // Relative tool paths are resolved by the OpenClaw agent against its
+  // workspace, so the host facts must use the same base — not this
+  // process's cwd. Resolution order: explicit plugin config `workspace`,
+  // then the active OpenClaw config file, then cwd (previous behavior).
+  const workspaceBase = config.workspace || resolveOpenClawWorkspace();
 
   config.sessionFor = (sessionKey) => {
     const key = cleanString(sessionKey) ?? "default";
@@ -518,7 +563,14 @@ export function registerNanoWardenPlugin(api) {
 
   const lang = resolveLang(config.lang);
 
-  async function handleBeforeToolCall(tool, params, sessionKey, triggerSource, derivedPaths = []) {
+  async function handleBeforeToolCall(
+    tool,
+    params,
+    sessionKey,
+    triggerSource,
+    derivedPaths = [],
+    agentId = undefined
+  ) {
     if (!tool) {
       return {
         block: true,
@@ -562,6 +614,8 @@ export function registerNanoWardenPlugin(api) {
       decision = await evaluateToolCall(api, config, sessionKey, tool, params, {
         source: "trusted",
         derivedPaths,
+        baseDir: workspaceBase ?? process.cwd(),
+        agentId,
       });
     } catch (error) {
       const code = cleanString(error?.reasonCode) ?? "GW-016";
@@ -658,7 +712,8 @@ export function registerNanoWardenPlugin(api) {
           params,
           sessionKey,
           triggerSource,
-          derivedPaths
+          derivedPaths,
+          typeof ctx?.agentId === "string" ? ctx.agentId : undefined
         );
       } catch (error) {
         return {
