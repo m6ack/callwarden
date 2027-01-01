@@ -1,6 +1,7 @@
 //! `warden` — NanoWarden local operations CLI (FR-MODE-09, FR-GATE-11,
 //! FR-AUDIT-12, NR-UX-05). Pure `std` argument parsing, no CLI framework.
 
+mod cage_cmd;
 mod common;
 mod diag;
 mod discover;
@@ -57,6 +58,7 @@ fn run() -> i32 {
         "discover" => discover::run(rest, lang),
         "diag" => diag::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
+        "cage" => cage_cmd::run(rest, lang),
         "registry" => registry_cmd::run(rest, lang),
         "learn" => learn::run_learn(rest, lang),
         "lock" => learn::run_lock(rest, lang),
@@ -141,6 +143,7 @@ COMMANDS:
     discover    Scan an MCP server and draft (then approve) a capability registry
     diag        Export a redacted diagnostic snapshot for bug reports
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    cage        Task Cage (v1.4): show | add-dir | enable-readonly | clear
     registry    add | list — register or list capability entries
     learn       Synthesize a least-privilege policy draft from a gateway --observe-log
     lock        Validate, back up and atomically apply a policy draft
@@ -171,6 +174,7 @@ warden — NanoWarden 本地运维命令行
     discover    扫描 MCP Server 生成能力清单草稿，并确认后生效
     diag        导出脱敏诊断快照（用于提交 GitHub Issue）
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    cage        工作笼子（v1.4）：show | add-dir | enable-readonly | clear
     registry    add | list —— 登记或列出能力清单条目
     learn       从网关 --observe-log 观察日志合成最小权限策略草案
     lock        校验、备份并原子锁定应用策略草案

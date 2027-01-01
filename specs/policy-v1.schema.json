@@ -169,6 +169,23 @@
         "confirm_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
         "taint_threshold": { "type": "number", "minimum": 0, "maximum": 1 }
       }
+    },
+    "task_cage": {
+      "type": "object",
+      "description": "Additive v1.4 Task Cage pre-authorization for local grunt-work: explicit output write directories and read-only command whitelist. The kernel upgrades a merged need_confirm to allow ONLY under the five frozen cage conditions (strictly inside a write dir, no honeypot/protected/sensitive target, clean untainted session, no explicit deny, no governed scan finding). Deny and every tightening stage still win; absent = strict L4 confirmation everywhere.",
+      "additionalProperties": false,
+      "properties": {
+        "write_dirs": {
+          "type": "array",
+          "description": "Pre-authorized grunt output directories (absolute paths or workspace-relative prefixes). No root, no home (~), no glob wildcards, no `..` traversal, no .ssh/.aws/.gnupg/.env targets. Cage writes must land strictly inside one of these.",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "readonly_commands": {
+          "type": "array",
+          "description": "Pre-authorized safe read-only command prefixes (e.g. [\"ls\", \"df\", \"cat\", \"git status\"]). Token-level prefix match on a single simple command; no pipes, redirects, command substitution or chaining.",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      }
     }
   }
 }

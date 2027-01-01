@@ -9,11 +9,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cage;
 pub mod eval;
 pub mod guard;
 pub mod merge;
 pub mod token;
 
+pub use cage::{cage_outcome, TASK_CAGE_READONLY_FLAG, TASK_CAGE_WRITE_FLAG};
 pub use eval::evaluate;
 pub use merge::FinalVerdict;
 pub use token::{challenge_id_from_nonce, mint_confirm_token, verify_confirm_token};

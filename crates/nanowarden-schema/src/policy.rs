@@ -31,6 +31,36 @@ pub struct Policy {
     /// tighten (deny/confirm) and lift taint; out-of-range values rejected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_signal_policy: Option<ExternalSignalPolicy>,
+    /// Optional Task Cage pre-authorization (v1.4, additive): explicit
+    /// operator-granted write directories and read-only command whitelist
+    /// for local grunt-work. Absent → the strict L4 confirmation posture
+    /// everywhere (v1.0–v1.3 behavior, 100% backward compatible). A cage
+    /// may only upgrade a merged `need_confirm` to `allow` under the five
+    /// frozen conditions in `nanowarden-core::cage`; every deny, honeypot,
+    /// taint and confirmation loop still tightens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_cage: Option<TaskCage>,
+}
+
+/// Task Cage block (v1.4 additive, FR-POL-08): the operator's explicit
+/// pre-authorization surfaces. Both lists are validated aggressively
+/// (`crate::validate::validate_task_cage`): no glob wildcards, no root or
+/// home paths, no `..` traversal, no `.ssh`/`.aws`/`.gnupg`/`.env`
+/// targets, no shell metacharacters in command entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskCage {
+    /// Explicitly pre-authorized grunt output directories (absolute paths
+    /// or workspace-relative prefixes). Cage-authorized L4 writes must
+    /// land strictly inside one of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write_dirs: Vec<String>,
+    /// Explicitly pre-authorized safe read-only command prefixes (e.g.
+    /// `["ls", "df", "du", "pwd", "wc", "head", "tail", "grep", "cat",
+    /// "git status", "git diff", "git log"]`). Token-level matching: a
+    /// single simple command whose argv starts with one of these entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readonly_commands: Vec<String>,
 }
 
 /// Global posture defaults. At least one field must be present

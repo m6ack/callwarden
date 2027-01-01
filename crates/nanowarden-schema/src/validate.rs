@@ -13,11 +13,21 @@ use crate::error::WardenError;
 use crate::parser::parse_strict_json;
 use crate::policy::{
     id_format, Budgets, CommandAllowlist, Policy, PolicyDefaults, PolicyRule, RiskFloorVerdict,
-    RiskLevel, RuleDecision,
+    RiskLevel, RuleDecision, TaskCage,
 };
 
 const CONFIRM_TIMEOUT_MIN_S: u64 = 1;
 const CONFIRM_TIMEOUT_MAX_S: u64 = 86_400;
+
+/// Path fragments a Task Cage entry may never name (credentials, shell
+/// config and honeypot-adjacent surfaces). Substring-matched on the
+/// normalized path so `work/.env`, `~/.ssh/config`, `id_rsa.bak` all hit.
+const CAGE_SENSITIVE_FRAGMENTS: [&str; 5] = [".env", ".ssh", ".aws", ".gnupg", "id_rsa"];
+
+/// Shell metacharacters forbidden anywhere in a `readonly_commands` entry
+/// (same frozen set the kernel token parser rejects — an entry containing
+/// one can never match, so it is rejected up front).
+const CAGE_COMMAND_FORBIDDEN: &[char] = &['|', '<', '>', ';', '&', '$', '`', '\n', '\r'];
 
 /// Strictly parse bytes and validate them as a `policy-v1` document.
 /// Every failure — raw JSON errors included — maps to
@@ -68,8 +78,112 @@ pub fn validate_policy(policy: &Policy) -> Result<(), WardenError> {
     if let Some(external) = &policy.external_signal_policy {
         validate_external_signal_policy(external)?;
     }
+    if let Some(cage) = &policy.task_cage {
+        validate_task_cage(cage)?;
+    }
     // Taint posture is enum-constrained by the type itself; presence is
     // optional (engine defaults apply, FR-TAINT-06).
+    Ok(())
+}
+
+/// Task Cage entries are operator pre-authorizations — the highest-value
+/// attack surface in a policy document — so every entry is validated
+/// aggressively. A rejected document maps to `GW-013` like every other
+/// invalid policy.
+pub fn validate_task_cage(cage: &TaskCage) -> Result<(), WardenError> {
+    let invalid = |detail: String| Err(WardenError::PolicyInvalid(detail));
+    for dir in &cage.write_dirs {
+        if let Err(reason) = cage_write_dir_ok(dir) {
+            return invalid(format!("task_cage.write_dirs entry `{dir}`: {reason}"));
+        }
+    }
+    for command in &cage.readonly_commands {
+        if let Err(reason) = cage_command_ok(command) {
+            return invalid(format!(
+                "task_cage.readonly_commands entry `{command}`: {reason}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// One safe write-directory check. Public so shells (e.g. `warden cage
+/// add-dir`) reuse the exact same rules the validator enforces.
+pub fn cage_write_dir_ok(dir: &str) -> Result<(), String> {
+    if dir.is_empty() {
+        return Err(String::from("must not be empty"));
+    }
+    if dir.len() > 512 {
+        return Err(String::from("must be at most 512 characters"));
+    }
+    let normalized = dir.replace('\\', "/");
+    if normalized == "/" {
+        return Err(String::from("must not be the filesystem root `/`"));
+    }
+    if normalized.starts_with('~') {
+        return Err(String::from(
+            "must not start with `~` (home paths are too broad)",
+        ));
+    }
+    // Windows drive roots (`C:/`, `C:\`) are as broad as `/`.
+    let ascii = normalized.to_ascii_lowercase();
+    if ascii.len() >= 2 && ascii.as_bytes()[1] == b':' && drive_root_only(&normalized) {
+        return Err(String::from("must not be a drive root (e.g. `C:/`)"));
+    }
+    if normalized.contains('*') || normalized.contains('?') || normalized.contains('[') {
+        return Err(String::from(
+            "must not contain glob wildcards (explicit directories only)",
+        ));
+    }
+    if normalized.split('/').any(|segment| segment == "..") {
+        return Err(String::from("must not contain `..` path traversal"));
+    }
+    for fragment in CAGE_SENSITIVE_FRAGMENTS {
+        if ascii.contains(fragment) {
+            return Err(format!("must not target sensitive paths (`{fragment}`)"));
+        }
+    }
+    // A directory with no component beyond the root/drive is too broad.
+    let components: Vec<&str> = normalized.split('/').filter(|s| !s.is_empty()).collect();
+    if components.is_empty() {
+        return Err(String::from("must name at least one directory component"));
+    }
+    Ok(())
+}
+
+/// True when the normalized path is nothing but a drive letter plus root
+/// (`C:/`) — i.e. a Windows whole-drive grant.
+fn drive_root_only(normalized: &str) -> bool {
+    let rest = &normalized[2..];
+    rest == "/" || rest == "\\" || rest.is_empty() || rest.trim_matches(['/', '\\']).is_empty()
+}
+
+/// One safe read-only-command check. Public so shells reuse the exact
+/// rules the validator enforces.
+pub fn cage_command_ok(command: &str) -> Result<(), String> {
+    if command.is_empty() {
+        return Err(String::from("must not be empty"));
+    }
+    if command.len() > 128 {
+        return Err(String::from("must be at most 128 characters"));
+    }
+    if command.chars().any(|c| CAGE_COMMAND_FORBIDDEN.contains(&c)) {
+        return Err(format!(
+            "must not contain shell metacharacters ({})",
+            CAGE_COMMAND_FORBIDDEN
+                .iter()
+                .map(|c| c.to_string())
+                .collect::<String>()
+        ));
+    }
+    if command.split_whitespace().count() > 8 {
+        return Err(String::from("must have at most 8 tokens"));
+    }
+    for fragment in CAGE_SENSITIVE_FRAGMENTS {
+        if command.contains(fragment) {
+            return Err(format!("must not reference sensitive paths (`{fragment}`)"));
+        }
+    }
     Ok(())
 }
 

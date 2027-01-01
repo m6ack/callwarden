@@ -429,6 +429,32 @@ fn eval_tool_call_stages(
     } else if (guard_confirm || external_confirm) && final_verdict == FinalVerdict::Allow {
         final_verdict = FinalVerdict::NeedConfirm;
     }
+    // ---- v1.4 Task Cage (operator pre-authorization, FR-POL-08) ---------
+    // The only loosening source in the engine: a merged `need_confirm`
+    // becomes a bare `allow` when ALL five frozen cage conditions hold.
+    // A merged deny never downgrades; any tightening source (guards,
+    // external signals), any untrusted taint (session watermark or this
+    // call's effective tier) or a quarantined session (denied earlier)
+    // voids the cage.
+    let mut cage_flags: Vec<String> = Vec::new();
+    if final_verdict == FinalVerdict::NeedConfirm
+        && guard_hit.is_none()
+        && external.effect == TightenEffect::Allow
+        && work.next.taint.tier != SourceTier::Untrusted
+        && effective_tier != SourceTier::Untrusted
+    {
+        if let Some(flag) = crate::cage::cage_outcome(
+            work.bundle.policies.as_slice(),
+            tool,
+            capability,
+            normalized_args,
+            resolved_paths,
+            scan_findings,
+        ) {
+            final_verdict = FinalVerdict::Allow;
+            cage_flags.push(String::from(flag));
+        }
+    }
     match final_verdict {
         FinalVerdict::Deny => {
             if let Some(guard_id) = guard_deny_id {
@@ -447,7 +473,7 @@ fn eval_tool_call_stages(
                 deny_decision(ReasonCode::PolicyDenied, None, tool, Some(resolved_paths))
             }
         }
-        FinalVerdict::Allow => allow_decision(tool, resolved_paths, capability),
+        FinalVerdict::Allow => allow_decision(tool, resolved_paths, capability, &cage_flags),
         FinalVerdict::NeedConfirm => match confirm_token {
             None => {
                 // Issue a challenge bound to exactly this normalized call.
@@ -507,7 +533,7 @@ fn eval_tool_call_stages(
                             .insert(record.challenge.challenge_id);
                     }
                     work.touch_challenges();
-                    allow_decision(tool, resolved_paths, capability)
+                    allow_decision(tool, resolved_paths, capability, &[])
                 } else {
                     deny_decision(
                         ReasonCode::InvalidConfirmationToken,
@@ -1165,13 +1191,14 @@ fn allow_decision(
     tool: &str,
     resolved_paths: &[ResolvedPath],
     capability: &Capability,
+    flags: &[String],
 ) -> Decision {
     Decision::new(
         Verdict::Allow,
         None,
         facts_for(tool, resolved_paths, Some(capability)),
         None,
-        vec![],
+        flags.to_vec(),
     )
     .unwrap_or_else(build_denied_decision)
 }

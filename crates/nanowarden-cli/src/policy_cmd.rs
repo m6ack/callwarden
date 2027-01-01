@@ -565,8 +565,14 @@ fn unique_rule_id(policy: &Policy, prefix: &str) -> String {
 }
 
 /// Backup the current policy, re-validate the modified policy and atomically
-/// write it back. This is the shared safety net for `policy deny/allow/honeypot`.
-fn save_policy(policy_path: &Path, policy: &Policy, lang: Lang, desc: &str) -> CliResult {
+/// write it back. This is the shared safety net for `policy deny/allow/honeypot`
+/// and `warden cage`.
+pub(crate) fn save_policy(
+    policy_path: &Path,
+    policy: &Policy,
+    lang: Lang,
+    desc: &str,
+) -> CliResult {
     let bytes = serde_json::to_vec_pretty(policy)
         .map_err(|e| CliError::fail(format!("serialize policy: {e}")))?;
     nanowarden_schema::parse_and_validate_policy(&bytes).map_err(|e| {
