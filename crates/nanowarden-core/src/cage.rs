@@ -111,31 +111,65 @@ pub fn cage_outcome(
 }
 
 /// Condition 1 + 2 for write-class L4 tools: every path target must sit
-/// strictly inside an authorized directory of every cage layer.
+/// strictly inside an authorized directory of every cage layer. When the
+/// host supplies `resolved_paths` realpath facts, those are authoritative
+/// (`resolved_paths` **or** the normalized argument path, per the FR-POL-08
+/// contract — a workspace-relative argument like `work/out/daily.md` pairs
+/// with its absolute realpath fact); an absolute argument path must match
+/// on its own, and any `..` escape voids the cage.
 fn caged_write_outcome(
     cages: &[&TaskCage],
     normalized_args: &Value,
     resolved_paths: &[ResolvedPath],
 ) -> Option<&'static str> {
-    let targets = cage_write_targets(normalized_args, resolved_paths);
-    if targets.is_empty() {
+    let arg_paths = collect_path_arg_strings(normalized_args);
+    // Condition 2 first, on every view we have: protected/sensitive or
+    // `..`-carrying paths are never cageable.
+    let mut all_views = arg_paths
+        .iter()
+        .chain(resolved_paths.iter().map(|p| &p.resolved))
+        .chain(resolved_paths.iter().map(|p| &p.path));
+    if all_views.any(|t| !path_cageable(t)) {
         return None;
     }
-    // Condition 2: protected skill/memory surfaces and sensitive paths
-    // are never cageable (honeypots already denied earlier in stage 6).
-    if targets.iter().any(|t| !path_cageable(t)) {
+    // The authoritative targets: host realpath facts when present,
+    // otherwise the argument paths themselves.
+    let authoritative: Vec<&String> = if resolved_paths.is_empty() {
+        arg_paths.iter().collect()
+    } else {
+        resolved_paths.iter().map(|p| &p.resolved).collect()
+    };
+    if authoritative.is_empty() {
         return None;
     }
     for cage in cages {
         let dirs: Vec<String> = cage.write_dirs.iter().map(|d| normalize_dir(d)).collect();
-        let all_inside = targets
+        let all_inside = authoritative
             .iter()
             .all(|target| dirs.iter().any(|dir| path_inside_dir(target, dir)));
         if !all_inside {
             return None;
         }
+        // Absolute argument views must independently land inside the cage
+        // of every layer: they are not covered by a realpath substitution.
+        let absolute_args_ok = arg_paths
+            .iter()
+            .filter(|arg| is_absolute_path(arg))
+            .all(|arg| dirs.iter().any(|dir| path_inside_dir(arg, dir)));
+        if !absolute_args_ok {
+            return None;
+        }
     }
     Some(TASK_CAGE_WRITE_FLAG)
+}
+
+/// POSIX/Windows absolute-path test without extra crates.
+fn is_absolute_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/");
+    normalized.starts_with('/')
+        || (normalized.len() >= 3
+            && normalized.as_bytes()[1] == b':'
+            && (normalized.as_bytes()[2] == b'/'))
 }
 
 /// Token-level read-only command authorization (condition 1's command
@@ -204,23 +238,17 @@ fn shell_tokens(command: &str) -> Option<Vec<&str>> {
     Some(command.split_whitespace().collect())
 }
 
-/// Collect the write targets: known path argument values plus every host
-/// `resolved_paths` fact (requested path + resolved absolute). Requiring
-/// ALL of them inside the cage keeps apply_patch multi-file envelopes
-/// tighten-only.
-fn cage_write_targets(normalized_args: &Value, resolved_paths: &[ResolvedPath]) -> Vec<String> {
-    let mut targets = Vec::with_capacity(8);
-    collect_path_arg_strings(normalized_args, &mut targets, 0);
-    for resolved in resolved_paths {
-        targets.push(resolved.path.clone());
-        targets.push(resolved.resolved.clone());
-    }
-    targets
+/// Collect the path-like argument values (known path keys, objects and
+/// arrays of them); other strings (e.g. file content) are never targets.
+fn collect_path_arg_strings(value: &Value) -> Vec<String> {
+    let mut out = Vec::with_capacity(8);
+    collect_path_arg_values(value, &mut out, 0);
+    out
 }
 
 /// Bounded one-level collection of known path keys (objects and arrays of
 /// them); other strings (e.g. file content) are never targets.
-fn collect_path_arg_strings(value: &Value, out: &mut Vec<String>, depth: u8) {
+fn collect_path_arg_values(value: &Value, out: &mut Vec<String>, depth: u8) {
     if out.len() >= 32 || depth > 4 {
         return;
     }
@@ -242,13 +270,13 @@ fn collect_path_arg_strings(value: &Value, out: &mut Vec<String>, depth: u8) {
                         _ => {}
                     }
                 } else {
-                    collect_path_arg_strings(item, out, depth + 1);
+                    collect_path_arg_values(item, out, depth + 1);
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                collect_path_arg_strings(item, out, depth + 1);
+                collect_path_arg_values(item, out, depth + 1);
             }
         }
         _ => {}
@@ -486,6 +514,55 @@ mod tests {
         ] {
             assert_eq!(allow(refused), None, "must refuse: {refused}");
         }
+    }
+
+    #[test]
+    fn relative_arg_with_resolved_fact_pairs_with_realpath() {
+        // The OpenClaw probe shape: a workspace-relative argument plus a
+        // host realpath fact. The resolved fact is authoritative
+        // (`resolved_paths` OR the normalized arg path), so a relative
+        // arg inside the workspace pairs with its caged realpath.
+        let policies = [task_cage_policy(cage(&["/tmp/cage/out"], &[]))];
+        let cap = l4_write_capability();
+        let flag = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "work/out/daily.md", "content": "x" }),
+            &[ResolvedPath {
+                path: String::from("work/out/daily.md"),
+                resolved: String::from("/tmp/cage/out/work/out/daily.md"),
+            }],
+            &[],
+        );
+        assert_eq!(flag, Some(TASK_CAGE_WRITE_FLAG));
+        // Same relative arg but the realpath lands outside the cage: refuse.
+        let outside = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "work/out/daily.md", "content": "x" }),
+            &[ResolvedPath {
+                path: String::from("work/out/daily.md"),
+                resolved: String::from("/etc/cron.d/daily"),
+            }],
+            &[],
+        );
+        assert_eq!(outside, None);
+        // An absolute argument path must cage on its own even when the
+        // realpath fact is inside — the arg is a second, independent view.
+        let absolute_outside = cage_outcome(
+            &policies,
+            "write",
+            &cap,
+            &json!({ "path": "/tmp/escape.txt", "content": "x" }),
+            &[ResolvedPath {
+                path: String::from("/tmp/escape.txt"),
+                resolved: String::from("/tmp/cage/out/escape.txt"),
+            }],
+            &[],
+        );
+        assert_eq!(absolute_outside, None);
     }
 
     #[test]
