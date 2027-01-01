@@ -170,6 +170,7 @@ Full results, method and reproduction commands: [Benchmark report](docs/BENCHMAR
 | [External inspector](docs/guides/external-inspector.md) | inspector protocol, `context_state` + TTL |
 | [Dashboard](docs/guides/dashboard.md) | read-only loopback dashboard |
 | [Policy guide](docs/guides/policy-guide.md) | default policy, `policy test`, backup/rollback |
+| [OS sandbox](docs/guides/sandbox.md) | `warden run --sandbox`: Seatbelt / Bubblewrap execution |
 | [Edge platforms](docs/guides/edge-platforms.md) | Raspberry Pi 4B, Android/Termux |
 | [Benchmarks](docs/BENCHMARK.md) | reproducible measurements and limitations |
 | [Stability](docs/STABILITY.md) | SemVer 2.0.0 promises for `1.x` |

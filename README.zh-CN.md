@@ -131,6 +131,7 @@ C/C++ 宿主使用 [`crates/nanowarden-ffi/include/nanowarden.h`](crates/nanowar
 | [外置风险送检](docs/guides/external-inspector.zh-CN.md) | 送检协议、`context_state` + TTL |
 | [仪表盘](docs/guides/dashboard.zh-CN.md) | 只读回环仪表盘 |
 | [策略指南](docs/guides/policy-guide.zh-CN.md) | 默认策略、`policy test`、备份/回滚 |
+| [OS 沙箱](docs/guides/sandbox.zh-CN.md) | `warden run --sandbox`：Seatbelt / Bubblewrap 执行 |
 | [边缘平台](docs/guides/edge-platforms.zh-CN.md) | 树莓派 4B、Android/Termux |
 | [基准报告](docs/BENCHMARK.zh-CN.md) | 可复现测量与边界 |
 | [稳定性承诺](docs/STABILITY.zh-CN.md) | 1.x 的 SemVer 2.0.0 承诺 |

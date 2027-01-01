@@ -14,6 +14,7 @@ mod policy_cmd;
 mod redteam;
 mod registry_cmd;
 mod replay;
+mod sandbox_cmd;
 mod scan_cmd;
 mod status;
 
@@ -69,6 +70,7 @@ fn run() -> i32 {
         "replay" => replay::run(rest, lang),
         "scan-text" => scan_cmd::run(rest, lang),
         "eval-pipe" => eval_pipe::run(rest, lang),
+        "run" => sandbox_cmd::run(rest, lang),
         other => Err(CliError::arg(format!(
             "unknown command `{other}` (see `warden --help`)"
         ))),
@@ -155,6 +157,7 @@ COMMANDS:
     replay      Tiered audit log replay (Tier 1 integrity + Tier 2 policy metadata)
     scan-text   Run the deterministic input scanner (GW-017 findings) over text
     eval-pipe   (advanced) Local NDJSON stdin/stdout bridge for host bindings
+    run         OS-sandboxed command execution (v1.4, fail-closed)
 
 GLOBAL OPTIONS:
     --lang en|zh    Output language (default: en, or $NANOWARDEN_LANG)
@@ -187,6 +190,7 @@ warden — NanoWarden 本地运维命令行
     replay      分档审计回放（第 1 档完整性 + 第 2 档策略元数据）
     scan-text   对文本运行确定性输入扫描器（输出 GW-017 发现）
     eval-pipe   （高级）面向宿主绑定的本地 NDJSON stdin/stdout 管道桥
+    run         OS 沙箱命令执行（v1.4，fail-closed）
 
 全局选项:
     --lang en|zh    输出语言（默认 en，可用 $NANOWARDEN_LANG）
