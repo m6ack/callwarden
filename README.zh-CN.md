@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -31,11 +31,11 @@ NanoWarden 位于本地模型 Agent 与它的工具之间。模型可以提议�
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local，可用 --prefix 覆盖）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.4.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.4.0"
 ```
 
 **2. OpenClaw 用户：一行搞定。** 发行包已内置插件，`warden openclaw install` 一条命令完成：以 34 工具清单初始化引擎、离线安装插件（无需 `git clone`）、写好插件配置并自检加载状态。加 `--work-dir` 划出工作笼子产出目录（附只读命令白名单），加 `--slim-tools` 为本地 7B/8B 小模型收窄工具面：

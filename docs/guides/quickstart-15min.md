@@ -2,18 +2,18 @@
 
 Get from a fresh install to your first blocked decision and an anti-phishing
 confirmation card in under 15 minutes. Two paths: the OpenClaw native plugin
-(~3 min) or any MCP client (~10 min). Both start from a `v1.3.0` prebuilt
+(~3 min) or any MCP client (~10 min). Both start from a `v1.4.0` prebuilt
 package.
 
 ## 0. Install a prebuilt package (≈1 min)
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64 (default prefix ~/.local)
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.4.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64 (PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.4.0"
 ```
 
 Verify the binaries are on `PATH`:

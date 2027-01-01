@@ -1,4 +1,4 @@
-//! T052 cross-process audit-append concurrency regression (T051 §3.3):
+//! Cross-process audit-append concurrency regression:
 //! eight parallel `warden eval-pipe` processes append to ONE audit file at
 //! the same time. The per-append `<audit_log>.lock` + live-tail re-chain
 //! must yield exactly one complete JSONL line per decision, no glued

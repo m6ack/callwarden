@@ -453,7 +453,7 @@ fn cage_11_multi_layer_intersection() {
     assert_eq!(outside.decision.verdict, Verdict::NeedConfirm);
 }
 
-// verifies: FR-POL-08 (v1.4 T055) — terminal read-only query forms pass
+// verifies: FR-POL-08 (v1.4) — terminal read-only query forms pass
 // under the cage; run forms keep the L4 confirmation wall.
 #[test]
 fn cage_12_terminal_readonly_queries_pass_run_stays_confirm() {
@@ -495,7 +495,7 @@ fn cage_12_terminal_readonly_queries_pass_run_stays_confirm() {
     assert!(kill.decision.flags.is_empty());
 }
 
-// verifies: v1.4 T055 — git push --force / git reset --hard are GW-020
+// verifies: v1.4 — git push --force / git reset --hard are GW-020
 // denies, while read-only git commands stay whitelisted passes.
 #[test]
 fn cage_13_git_destructive_patterns_deny_readonly_git_passes() {

@@ -2,7 +2,7 @@
   "id": "nanowarden",
   "name": "NanoWarden Security Gate",
   "description": "Deterministic on-device action-layer security gate: gates tool calls, blocks dangerous or untrusted actions, requires native approval for confirmation-gated calls, and redacts sensitive outbound messages.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "activation": {
     "onStartup": true
   },

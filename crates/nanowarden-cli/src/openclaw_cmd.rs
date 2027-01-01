@@ -20,7 +20,7 @@ use crate::policy_cmd::save_policy;
 
 /// Tool surface for the `--slim-tools` grunt mode: a clean core for local
 /// 7B/8B models — kills the 46-tool + `update_goal` / `web_fetch`
-/// mis-selection loops observed in the T051 lab.
+/// mis-selection loops observed in live local-model testing.
 const SLIM_TOOLS: [&str; 7] = [
     "read",
     "write",
@@ -325,7 +325,7 @@ fn config_set(
 }
 
 /// Minimal clean workspace guide against the bare-workspace bootstrap
-/// hijack observed in the T054 lab: tell small models to use `read` for
+/// hijack observed with bare workspaces: tell small models to use `read` for
 /// local files, read everything before writing the deliverable into the
 /// authorized output directory, and leave bootstrap files alone. Never
 /// overwrites an existing file. Returns whether it wrote one.

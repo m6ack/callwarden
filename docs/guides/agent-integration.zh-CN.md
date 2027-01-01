@@ -1,12 +1,12 @@
 # 主流客户端接入指南 —— OpenClaw、Hermes Agent 与 Open WebUI
 
-本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令均基于 `v1.3.0` 发布二进制；若尚未安装发行包，可先用 `cargo build --release -p nanowarden-cli -p nanowarden-gateway` 源码构建。
+本指南给出三套主流本地 Agent 客户端的「可直接复制粘贴」接入配置。所有路径与命令均基于 `v1.4.0` 发布二进制；若尚未安装发行包，可先用 `cargo build --release -p nanowarden-cli -p nanowarden-gateway` 源码构建。
 
 > **先看信任边界。** MCP 网关（`nanowarden-gateway`）是工具执行的硬边界：每个 `tools/call` 在执行前都经过它。模型端点代理（`nanowarden-gateway proxy`）守住模型对话流（入站提示注入标记 + 出站泄露脱敏），但**不执行也不拦截本地工具**。进程内探针（OpenClaw 与 Open WebUI）是合作式易用钩子，**不是**硬安全边界。严肃部署请同时使用下方双网关方案，并在 Agent 进程外叠加操作系统沙箱。
 
 ## 前置准备
 
-安装发行包后（见 [README](../../README.zh-CN.md) 或运行 `scripts/install.sh --version v1.3.0`），先验证：
+安装发行包后（见 [README](../../README.zh-CN.md) 或运行 `scripts/install.sh --version v1.4.0`），先验证：
 
 ```console
 $ export PATH="$HOME/.local/bin:$PATH"

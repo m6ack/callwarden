@@ -2,13 +2,13 @@
 //! line-per-entry storage with the durability two-mode, tail-resume on
 //! restart and fail-closed routing on write faults (bottom line 4).
 //!
-//! v1.4 (T052): every append serializes against *other processes* on the
+//! v1.4: every append serializes against *other processes* on the
 //! same audit file through an exclusive lock on `<audit_log>.lock`
 //! (`flock(LOCK_EX)` on Unix, `LockFileEx` on Windows via `std`'s
 //! `File::lock`). Inside that critical section the sink re-reads the file
 //! tail and re-chains the entry onto it before the single full-line write —
 //! concurrent `eval-pipe`/gateway processes can therefore interleave
-//! freely without ever forking the hash chain (T051 regression: parallel
+//! freely without ever forking the hash chain (observed regression: parallel
 //! tool calls chained two entries onto the same predecessor and broke
 //! `warden replay`).
 
@@ -105,7 +105,7 @@ impl AuditSink for JsonlAuditSink {
                 return;
             }
         };
-        // Cross-process exclusive lock (T051: parallel tool calls from the
+        // Cross-process exclusive lock (parallel tool calls from the
         // host spawn concurrent `eval-pipe` processes on one audit file).
         if lock_file.lock().is_err() {
             self.faulted.store(true, Ordering::SeqCst);
@@ -183,7 +183,7 @@ pub fn last_entry_hash(path: &Path) -> Result<Option<String>, String> {
 /// the last few KiB of the log and chains onto the last *valid* record,
 /// walking back over at most one incomplete trailing fragment (a writer
 /// killed mid-line never wedges the chain — the previous complete entry
-/// stays the resume point, per the T052 lock contract).
+/// stays the resume point, per the v1.4 lock contract).
 fn tail_entry_hash(path: &Path) -> Result<Option<String>, String> {
     let len = match std::fs::metadata(path) {
         Ok(meta) => meta.len(),
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn append_rechains_onto_live_tail_across_foreign_writers() {
-        // Simulate the T051 race deterministically: a foreign process
+        // Simulate the cross-writer race deterministically: a foreign process
         // extends the chain between two appends of this sink. The sink
         // must chain onto the *live file tail*, not its stale in-memory
         // hint, or the second entry forks the chain.

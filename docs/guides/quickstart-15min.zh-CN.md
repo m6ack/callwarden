@@ -1,16 +1,16 @@
 # NanoWarden 15 分钟上手指南
 
-从全新安装到第一次拦截决策与防骗因果确认卡片，全程 15 分钟内完成。两条路径：OpenClaw 原生插件（约 3 分钟）或任意 MCP 客户端（约 10 分钟）。两条路径都从 `v1.3.0` 预编译包开始。
+从全新安装到第一次拦截决策与防骗因果确认卡片，全程 15 分钟内完成。两条路径：OpenClaw 原生插件（约 3 分钟）或任意 MCP 客户端（约 10 分钟）。两条路径都从 `v1.4.0` 预编译包开始。
 
 ## 0. 安装预编译包（约 1 分钟）
 
 ```console
 # macOS arm64 / Linux x86_64 或 arm64（默认安装到 ~/.local）
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.3.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.4.0
 $ export PATH="$HOME/.local/bin:$PATH"
 
 # Windows x64（PowerShell 5.1+ / 7+）
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.3.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.4.0"
 ```
 
 确认二进制已进 `PATH`：

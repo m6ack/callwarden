@@ -101,7 +101,7 @@ pub fn cage_outcome(
     if COMMAND_TOOLS.contains(&tool) {
         // OpenClaw 2026's `terminal` tool also has read-only query forms
         // (`{"action":"list"}`) with no `command` payload; they were stuck
-        // at the L4 confirmation wall in the T054 lab.
+        // at the L4 confirmation wall in live testing.
         if let Some(flag) = terminal_readonly_outcome(&cages, normalized_args) {
             return Some(flag);
         }
@@ -187,7 +187,7 @@ fn is_absolute_path(path: &str) -> bool {
             && (normalized.as_bytes()[2] == b'/'))
 }
 
-/// Read-only `terminal` query authorization (v1.4, T054 follow-up): an
+/// Read-only `terminal` query authorization (v1.4): an
 /// action-only envelope with no executable payload field. Any `command` /
 /// `input` / `script` field, any action outside the frozen readonly set,
 /// or any sensitive fragment in the remaining arguments voids the cage

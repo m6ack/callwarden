@@ -1,9 +1,9 @@
-//! T056 real escape-prevention tests for `warden run --sandbox`.
+//! Real escape-prevention tests for `warden run --sandbox`.
 //!
 //! Cross-platform checks cover the fail-closed argument validation and
 //! `--dry-run` (no execution). On macOS the suite runs the REAL
 //! Seatbelt sandbox and asserts the kernel-level guarantees from the
-//! T056 order: cage writes land, outside writes are denied without
+//! Contract: cage writes land, outside writes are denied without
 //! creating the file, `.env` reads are denied, and public network
 //! attempts are refused by the kernel while loopback stays usable.
 

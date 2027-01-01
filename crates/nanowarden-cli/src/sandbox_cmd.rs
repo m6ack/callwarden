@@ -141,7 +141,7 @@ fn home_dir() -> Result<PathBuf, CliError> {
     )))
 }
 
-/// macOS Seatbelt profile. Semantics verified live (T056 lab):
+/// macOS Seatbelt profile. Semantics verified live:
 /// cage writes land, sibling writes fail with `Operation not permitted`,
 /// `.env`/`.env.production`/`cage.env` reads are all denied, loopback
 /// connections get `Connection refused` (allowed to attempt) while public

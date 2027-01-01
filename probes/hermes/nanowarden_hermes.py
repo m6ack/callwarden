@@ -1,6 +1,6 @@
 """NanoWarden native probe for Hermes Agent (FR-PROBE-01/12).
 
-version: 1.3.0
+version: 1.4.0
 
 A zero-dependency Python 3.9+ probe that mounts the NanoWarden deterministic
 gate on Hermes Agent's tool-call, tool-result, inbound-message and

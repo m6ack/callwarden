@@ -4,6 +4,52 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.4.0] - 2027-01-02
+
+### Added
+
+- **Cross-process safe audit chain.** Every `warden eval-pipe` / gateway
+  process now serializes audit appends through an exclusive
+  `<audit_log>.lock` and re-chains each entry onto the live file tail
+  inside the critical section. Parallel tool calls (the normal case for
+  real agent hosts) no longer glue JSONL lines or fork the hash chain —
+  `warden replay` stays `Chain: Valid` under concurrent load.
+- **Task Cage (`task_cage` in `policy-v1`, 100% backward compatible).**
+  Explicit operator pre-authorization for local grunt-work: writes
+  strictly inside `write_dirs` and whitelisted read-only commands upgrade
+  a merged `need_confirm` to a bare `allow` (audit-flagged
+  `task_cage_write` / `task_cage_readonly`) under five frozen conditions
+  — outside the cage, on taint, on honeypots, on explicit denies and on
+  injection evidence everything tightens exactly as before. Token-level
+  read-only parsing rejects pipes, redirects, substitution and chaining;
+  OpenClaw `terminal` read-only query forms (`{"action":"list"}`) are
+  covered. Manage with `warden cage show/add-dir/enable-readonly/clear`.
+- **One-line OpenClaw integration.** The release archive bundles the
+  native plugin (`share/nanowarden/probes/openclaw`) and
+  `warden openclaw install` performs backup → engine init → offline
+  plugin install → config wiring → load self-check in one command (no
+  `git clone`); `--work-dir` carves a Task Cage output directory with the
+  read-only whitelist, `--slim-tools` narrows the agent tool surface for
+  local 7B/8B models, `--init-workspace` drops a minimal `AGENTS.md`
+  guide, plus `status` / `uninstall` with a 10-second rollback path.
+- **Container-free OS sandbox: `warden run --sandbox`.** Execute one
+  command under macOS Seatbelt or Linux Bubblewrap with a fixed posture —
+  credential surfaces (`.ssh` / `.aws` / `.gnupg`) and every `.env*` file
+  unreadable, writes confined to the declared `--write-dir`s, network
+  loopback-only unless `--allow-net`. Fail-closed everywhere: a missing
+  sandbox binary or an unsupported OS is a hard error, never a bare run.
+- **Git destruction detection.** `git push --force` / `git push -f` /
+  `git reset --hard` join the built-in dangerous-command set (`GW-020`);
+  ordinary git workflows stay unaffected.
+
+### Changed
+
+- Probe host-path facts anchor to the agent workspace (from the plugin
+  `workspace` config or the active OpenClaw config) instead of the
+  gateway process cwd, and the cage accepts absolute arguments backed by
+  pairing realpath facts — workspace-relative writes and macOS
+  `/tmp` ↔ `/private/tmp` aliases now authorize correctly.
+
 ## [1.3.0] - 2026-12-30
 
 ### Changed
