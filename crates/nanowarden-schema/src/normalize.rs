@@ -14,6 +14,21 @@ pub fn normalize_string(s: &str) -> String {
     stripped.nfc().collect()
 }
 
+/// Compatibility fold for security matching (honeypots, resource globs):
+/// NFKC folds visually equivalent confusables (fullwidth letters,
+/// halfwidth forms, superscripts) and invisible zero-width joiners are
+/// stripped, so `/x／．ｅｎｖ` and `.e\u{200b}nv` cannot smuggle a
+/// honeypot path past a glob. Only ever tightens matching — an allow
+/// decision that relied on an unfolded string keeps working because the
+/// folded form matches strictly more honeypot shapes.
+pub fn normalize_compat(s: &str) -> String {
+    let stripped: String = s
+        .chars()
+        .filter(|&c| !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}'))
+        .collect();
+    stripped.nfkc().collect()
+}
+
 /// Fold `.` and `..` segments lexically and collapse repeated separators.
 /// Leading `..` segments that would escape a *relative* path are kept
 /// (they carry information); on an absolute path they clamp to the root.

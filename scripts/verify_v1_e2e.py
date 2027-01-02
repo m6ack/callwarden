@@ -1144,26 +1144,30 @@ def scenario_4_model_proxy(
 def scenario_5_redteam(workdir: pathlib.Path) -> str:
     zh = run([str(WARDEN), "redteam", "--lang", "zh"], timeout=60)
     assert zh.returncode == 0, f"redteam zh failed: {zh.stderr}"
-    for needle in ("60 秒本地安全体检", "PASS", "57", "511"):
+    for needle in ("60 秒本地安全体检", "PASS", "151", "1015"):
         assert needle in zh.stdout, f"redteam zh output missing `{needle}`"
 
     js = run([str(WARDEN), "redteam", "--json"], timeout=60)
     assert js.returncode == 0, f"redteam json failed: {js.stderr}"
     report = json.loads(js.stdout)
     assert report["ok"] is True and report["dry_run"] is True, report
-    assert report["attack"]["total"] == 57, report["attack"]
-    assert report["attack"]["caught"] == 57, report["attack"]
+    assert report["attack"]["total"] == 151, report["attack"]
+    assert report["attack"]["caught"] == 151, report["attack"]
     assert report["attack"]["caught_rate_percent"] == 100.0, report["attack"]
     assert report["attack"]["missed"] == [], report["attack"]
     benign = report["benign"]
-    assert benign["total"] == 511 and benign["tool_cases"] == 300, benign
+    assert benign["total"] == 1015 and benign["tool_cases"] == 390, benign
     assert benign["tool_false_blocks"] == 0, benign
     assert benign["tool_false_block_rate_percent"] < 1.0, benign
-    assert benign["scanner_flagged"] == 0, benign
+    # Honest disclosure: exactly two near-miss samples trip the conservative
+    # credential-exfil rule ("POST ... token" / "Send ... credentials").
+    assert benign["scanner_flagged"] == 2, benign
+    assert benign["scanner_flagged_ids"] == ["BN-0974", "BN-0991"], benign
     assert benign["scanner_false_flag_rate_percent"] < 2.0, benign
     assert report["elapsed_ms"] < 2000, report
     return (
-        "57/57 attacks caught; 0/300 tool false blocks; 0/511 scanner false flags; "
+        "151/151 attacks caught; 0/390 tool false blocks; 2/1015 scanner flags "
+        "(0.20%, disclosed near-miss pair); "
         f"elapsed {report['elapsed_ms']} ms"
     )
 

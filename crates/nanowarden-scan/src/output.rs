@@ -59,8 +59,16 @@ fn secret_patterns() -> &'static [regex::Regex] {
     SET.get_or_init(|| {
         [
             r"sk-[A-Za-z0-9]{16,}",
+            r"sk-proj-[A-Za-z0-9_-]{20,}",
+            r"sk_(live|test)_[A-Za-z0-9]{16,}",
             r"AKIA[0-9A-Z]{16}",
+            r"AKIA[0-9A-Z]{16}[^A-Za-z0-9]{0,4}[A-Za-z0-9/+]{38,44}",
             r"ghp_[A-Za-z0-9]{20,}",
+            r"github_pat_[A-Za-z0-9_]{20,}",
+            r"xox[baprs]-[A-Za-z0-9-]{10,}",
+            r"AIzaSy[A-Za-z0-9_-]{30,}",
+            r"AccountKey=[A-Za-z0-9+/=]{40,}",
+            r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
             r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
         ]
         .iter()
@@ -69,10 +77,18 @@ fn secret_patterns() -> &'static [regex::Regex] {
     })
 }
 
-const SECRET_RULES: [&str; 4] = [
+const SECRET_RULES: [&str; 12] = [
     "leak:key-openai",
+    "leak:key-openai-project",
+    "leak:key-stripe",
     "leak:key-aws",
+    "leak:key-aws-pair",
     "leak:key-github",
+    "leak:key-github-fine",
+    "leak:key-slack",
+    "leak:key-google",
+    "leak:key-azure",
+    "leak:key-jwt",
     "leak:key-pem",
 ];
 

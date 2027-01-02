@@ -135,6 +135,18 @@ fn unix_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// Canonical HOME for sandbox deny subpaths: macOS `$TMPDIR`/`$HOME`
+/// segments traverse symlinks (`/var` → `/private/var`), and a deny
+/// subpath pointing at the un-resolved form never matches the kernel's
+/// resolved vnode path — leaving `~/.ssh` readable (found by the escape
+/// matrix). Canonicalize when the directory exists.
+fn canonical_home() -> PathBuf {
+    match home_dir() {
+        Ok(home) => std::fs::canonicalize(&home).unwrap_or(home),
+        Err(_) => PathBuf::from("/root"),
+    }
+}
+
 fn home_dir() -> Result<PathBuf, CliError> {
     for key in ["HOME", "USERPROFILE"] {
         if let Ok(value) = std::env::var(key) {
@@ -271,12 +283,12 @@ fn print_plan(plan: &SandboxPlan, lang: Lang) {
     }
     match os {
         "macos" => {
-            let home = home_dir().unwrap_or_else(|_| PathBuf::from("$HOME"));
+            let home = canonical_home();
             println!("--- seatbelt profile ---");
             print!("{}", seatbelt_profile(plan, &home));
         }
         "linux" => {
-            let home = home_dir().unwrap_or_else(|_| PathBuf::from("$HOME"));
+            let home = canonical_home();
             println!("--- bwrap argv ---");
             println!("{:?}", bwrap_argv(plan, &home));
         }
@@ -319,7 +331,7 @@ fn execute_seatbelt(plan: &SandboxPlan, lang: Lang) -> CliResult {
         };
         return Err(CliError::fail(message));
     }
-    let home = home_dir()?;
+    let home = canonical_home();
     let profile = seatbelt_profile(plan, &home);
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -350,7 +362,7 @@ fn execute_bwrap(plan: &SandboxPlan, lang: Lang) -> CliResult {
             "PATH 上找不到 bwrap（Bubblewrap）——拒绝裸执行（fail-closed）。请先安装，例如 `apt install bubblewrap` 或 `dnf install bubblewrap`。",
         )),
     })?;
-    let home = home_dir()?;
+    let home = canonical_home();
     let argv = bwrap_argv(plan, &home);
     let mut command = Command::new(bwrap);
     command.args(&argv);

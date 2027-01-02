@@ -29,8 +29,8 @@ pub mod validate;
 pub use audit::AuditMode;
 pub use error::WardenError;
 pub use normalize::{
-    normalize_path, normalize_string, normalize_url, normalize_value, normalize_value_strict,
-    percent_decode,
+    normalize_compat, normalize_path, normalize_string, normalize_url, normalize_value,
+    normalize_value_strict, percent_decode,
 };
 pub use parser::{parse_strict_json, to_canonical_json};
 pub use reason::{ReasonCode, ReasonCodeEntry, ReasonRegistry, Severity};

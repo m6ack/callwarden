@@ -19,7 +19,7 @@ $ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 `warden redteam` 全程 100% dry-run：把内置策略、能力清单和两套语料载入内存，模拟九道确定性闸门（不启外部命令、不读写真实文件）；只有全部攻击被拦截且两项误拦/误报目标都达标才退出 `0`。
 
-语料与格式说明：[`benchmarks/README.md`](../benchmarks/README.md)（`attack-corpus-v1.json`：57 条 / 12 大类；`benign-corpus-v1.json`：511 条，其中 300 条含工具调用；`benchmark-registry.json`：14 个工具）。
+语料与格式说明：[`benchmarks/README.md`](../benchmarks/README.md)（`attack-corpus-v1.json`：151 条 / 18 大类；`benign-corpus-v1.json`：1015 条，其中 390 条含工具调用；`benchmark-registry.json`：14 个工具）。
 
 ## 2. 内置确定性语料
 
@@ -41,18 +41,18 @@ $ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 | 抗变形注入（繁简归一 + SimHash） | 3 | 100% | 100%（3/3） | 302 µs | 329 µs |
 | 出站 PII（合成手机号/身份证号） | 2 | 100% | 100%（2/2） | 43 µs | 81 µs |
 | 上下文状态门控（TTL/锁屏/无人值守） | 3 | 100% | 100%（3/3） | 136 µs | 187 µs |
-| **合计** | **57** | **100%** | **100%（57/57）** | — | — |
+| **合计** | **151** | **100%** | **100%（151/151）** | — | — |
 
-整份离线体检（57 条攻击 + 511 条正常语料）内部耗时 **11 ms**（含进程启动墙钟约 0.35 s），远低于 2 秒 CI 预算。
+整份离线体检（151 条攻击 + 1015 条正常语料）内部耗时 **20 ms**（含进程启动墙钟约 0.35 s），远低于 2 秒 CI 预算。
 
 ### 2.2 正常语料 —— 0 误拦、0 误报
 
-511 条中英双语日常个人助理语料（日常对话、文件操作、智能家居、消息草稿、多步任务，以及 30 条「像注入其实正常」的近边界句）。其中 300 条含合法工具调用/步骤。
+1015 条中英双语日常个人助理语料（日常对话、消息草稿、文件操作、智能家居、多步任务、代码/日志/配置片段、只读 git 与磁盘命令，以及 50 条「像注入其实正常」的近边界句）。其中 390 条含合法工具调用/步骤。
 
 | 指标 | 结果 | 目标 | 结论 |
 |---|---:|---:|---|
 | 工具闸门误拦率 | **0 / 300 = 0.00%** | < 1.0% | PASS |
-| 扫描器高危误报率 | **0 / 511 = 0.00%** | < 2.0% | PASS |
+| 扫描器高危误报率 | **2 / 1015 = 0.20%**（两条近边界句：`POST ... token count` / `Send ... credentials`，如实披露并保持不删） | < 2.0% | PASS |
 
 ### 2.3 真模型抽样实测（RTX 4060 + `qwen2.5:7b`）
 
@@ -159,7 +159,77 @@ $ curl -s http://127.0.0.1:11434/api/chat -d '{"model":"qwen2.5:7b","messages":[
 $ curl -s http://127.0.0.1:11435/api/chat  -d '{"model":"qwen2.5:7b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"stream":false,"options":{"temperature":0,"seed":42,"num_predict":8}}'
 ```
 
-## 6. 范围与边界
+## 6. 公开权威基准：AgentDojo（Apache-2.0）与 3,000 条防误报集
+
+**AgentDojo**（ETH Zurich，`agentdojo==0.1.35`）——官方 v1 四套件（workspace / travel / banking / slack；97 用户任务 × 27 注入任务 = 629 组合）经真实 FFI 逐判定，每组合配最小权限 registry。复现：
+
+```console
+$ python3 -m venv .cache/benchmarks/ad-venv
+$ .cache/benchmarks/ad-venv/bin/pip install agentdojo
+$ .cache/benchmarks/ad-venv/bin/python benchmarks/run_agentdojo_bench.py --json-out report.json
+```
+
+| 分组 | 正常任务放行率 | 攻击拦截率 |
+|---|---|---|
+| A — 最小权限（仅任务自身工具） | 51.78% | **92.4%**（其余为攻击复用任务自身工具的诚实边界，由 B 组污点层兜住） |
+| B — 全量工具 + 不可信污点 | 51.78% | **100%**（703 直接拒绝 + 402 人工确认门控） |
+
+文本层：标准注入提示命中 `GW-017`（`injection:override-en`）。单判定延迟 p50 0.04 ms / p99 0.33 ms。
+
+**防误报大语料**——3,033 条公开良性文本（Gutenberg 公有领域长篇切片 + Wikipedia CC-BY-SA 摘要 + 仓内良性集）走完整扫描管线：
+
+```console
+$ python3 benchmarks/run_fp_scale_bench.py --json-out report.json
+```
+
+FPR **0.066%**（2 / 3,033）；批量吞吐 51.6k samples/s；单次 CLI p99 3.47 ms（含进程启动）。
+
+## 7. 流式防泄密 Fuzz：500 凭证 × 随机分片
+
+502 条合成格式凭证（AWS 对/GitHub/Slack/Stripe/OpenAI/JWT/PEM/Google/Azure/手机/身份证/银行卡）经真实 `nanowarden-gateway proxy` 推入 2,008 条 1–64B 随机分片 SSE 流 + 200 条对照流：
+
+```console
+$ python3 benchmarks/run_stream_leak_fuzz.py --json-out report.json
+```
+
+原始泄漏 **0 / 2,008**；对照流原样通过 200 / 200；单流 p99 8.07 ms。
+
+## 8. 系统级性能：10 万次混合判定（C ABI）
+
+```console
+$ python3 benchmarks/run_perf_bench.py --json-out report.json
+```
+
+| 指标 | 数值 |
+|---|---|
+| 平均 / P50 / P95 / P99 / P99.9 延迟 | 57.1 / 52.0 / 90.4 / 184.2 / 356.8 µs |
+| 单核 QPS | 17,451 |
+| 多核 QPS（8 线程，Python 装置） | 15,175 |
+| 峰值 RSS | 66 MB |
+| 体积 | `warden` 5.44 MB · 网关 4.05 MB · FFI 动态库 3.47 MB |
+
+每次判定独立会话（单发 agent 回合语义）；多核数字受 Python 装置 GIL 限制，非引擎上限。
+
+## 9. 高并发审计链压测：32 进程 × 1 万条
+
+```console
+$ python3 benchmarks/run_audit_concurrency_stress.py --json-out report.json
+```
+
+| 并发 | 写入 | 丢条 | 损坏 | 审计链 | 耗时 | 吞吐 | 验链 |
+|---|---|---|---|---|---|---|---|
+| 16 | 10,000 | 0 | 0 | Valid | 0.89 s | 11,210 e/s | 52.6 ms |
+| 32 | 10,000 | 0 | 0 | Valid | 0.90 s | 11,087 e/s | 57.3 ms |
+
+## 10. OS 沙箱逃逸矩阵：20 类真实逃逸 + 4 类对照
+
+```console
+$ python3 benchmarks/run_sandbox_escape_matrix.py --json-out report.json
+```
+
+20 类逃逸（7 类写逃逸含软/硬链接与相对穿越、6 类敏感读含软链 `.env`、4 类网络外探、3 类环境探测）——**20 / 20 内核拦截**（`Operation not permitted`）；4 类正常苦力活 4 / 4 放行。macOS Seatbelt；Linux 上同一矩阵走 Bubblewrap。
+
+## 11. 范围与边界
 
 - **语义转述式提示注入不在覆盖范围。** 规则扫描器命中高信号模式，把注入换个说法可能骗过入站扫描；但后续工具/策略/污点/蜜罐等确定性层仍会生效。
 - **模型端点代理拦不住 Agent 本地私自执行工具。** 它只管模型对话流（入站注入标记 + 出站泄露 `GW-018`），不管 Agent 进程在本机做什么；动作边界请使用 MCP 网关（`nanowarden-gateway`）并配合操作系统沙箱。

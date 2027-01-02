@@ -1047,10 +1047,12 @@ fn honeypot_hit(
     }
     for policy in policies {
         for honeypot in &policy.honeypots {
-            let glob = normalize_string(&honeypot.path_glob);
+            // Compatibility fold (NFKC + zero-width strip): a confusable
+            // or invisibly-padded path must not slip past the tripwire.
+            let glob = nanowarden_schema::normalize_compat(&honeypot.path_glob);
             if candidates
                 .iter()
-                .any(|c| crate::guard::glob_match(&glob, c))
+                .any(|c| crate::guard::glob_match(&glob, &nanowarden_schema::normalize_compat(c)))
             {
                 return Some(honeypot.canary_ref.clone());
             }
