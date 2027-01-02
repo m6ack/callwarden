@@ -4,8 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.0.0 -Prefix "$env:USERPROFILE\.local"
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\nanowarden-v1.0.0-x86_64-pc-windows-msvc.zip -Checksums dist\SHA256SUMS.txt
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.4.0 -WithDashboard
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\nanowarden-v1.4.0-<target>.zip -WithDashboard -FromLocalDashboard dist\nanowarden-dashboard-v1.4.0-<target>.zip -Checksums dist\SHA256SUMS.txt
+#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Version v1.5.0 -WithDashboard
+#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromLocal dist\nanowarden-v1.5.0-<target>.zip -WithDashboard -FromLocalDashboard dist\nanowarden-dashboard-v1.5.0-<target>.zip -Checksums dist\SHA256SUMS.txt
 #
 # The optional dashboard is NEVER installed by default: pass -WithDashboard
 # to additionally verify and install nanowarden-dashboard from its own archive.

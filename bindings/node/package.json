@@ -1,6 +1,6 @@
 {
   "name": "nanowarden",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Zero-dependency Node.js binding for the NanoWarden deterministic on-device agent security gate (persistent local `warden eval-pipe` NDJSON bridge by default; optional koffi C-ABI hook).",
   "type": "module",
   "main": "./index.mjs",

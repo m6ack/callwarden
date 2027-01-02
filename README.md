@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -35,12 +35,12 @@ and the OpenClaw plugin ships inside the package (no `git clone` needed):
 
 ```console
 # macOS (arm64) / Linux (x86_64, arm64) — installs to ~/.local/bin
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.4.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.5.0
 $ export PATH="$HOME/.local/bin:$PATH"
 # Want the local read-only dashboard? Append: --with-dashboard
 
 # Windows (x64, PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.4.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.5.0"
 ```
 
 ### See 151/151 attacks blocked in 5 seconds

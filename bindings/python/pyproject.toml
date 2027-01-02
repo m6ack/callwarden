@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nanowarden"
-version = "1.4.0"
+version = "1.5.0"
 description = "Zero-dependency Python binding for the NanoWarden deterministic on-device agent security gate (ctypes over the frozen nw_* C ABI)."
 readme = "README.md"
 requires-python = ">=3.9"

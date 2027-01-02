@@ -2,7 +2,7 @@
 
 title: NanoWarden Guard
 author: NanoWarden contributors
-version: 1.4.0
+version: 1.5.0
 
 A zero-dependency Open WebUI Filter plugin that mounts the NanoWarden
 deterministic gate on Open WebUI's message lifecycle:

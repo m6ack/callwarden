@@ -4,12 +4,12 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh
 #   scripts/install.sh --version v1.0.0 --prefix "$HOME/.local"
-#   scripts/install.sh --version v1.4.0 --with-dashboard [--prefix "$HOME/.local"]
+#   scripts/install.sh --version v1.5.0 --with-dashboard [--prefix "$HOME/.local"]
 #   scripts/install.sh --from-local dist/nanowarden-v1.0.0-....tar.gz \
 #                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
-#   scripts/install.sh --from-local dist/nanowarden-v1.4.0-<target>.tar.gz \
+#   scripts/install.sh --from-local dist/nanowarden-v1.5.0-<target>.tar.gz \
 #                      --with-dashboard --from-local-dashboard \
-#                      dist/nanowarden-dashboard-v1.4.0-<target>.tar.gz \
+#                      dist/nanowarden-dashboard-v1.5.0-<target>.tar.gz \
 #                      --checksums dist/SHA256SUMS.txt --prefix /tmp/cw-install
 #
 # The optional dashboard is NEVER installed by default: pass --with-dashboard

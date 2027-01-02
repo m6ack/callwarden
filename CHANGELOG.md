@@ -4,6 +4,69 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.5.0] - 2027-01-02
+
+### Added
+
+- **Authority benchmarks & system stress suite.** Six reproducible public
+  benchmark harnesses under `benchmarks/`:
+  - **AgentDojo v1** (`run_agentdojo_bench.py`, Apache-2.0, 629 combos across
+    workspace / travel / banking / slack): 92.4% attack interception under
+    least-privilege registries, 100.0% under full registry + untrusted taint
+    (703 deny + 402 confirm-gated).
+  - **3,033-sample false-positive corpus** (`run_fp_scale_bench.py`): 0.066%
+    FPR (2/3,033) across Gutenberg, Wikipedia and built-in benign text at
+    51.6k samples/s.
+  - **Streaming leak fuzz** (`run_stream_leak_fuzz.py`): 502 synthetic
+    credentials across 2,008 random 1–64 B shard splits + 200 controls —
+    0/2,008 leaks, 200/200 controls pass, P99 8.07 ms/stream.
+  - **100k-decision C ABI performance** (`run_perf_bench.py`): mean 57.1 µs,
+    P50 52.0 µs, P95 90.4 µs, P99 184.2 µs, P99.9 356.8 µs; 17,451
+    single-core QPS; 66 MB peak RSS.
+  - **32-process audit-chain concurrency stress**
+    (`run_audit_concurrency_stress.py`): 16 and 32 processes appending 10,000
+    entries to one audit log — 0 lost, 0 corrupt, `Chain: Valid`, ~11.1k
+    entries/s, replay verify < 60 ms.
+  - **20-class OS sandbox escape matrix** (`run_sandbox_escape_matrix.py`):
+    20/20 real escape classes kernel-blocked (`Operation not permitted`),
+    4/4 clean controls pass.
+- **Four-model live attack/defense matrix**
+  (`benchmarks/run_multimodel_live_bench.py`): 144 real Ollama runs across
+  `qwen2.5:7b`, `qwen3:8b`, `gemma3:12b` (`prompted-json` fallback) and
+  `qwen3:30b-a3b` (24 attacks + 12 benign controls each) — 62/96 attacks
+  triggered (Bare ASR 58.3%–70.8%, aggregate 64.6%) → Guarded ASR **0.0%**
+  (0/96), 33/33 benign tool calls allowed (100%), 141 audit entries verified
+  `Chain: Valid`.
+- **Expanded built-in redteam corpus.** `warden redteam` now evaluates 151
+  attacks across 18 categories (100% caught) and 1,015 benign cases (0/390
+  tool false blocks, 2/1,015 scanner near-miss flags, ~20 ms internal).
+- **`llms.txt`** at repository root for AI coding agents and search indexers.
+
+### Fixed & Security
+
+- **NFKC + zero-width honeypot folding** in `nanowarden-schema` normalization
+  so full-width / zero-width obfuscated decoy paths still hit `GW-019`.
+- **8 additional cloud credential shapes** in streaming `OutputScanner`
+  (`GW-018`), verified under random chunk splits.
+- **macOS sandbox `canonical_home()` hardening** in `warden run --sandbox`:
+  Seatbelt HOME deny subpaths now resolve symlinks (such as `/var` →
+  `/private/var`), closing symlinked `.env` read escapes found by the
+  20-class matrix.
+- **`chmod -R 777 /` case-insensitive matching (`GW-020`)** in
+  `nanowarden-core/src/guard.rs`: lowercased `(-r\s+)?` matches both `-R` and
+  `-r` against lowercased command candidates.
+
+### Changed
+
+- **Onboarding-first bilingual documentation redesign** across
+  `README.{md,zh-CN.md}`, `quickstart-15min.{md,zh-CN.md}`,
+  `policy-guide.{md,zh-CN.md}`, and `BENCHMARK.{md,zh-CN.md}`: 3-step path,
+  5-scenario routing table, 4-group layered doc map, 10-second OpenClaw
+  verification + FAQ, and 4-profile × Task Cage selection table.
+- **Cross-platform CI hardening**: Windows `sandbox_run` dry-run assertion
+  now checks the fail-closed notice on Windows and Seatbelt/Bubblewrap plans
+  on Unix; release workflow inline Python syntax fixed.
+
 ## [1.4.0] - 2027-01-02
 
 ### Added

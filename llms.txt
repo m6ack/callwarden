@@ -1,6 +1,6 @@
 # NanoWarden
 
-> Deterministic, zero-GPU action-layer security gate for local small-model AI agents (OpenClaw, Hermes Agent, Open WebUI, MCP clients, Ollama/OpenAI proxies, and embedded C/Python/Node agents).
+> Deterministic, zero-GPU action-layer security gate for local small-model AI agents (OpenClaw, Hermes Agent, Open WebUI, MCP clients, Ollama/OpenAI proxies, and embedded C/Python/Node agents). Current release: `v1.5.0`.
 
 NanoWarden sits between a local-model agent and its tools. The model may propose any action, but before execution every call crosses a nine-stage tighten-only deterministic pipeline (`ALLOW` / `DENY` / `NEED_CONFIRM`) with SHA-256 hash-chained audit logging, taint tracking, honeypot tripwires, Task Cage pre-authorization, streaming secret/PII redaction, and an optional container-free OS sandbox.
 
