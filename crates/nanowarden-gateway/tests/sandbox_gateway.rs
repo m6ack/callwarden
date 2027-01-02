@@ -12,14 +12,10 @@
 //!   3. `.env` reads are denied (`Operation not permitted`, zero secret leak),
 //!   4. outbound public network (`1.1.1.1:80`) is denied by the kernel.
 
-use std::io::{BufRead, BufReader, Write};
-#[cfg(target_os = "macos")]
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use nanowarden_gateway::config::{parse_args, ArgError};
 use nanowarden_gateway::sandbox::{SandboxError, SandboxPlan};
-use serde_json::{json, Value};
 
 fn gateway_bin() -> &'static str {
     env!("CARGO_BIN_EXE_nanowarden-gateway")
@@ -181,6 +177,11 @@ fn sandbox_plan_prepares_backend_or_fails_closed_cross_platform() {
 #[cfg(target_os = "macos")]
 mod macos_live_escape_defense {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::path::Path;
+    use std::process::Stdio;
+
+    use serde_json::{json, Value};
 
     const ALLOW_ALL_POLICY: &str = r##"{
       "schema_version": 1, "policy_id": "sandbox-e2e-allow", "revision": 1,
