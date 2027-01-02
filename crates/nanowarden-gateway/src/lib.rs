@@ -9,6 +9,7 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod alert;
 pub mod audit_store;
 pub mod config;
 pub mod confirm;
@@ -20,6 +21,7 @@ pub mod observe;
 pub mod proxy;
 pub mod sandbox;
 
+pub use alert::{AlertEvent, AlertFormat, AlertSink, WebhookUrl};
 pub use config::{ConfirmMode, FsyncMode, GatewayConfig, SandboxConfig};
 pub use confirm::{ConfirmOutcome, HoldHandle, HoldTable};
 pub use host::resolve_path_facts;

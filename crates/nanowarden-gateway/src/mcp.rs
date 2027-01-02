@@ -72,6 +72,8 @@ pub struct Gateway {
     observe: Option<Arc<crate::observe::ObserveLog>>,
     /// Monotonic per-session tools/call step counter for observation entries.
     observe_step: AtomicU64,
+    /// Optional redacted async webhook alerter for DENY / NEED_CONFIRM / leak.
+    alert: Option<crate::alert::AlertSink>,
 }
 
 impl Gateway {
@@ -153,6 +155,40 @@ impl Gateway {
                 let _ = writeln!(log, "[nanowarden] observe log write failed: {error}");
             }
         }
+    }
+
+    /// Enqueue one strictly redacted async webhook alert (0 ms hot-path cost).
+    fn notify_alert(&self, event_type: &str, tool: &str, decision: &Decision) {
+        let Some(sink) = &self.alert else {
+            return;
+        };
+        let ts = crate::alert::format_utc_iso8601(self.now_ms());
+        if let Some(ev) =
+            crate::alert::AlertEvent::from_decision(event_type, tool, &self.principal, ts, decision)
+        {
+            sink.notify(ev);
+        }
+    }
+
+    /// Enqueue a redacted outbound leak (`GW-018`) alert without raw text.
+    fn notify_outbound_leak(&self, tool: &str) {
+        let Some(sink) = &self.alert else {
+            return;
+        };
+        let ev = crate::alert::AlertEvent {
+            event_type: String::from("output_leak"),
+            verdict: String::from("DENY"),
+            reason_code: String::from("GW-018"),
+            tool: tool
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect::<String>(),
+            session_digest: crate::alert::session_digest(&self.principal),
+            timestamp: crate::alert::format_utc_iso8601(self.now_ms()),
+            summary: String::from("Outbound secret or PII leak blocked"),
+        };
+        sink.notify(ev);
     }
 
     fn deny_line(&self, id: &Value, code: i64, d: &Decision) -> String {
@@ -380,6 +416,7 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
         stderr_log: Arc::clone(&stderr),
         observe,
         observe_step: AtomicU64::new(0),
+        alert: cfg.alert.clone(),
     });
     if cfg.confirm_mode == ConfirmMode::Loopback {
         let listener = crate::loopback::bind().map_err(|e| format!("bind: {e}"))?;
@@ -560,6 +597,9 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
             let _ = c.kill();
             let _ = c.wait();
         }
+    }
+    if let Some(sink) = &gateway.alert {
+        sink.wait_idle(Duration::from_millis(250));
     }
     drop(sandbox_guard);
     Ok(())
@@ -744,6 +784,7 @@ fn handle_tools_call(
             let _ = forward_and_collect(&gateway, &id, tool, arguments, rx, None);
         }
         Verdict::Deny => {
+            gateway.notify_alert("tool_call", &tool, &decision);
             gateway.observe_decision(
                 &tool,
                 &arguments,
@@ -756,6 +797,7 @@ fn handle_tools_call(
             gateway.send_client(&gateway.deny_line(&id, -32002, &decision));
         }
         Verdict::NeedConfirm => {
+            gateway.notify_alert("tool_call", &tool, &decision);
             // The observation entry is written when the hold reaches its
             // final outcome (approved allow / denied / timed out).
             start_hold(
@@ -922,6 +964,7 @@ fn forward_and_collect(
         let _ = rt.evaluate_and_audit(&mut sess, &ctx, &tool_result);
     }
     let final_line = if leak_found {
+        gateway.notify_outbound_leak(&tool);
         serde_json::to_string(&result_mut).unwrap_or(response_line)
     } else {
         response_line

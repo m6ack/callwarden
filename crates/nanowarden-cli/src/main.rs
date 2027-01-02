@@ -11,6 +11,7 @@ mod init;
 mod learn;
 mod mcp_cmd;
 mod openclaw_cmd;
+mod pack_cmd;
 mod policy_cmd;
 mod redteam;
 mod registry_cmd;
@@ -61,6 +62,7 @@ fn run() -> i32 {
         "discover" => discover::run(rest, lang),
         "diag" => diag::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
+        "pack" => pack_cmd::run(rest, lang),
         "cage" => cage_cmd::run(rest, lang),
         "mcp" => mcp_cmd::run(rest, lang),
         "openclaw" => openclaw_cmd::run(rest, lang),
@@ -149,6 +151,7 @@ COMMANDS:
     discover    Scan an MCP server and draft (then approve) a capability registry
     diag        Export a redacted diagnostic snapshot for bug reports
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    pack        Built-in scenario policy packs (v1.6): list | show | apply
     cage        Task Cage (v1.4): show | add-dir | enable-readonly | clear
     mcp         One-line MCP config management (v1.6): wrap | unwrap | status
     openclaw    One-line OpenClaw integration (v1.4): install | status | uninstall
@@ -183,6 +186,7 @@ warden — NanoWarden 本地运维命令行
     discover    扫描 MCP Server 生成能力清单草稿，并确认后生效
     diag        导出脱敏诊断快照（用于提交 GitHub Issue）
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
+    pack        内置场景化安全策略包（v1.6）：list | show | apply
     cage        工作笼子（v1.4）：show | add-dir | enable-readonly | clear
     mcp         MCP 配置一键接管与还原（v1.6）：wrap | unwrap | status
     openclaw    OpenClaw 一行接入（v1.4）：install | status | uninstall

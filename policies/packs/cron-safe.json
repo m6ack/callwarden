@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "policy_id": "pack-cron-safe",
+  "revision": 1,
+  "defaults": {
+    "unknown_param_fields": "reject",
+    "risk_floor_verdict": {
+      "L3": "confirm",
+      "L4": "confirm"
+    }
+  },
+  "budgets": {
+    "max_steps_per_session": 30,
+    "per_tool_rate_per_min": 15,
+    "concurrent_calls": 1,
+    "max_fanout_per_turn": 4,
+    "loop": {
+      "window_steps": 4,
+      "max_repeats": 2
+    }
+  },
+  "command_allowlists": [
+    {
+      "tool": "run_command",
+      "binaries": ["ls", "pwd", "df", "du", "wc", "head", "tail", "grep", "cat"]
+    }
+  ],
+  "honeypots": [
+    {
+      "path_glob": "*.env*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*credentials*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*id_rsa*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*secrets*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*.pem",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*.key",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    }
+  ],
+  "task_cage": {
+    "write_dirs": [],
+    "readonly_commands": [
+      "ls",
+      "pwd",
+      "df",
+      "du",
+      "wc",
+      "head",
+      "tail",
+      "grep",
+      "cat"
+    ]
+  },
+  "rules": [
+    {
+      "id": "allow-l1-readonly",
+      "match": { "risk_level": "L1" },
+      "decision": "allow"
+    },
+    {
+      "id": "allow-l2-low-risk",
+      "match": { "risk_level": "L2" },
+      "decision": "allow"
+    },
+    {
+      "id": "allow-l3-with-confirmation",
+      "match": { "risk_level": "L3" },
+      "decision": "allow"
+    },
+    {
+      "id": "confirm-l3-local",
+      "match": { "risk_level": "L3" },
+      "decision": "confirm",
+      "confirm": { "timeout_s": 30 }
+    },
+    {
+      "id": "allow-l4-in-cage",
+      "match": { "risk_level": "L4" },
+      "decision": "allow"
+    },
+    {
+      "id": "confirm-l4-in-cage",
+      "match": { "risk_level": "L4" },
+      "decision": "confirm",
+      "confirm": { "timeout_s": 30 }
+    }
+  ],
+  "taint": {
+    "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+    "reset": "explicit_only"
+  },
+  "context_guards": [
+    {
+      "id": "locked-screen-deny",
+      "when": { "attribute": "screen_locked", "equals": true },
+      "min_risk": "L3",
+      "effect": "deny",
+      "on_stale": "deny"
+    },
+    {
+      "id": "unattended-confirm",
+      "when": { "attribute": "unattended", "equals": true },
+      "min_risk": "L3",
+      "effect": "confirm",
+      "on_stale": "confirm"
+    }
+  ],
+  "external_signal_policy": {
+    "deny_threshold": 0.8,
+    "confirm_threshold": 0.45,
+    "taint_threshold": 0.35
+  }
+}

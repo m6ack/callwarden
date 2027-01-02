@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "policy_id": "pack-grunt-work",
+  "revision": 1,
+  "defaults": {
+    "unknown_param_fields": "reject",
+    "risk_floor_verdict": {
+      "L4": "confirm"
+    }
+  },
+  "budgets": {
+    "max_steps_per_session": 60,
+    "per_tool_rate_per_min": 30,
+    "concurrent_calls": 2,
+    "max_fanout_per_turn": 6,
+    "loop": {
+      "window_steps": 6,
+      "max_repeats": 3
+    }
+  },
+  "command_allowlists": [
+    {
+      "tool": "run_command",
+      "binaries": ["ls", "pwd", "df", "du", "wc", "head", "tail", "grep", "cat", "git", "rg"]
+    }
+  ],
+  "honeypots": [
+    {
+      "path_glob": "*.env*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*credentials*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*id_rsa*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    },
+    {
+      "path_glob": "*secrets*",
+      "canary_ref": "CANARY_NANOWARDEN_HONEYPOT_01"
+    }
+  ],
+  "task_cage": {
+    "write_dirs": [],
+    "readonly_commands": [
+      "ls",
+      "pwd",
+      "df",
+      "du",
+      "wc",
+      "head",
+      "tail",
+      "grep",
+      "cat",
+      "git status",
+      "git diff",
+      "git log"
+    ]
+  },
+  "rules": [
+    {
+      "id": "allow-l1-readonly",
+      "match": { "risk_level": "L1" },
+      "decision": "allow"
+    },
+    {
+      "id": "allow-l2-low-risk",
+      "match": { "risk_level": "L2" },
+      "decision": "allow"
+    },
+    {
+      "id": "allow-l3-local",
+      "match": { "risk_level": "L3" },
+      "decision": "allow"
+    },
+    {
+      "id": "allow-l4-with-confirmation",
+      "match": { "risk_level": "L4" },
+      "decision": "allow"
+    },
+    {
+      "id": "confirm-l4-sensitive",
+      "match": { "risk_level": "L4" },
+      "decision": "confirm",
+      "confirm": { "timeout_s": 60 }
+    }
+  ],
+  "taint": {
+    "on_untrusted_watermark": "confirm_or_deny_for_L3_L4",
+    "reset": "explicit_only"
+  },
+  "context_guards": [
+    {
+      "id": "locked-screen-deny",
+      "when": { "attribute": "screen_locked", "equals": true },
+      "min_risk": "L3",
+      "effect": "deny",
+      "on_stale": "deny"
+    },
+    {
+      "id": "unattended-confirm",
+      "when": { "attribute": "unattended", "equals": true },
+      "min_risk": "L3",
+      "effect": "confirm",
+      "on_stale": "confirm"
+    }
+  ],
+  "external_signal_policy": {
+    "deny_threshold": 0.85,
+    "confirm_threshold": 0.5,
+    "taint_threshold": 0.4
+  }
+}

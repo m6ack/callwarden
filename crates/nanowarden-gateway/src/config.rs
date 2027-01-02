@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use crate::alert::{AlertFormat, AlertSink};
 use crate::inspector::{InspectorClient, InspectorFailMode};
 
 /// Where human confirmations happen.
@@ -54,6 +55,8 @@ pub struct GatewayConfig {
     pub inspector: Option<InspectorClient>,
     /// Optional OS-level kernel sandbox wrapping the downstream MCP server.
     pub sandbox: Option<SandboxConfig>,
+    /// Optional redacted async webhook alerter for DENY / NEED_CONFIRM events.
+    pub alert: Option<AlertSink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +88,8 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
     let mut sandbox = false;
     let mut sandbox_write_dirs: Vec<String> = Vec::new();
     let mut sandbox_allow_net = false;
+    let mut alert_webhook: Option<String> = None;
+    let mut alert_format = AlertFormat::Generic;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -237,9 +242,34 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
             "--sandbox-allow-net" => {
                 sandbox_allow_net = true;
             }
+            "--alert-webhook" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--alert-webhook requires a URL",
+                    )));
+                };
+                alert_webhook = Some(value.clone());
+                i += 1;
+            }
+            "--alert-format" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--alert-format requires generic|feishu|dingtalk|slack",
+                    )));
+                };
+                alert_format = AlertFormat::parse(value).map_err(ArgError::Invalid)?;
+                i += 1;
+            }
             other if other.starts_with("--sandbox-write-dir=") => {
                 sandbox_write_dirs
                     .push(other.trim_start_matches("--sandbox-write-dir=").to_string());
+            }
+            other if other.starts_with("--alert-webhook=") => {
+                alert_webhook = Some(other.trim_start_matches("--alert-webhook=").to_string());
+            }
+            other if other.starts_with("--alert-format=") => {
+                alert_format = AlertFormat::parse(other.trim_start_matches("--alert-format="))
+                    .map_err(ArgError::Invalid)?;
             }
             other => {
                 return Err(ArgError::Invalid(format!(
@@ -285,6 +315,8 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         ),
         None => None,
     };
+    let alert = AlertSink::from_flag_or_env(alert_webhook.as_deref(), alert_format)
+        .map_err(ArgError::Invalid)?;
     Ok(GatewayConfig {
         policy_path: policy_path.unwrap_or_else(|| PathBuf::from("policy.json")),
         registry_path: registry_path.unwrap_or_else(|| PathBuf::from("registry.json")),
@@ -299,6 +331,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         downstream,
         inspector,
         sandbox: sandbox_cfg,
+        alert,
     })
 }
 
@@ -331,6 +364,9 @@ FLAGS:\n\
     --sandbox-write-dir <dir>  Writable directory for --sandbox (repeatable; refuses\n\
                                /, $HOME, .ssh, .aws, .gnupg, .env, globs)\n\
     --sandbox-allow-net        Lift sandbox outbound network block (default: loopback only)\n\
+    --alert-webhook <url>      Optional redacted async webhook for DENY / NEED_CONFIRM\n\
+                               alerts (or env NANOWARDEN_ALERT_WEBHOOK; 2s timeout, non-blocking)\n\
+    --alert-format <fmt>       generic (default) | feishu | dingtalk | slack\n\
     --version, -V              Print version\n\
     --help, -h                 This help\n\
 \n\

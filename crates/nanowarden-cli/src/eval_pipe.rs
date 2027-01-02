@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use nanowarden_audit::chain::{verify_chain, ChainVerification};
 use nanowarden_ffi::runtime::WardenRuntime;
+use nanowarden_gateway::alert::{format_utc_iso8601, AlertEvent, AlertFormat, AlertSink};
 use nanowarden_gateway::audit_store::JsonlAuditSink;
 use nanowarden_gateway::FsyncMode;
 use nanowarden_schema::audit::{AuditEntry, AuditSink};
@@ -18,6 +19,7 @@ use nanowarden_schema::event::Event;
 use nanowarden_schema::policy::RiskLevel;
 use nanowarden_schema::state::{CompiledBundle, EvalContext, StateSnapshot};
 use serde_json::{json, Value};
+use std::time::Duration;
 
 use crate::common::{load_policy, load_registry, CliError, CliResult};
 use crate::i18n::Lang;
@@ -27,6 +29,8 @@ pub fn run(args: &[String], lang: Lang) -> CliResult {
     let mut registry_path: Option<PathBuf> = None;
     let mut audit_log: Option<PathBuf> = None;
     let mut fsync = FsyncMode::Batch;
+    let mut alert_webhook: Option<String> = None;
+    let mut alert_format = AlertFormat::Generic;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -70,6 +74,28 @@ pub fn run(args: &[String], lang: Lang) -> CliResult {
                 };
                 i += 1;
             }
+            "--alert-webhook" => {
+                alert_webhook = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| CliError::arg("--alert-webhook requires a URL"))?
+                        .clone(),
+                );
+                i += 1;
+            }
+            "--alert-format" => {
+                let value = args.get(i + 1).ok_or_else(|| {
+                    CliError::arg("--alert-format requires generic|feishu|dingtalk|slack")
+                })?;
+                alert_format = AlertFormat::parse(value).map_err(CliError::arg)?;
+                i += 1;
+            }
+            other if other.starts_with("--alert-webhook=") => {
+                alert_webhook = Some(other.trim_start_matches("--alert-webhook=").to_string());
+            }
+            other if other.starts_with("--alert-format=") => {
+                alert_format = AlertFormat::parse(other.trim_start_matches("--alert-format="))
+                    .map_err(CliError::arg)?;
+            }
             other => {
                 return Err(CliError::arg(format!(
                     "unknown argument `{other}` (see `warden eval-pipe --help`)"
@@ -78,6 +104,8 @@ pub fn run(args: &[String], lang: Lang) -> CliResult {
         }
         i += 1;
     }
+    let alerter = AlertSink::from_flag_or_env(alert_webhook.as_deref(), alert_format)
+        .map_err(CliError::arg)?;
     let policy_path = policy_path.ok_or_else(|| CliError::arg("--policy <path> is required"))?;
     let registry_path =
         registry_path.ok_or_else(|| CliError::arg("--registry <path> is required"))?;
@@ -113,21 +141,42 @@ pub fn run(args: &[String], lang: Lang) -> CliResult {
         if line.trim().is_empty() {
             continue;
         }
-        let response = handle_line(&line, &mut runtime, &mut state, &audit_faulted);
+        let response = handle_line_with_alert(
+            &line,
+            &mut runtime,
+            &mut state,
+            &audit_faulted,
+            alerter.as_ref(),
+        );
         let rendered =
             serde_json::to_string(&response).unwrap_or_else(|_| String::from("{\"ok\":false}"));
         if writeln!(stdout, "{rendered}").is_err() || stdout.flush().is_err() {
             break;
         }
     }
+    if let Some(sink) = &alerter {
+        // Bounded flush at process exit only (never on the decision hot path).
+        sink.wait_idle(Duration::from_millis(250));
+    }
     Ok(0)
 }
 
+#[cfg(test)]
 fn handle_line(
     line: &str,
     runtime: &mut WardenRuntime,
     state: &mut StateSnapshot,
     audit_faulted: &AtomicBool,
+) -> Value {
+    handle_line_with_alert(line, runtime, state, audit_faulted, None)
+}
+
+fn handle_line_with_alert(
+    line: &str,
+    runtime: &mut WardenRuntime,
+    state: &mut StateSnapshot,
+    audit_faulted: &AtomicBool,
+    alerter: Option<&AlertSink>,
 ) -> Value {
     let request = match nanowarden_schema::parse_strict_json(line.as_bytes()) {
         Ok(value) => value,
@@ -179,6 +228,22 @@ fn handle_line(
                                 "GW-016",
                                 "audit sink fault — high-risk decision fails closed",
                             );
+                        }
+                    }
+                    if let Some(sink) = alerter {
+                        let tool_name = match &event {
+                            Event::ToolCall { tool, .. } => tool.as_str(),
+                            _ => "event",
+                        };
+                        let ts = format_utc_iso8601(crate::common::now_ms());
+                        if let Some(alert_ev) = AlertEvent::from_decision(
+                            "eval_pipe",
+                            tool_name,
+                            &state.session,
+                            ts,
+                            &decision,
+                        ) {
+                            sink.notify(alert_ev);
                         }
                     }
                     json!({
@@ -255,7 +320,8 @@ warden eval-pipe — local NDJSON bridge for zero-dependency hosts (advanced)
 
 USAGE:
     warden eval-pipe --policy <path> --registry <path> [--audit-log <path>]
-                     [--fsync batch|always]
+                     [--fsync batch|always] [--alert-webhook <url>]
+                     [--alert-format generic|feishu|dingtalk|slack]
 
 Reads one request JSON per line on stdin and writes one response JSON per
 line on stdout. Local child-process pipes only — never listens on a port.
@@ -269,7 +335,8 @@ warden eval-pipe — 面向零依赖宿主的本地 NDJSON 管道桥（高级）
 
 用法:
     warden eval-pipe --policy <路径> --registry <路径> [--audit-log <路径>]
-                     [--fsync batch|always]
+                     [--fsync batch|always] [--alert-webhook <url>]
+                     [--alert-format generic|feishu|dingtalk|slack]
 
 stdin 每行一条请求 JSON，stdout 每行返回一条响应 JSON。
 仅限本机子进程 stdin/stdout 管道，绝不监听任何网络端口。
