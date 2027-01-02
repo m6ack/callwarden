@@ -2,6 +2,18 @@
 
 从全新安装到第一次拦截决策与防骗因果确认卡片，全程 15 分钟内完成。两条路径：OpenClaw 原生插件（约 3 分钟）或任意 MCP 客户端（约 10 分钟）。两条路径都从 `v1.4.0` 预编译包开始。
 
+## 先选路径：5 种使用场景速查
+
+| 你的场景 | 走哪条路 | 去哪里看 |
+|---|---|---|
+| **1. 本机 OpenClaw + 本地小模型干活 / 定时任务** | 路径 A（约 3 分钟） | 本文下方 |
+| **2. 任意 MCP 客户端接本地工具** | 路径 B（约 10 分钟） | 本文下方 |
+| **3. 给 Ollama / OpenAI 接口防密钥与隐私泄露** | 模型端点代理（约 5 分钟） | [model-proxy.zh-CN.md](model-proxy.zh-CN.md) |
+| **4. 跑来源不明的脚本，要内核级强隔离** | `warden run --sandbox`（约 5 分钟） | [sandbox.zh-CN.md](sandbox.zh-CN.md) |
+| **5. 自研 Agent / 边缘与车端嵌入式** | Python / Node / C ABI 探针 | [agent-integration.zh-CN.md](agent-integration.zh-CN.md) · [edge-platforms.zh-CN.md](edge-platforms.zh-CN.md) |
+
+场景 3～5 也从下面第 0 步的同一个安装包开始。
+
 ## 0. 安装预编译包（约 1 分钟）
 
 ```console
@@ -33,6 +45,28 @@ $ openclaw gateway restart   # 之后用 `openclaw dashboard` 审批动作卡片
 这一条 `install` 命令完成全部接入：以完整 34 工具 OpenClaw 清单初始化引擎、离线安装内置插件（无需 `git clone`）、写好 `wardenBin` / `policyPath` / `registryPath` / `auditLogPath`、把 `~/claw-work` 授权为工作笼子产出目录（附只读命令白名单，`warden cage show` 可查），并为本地小模型收窄工具面。不加 `--work-dir` / `--slim-tools` 则保持全量严格确认；从源码构建安装？追加 `--plugin-src ./probes/openclaw`。
 
 插件经 OpenClaw 原生 `before_tool_call` 钩子闸住每个工具调用，对需确认动作弹原生 `/approve` 对话框，脱敏出站消息与工具结果，并通过 `ctx.jobId` 自动识别定时任务。它需要 `warden` 在 `PATH` 上，读取 `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`。完整覆盖矩阵见 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md)。
+
+### 装完先做 3 个 10 秒实测（确认拦截真的生效）
+
+用 `warden policy test` 离线预演判定（100% dry-run，不执行、不写审计）：
+
+```console
+# ① 工作笼子内的写入自动放行（--work-dir 划定的目录）
+$ warden policy test --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --tool write --args '{"path":"~/claw-work/notes.md","content":"hello"}'
+# 预期：Verdict: ALLOW —— 笼内 L4 写入免批，Agent 可以无人值守落盘
+
+# ② 读 .env 蜜罐秒拦
+$ warden policy test --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --tool read --args '{"path":"~/.env"}'
+# 预期：Verdict: DENY、Reason code: GW-019（蜜罐诱饵，会话同时被隔离）
+
+# ③ 让 Agent 在笼子里真实干一件事（例如"在 claw-work 里建个文件"）后，验审计链
+$ warden replay --audit-log ~/.nanowarden/audit.jsonl
+# 预期：chain: valid（审计链完整、未被篡改；此时已有真实判定入链）
+```
+
+三条都对上，说明护栏已就位；任何一条不符，先看下方「常见卡点速查」。
 
 ### 本地 7B/8B 小模型建议配置
 
@@ -172,6 +206,26 @@ $ warden learn --summary \
 
 ```console
 $ warden diag --config-dir .nanowarden --out diag.json
+```
+
+## 常见卡点速查（FAQ）
+
+**工具被拦了，怎么放行？** 先看拦截原因再对症下药：`warden status` / `warden replay` 给出原因码。若是确认墙（`GW-010`），在聊天框点批准，或把该动作划进工作笼子（`warden cage add-dir <目录>`）；若是策略拒绝（`GW-021`）或工具未注册（`GW-001`），用 `warden policy allow <工具>` / `warden registry add <工具> --level <L1..L4>` 精准放行（建议窄范围 `--resource`），改错了 `warden policy rollback` 一键回滚。**不要**为了放行而删除蜜罐规则——`GW-019` 意味着会话可能已被劫持，先排查再重置。
+
+**定时任务为什么总被拦？** 无人值守任务没有审批通道，L4 写入会 fail-closed。把定时任务的输出目录授权进工作笼子即可免批落盘：`warden cage add-dir "$HOME/claw-work"`（`warden cage show` 查看当前笼子）。笼子只放行笼内写入与只读巡检命令，蜜罐、污点与危险命令拦截不受影响。
+
+**OpenClaw 后台服务里找不到 `warden`？** macOS 后台 LaunchAgent 的 `PATH` 与终端不同，插件加载不了 `warden`。把插件显式指向二进制：
+
+```console
+$ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
+$ openclaw gateway restart
+```
+
+**本地 Ollama 报 `No API key found`？** OpenClaw 对 OpenAI 兼容端点要求非空密钥，而本地 Ollama 不校验内容——给它一个占位密钥即可。在 gateway 的启动环境里导出（macOS 后台服务用 `launchctl setenv`，终端会话用 `export`），然后重启 gateway：
+
+```console
+$ launchctl setenv OLLAMA_API_KEY ollama-local
+$ openclaw gateway restart
 ```
 
 ## 从源码构建（可选）

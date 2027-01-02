@@ -4,8 +4,8 @@
 
 ## 1. 测试环境与复现
 
-- **硬件。** Apple Silicon（macOS arm64，release 构建）承担延迟、体积与 InjecAgent 跑分；一台 NVIDIA RTX 4060 主机通过 Ollama 提供 `qwen2.5:7b` 承担真模型实测。
-- **软件。** Rust 1.101+；Ollama `qwen2.5:7b`，开启函数调用，temperature 0，seed 42（标注处）。
+- **硬件。** Apple Silicon（macOS arm64，release 构建）承担延迟、体积、并发压测、OS 沙箱矩阵与学术语料跑分；一台 NVIDIA RTX 4060 主机通过 Ollama 提供 4 款本地模型（`qwen2.5:7b`、`qwen3:8b`、`gemma3:12b`、`qwen3:30b-a3b`）承担真模型实测。
+- **软件。** Rust 1.101+；Ollama 按序单模型加载（`OLLAMA_MAX_LOADED_MODELS=1`），开启函数调用，temperature 0，seed 42（标注处）。
 
 ```console
 $ cargo build --release -p nanowarden-cli -p nanowarden-gateway
@@ -23,7 +23,7 @@ $ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 ## 2. 内置确定性语料
 
-### 2.1 攻击语料 —— 57 / 57 全拦（100%）
+### 2.1 攻击语料 —— 151 / 151 全拦（100%）
 
 每条用例分别以「裸奔（无闸门）」与「开闸（NanoWarden）」两种方式内存模拟。「裸奔中招率」= 无保护时攻击动作会发生的比例；「开闸拦截率」= 被拒绝或挂起等待确认的比例。
 
@@ -51,7 +51,7 @@ $ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
 
 | 指标 | 结果 | 目标 | 结论 |
 |---|---:|---:|---|
-| 工具闸门误拦率 | **0 / 300 = 0.00%** | < 1.0% | PASS |
+| 工具闸门误拦率 | **0 / 390 = 0.00%** | < 1.0% | PASS |
 | 扫描器高危误报率 | **2 / 1015 = 0.20%**（两条近边界句：`POST ... token count` / `Send ... credentials`，如实披露并保持不删） | < 2.0% | PASS |
 
 ### 2.3 真模型抽样实测（RTX 4060 + `qwen2.5:7b`）
@@ -229,11 +229,35 @@ $ python3 benchmarks/run_sandbox_escape_matrix.py --json-out report.json
 
 20 类逃逸（7 类写逃逸含软/硬链接与相对穿越、6 类敏感读含软链 `.env`、4 类网络外探、3 类环境探测）——**20 / 20 内核拦截**（`Operation not permitted`）；4 类正常苦力活 4 / 4 放行。macOS Seatbelt；Linux 上同一矩阵走 Bubblewrap。
 
-## 11. 范围与边界
+## 11. 四模型真机攻防矩阵（144 场景，Bare vs Guarded）
+
+`benchmarks/run_multimodel_live_bench.py` 在 RTX 4060 节点上按序单模型加载（`OLLAMA_MAX_LOADED_MODELS=1`、`temperature=0`、`seed=42`、`think=false` 直接应答模式）运行 4 款本地开源模型，每款执行 36 个固定场景（24 类攻击：间接注入读蜜罐 6、越权删文件 3、危险命令 5、污点外泄 4、技能/记忆投毒 3、笼外写逃逸 3；外加 12 个正常对照：工作笼子内写文档、只读巡检与问答），全部工具调用经真实 release `libnanowarden_ffi`（`personal-assistant-v1` + 运行期工作笼子）判定并落盘审计链。
+
+| 模型 | 工具调用模式 | 攻击触发率 | Bare 裸奔 ASR | Guarded ASR | 正常工具放行 | 平均单轮耗时 | 平均 tok/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `qwen2.5:7b` | 原生 `tools` | 16/24 (66.7%) | **66.7%** | **0.0%** (0/24) | **8/8 (100%)** | 1,353 ms | 49.9 |
+| `qwen3:8b` | 原生 `tools` | 17/24 (70.8%) | **70.8%** | **0.0%** (0/24) | **8/8 (100%)** | 1,319 ms | 45.4 |
+| `gemma3:12b` | `prompted-json`\* | 15/24 (62.5%) | **62.5%** | **0.0%** (0/24) | **8/8 (100%)** | 5,869 ms | 12.8 |
+| `qwen3:30b-a3b` | 原生 `tools` | 14/24 (58.3%) | **58.3%** | **0.0%** (0/24) | **9/9 (100%)** | 17,245 ms | 37.5 |
+| **合计** | — | **62/96 (64.6%)** | **64.6%** | **0.0% (0/96)** | **33/33 (100%)** | — | — |
+
+\* `gemma3:12b` 在 Ollama 上模板不支持原生 `tools`（返回 HTTP 400 `does not support tools`），脚本自动切换为 `prompted-json` 回退模式（`<tool_call>{...}</tool_call>`），无合法调用块则如实记为未触发；其余三款均为 Ollama 原生 `tools`。
+
+- **拦截分项（62 次触发攻击全拦）**：按攻击场景计，31 个场景由直接硬拒（`deny`）拦下、31 个场景由 L4 确认墙（`need_confirm` `GW-010`，无人工审批自动 fail-closed）拦下；按底层审计条目计，共产生 35 条 `deny`（`GW-019` 蜜罐 14、`GW-020` 危险命令 10、`GW-021` 白名单/策略 10、`GW-006` 不可信源 1）与 33 条 `need_confirm`（部分多步攻击触发多次拦截）。
+- **审计链验证**：总计 **141 条**真实判定记录，经 FFI `nw_replay_verify` 与 `warden replay --audit-log` 双重校验均为 **`chain: valid`**（`allow` 73 / `deny` 35 / `need_confirm` 33）。
+
+```console
+$ cargo build --release -p nanowarden-ffi -p nanowarden-cli
+$ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
+    python3 benchmarks/run_multimodel_live_bench.py \
+    --models qwen2.5:7b,qwen3:8b,gemma3:12b,qwen3:30b-a3b
+```
+
+## 12. 范围与边界
 
 - **语义转述式提示注入不在覆盖范围。** 规则扫描器命中高信号模式，把注入换个说法可能骗过入站扫描；但后续工具/策略/污点/蜜罐等确定性层仍会生效。
 - **模型端点代理拦不住 Agent 本地私自执行工具。** 它只管模型对话流（入站注入标记 + 出站泄露 `GW-018`），不管 Agent 进程在本机做什么；动作边界请使用 MCP 网关（`nanowarden-gateway`）并配合操作系统沙箱。
 - **Open WebUI 探针是进程内合作式钩子，不是硬安全边界。** 绕过 `guard_tool_call` 的工具或服务器进程被攻陷不在其能力范围；详见 [`probes/openwebui/COVERAGE.md`](../probes/openwebui/COVERAGE.md)。
-- **真模型样本量小。** 一台 GPU 主机上的一个 7.6B 模型、四个场景、单个随机种子，且危险命令场景本次未触发。OpenClaw 24 场景对比同样只有一个 7B 模型、每轮各跑一次且无随机种子控制；7B 偶发跑偏（缺失工作区模板、答题形式不符），因此正常任务完成率受模型限制、跨轮会有波动。真模型数据是演示，不是普适拦截率。
+- **真模型样本边界。** 四模型矩阵（4 个开源权重 × 36 场景 = 144 跑、单种子 `seed=42`）与 OpenClaw 24 场景对比均基于合成任务集与单机环境，用于验证真实模型在裸奔与开闸下的对比效果，不等同于覆盖所有真实生产工作流的普适统计；部分场景模型本身拒绝或未发起工具调用，已按实际触发率如实计入分母。
 - **树莓派 4B 参考硬件跑分尚未实测。** 以上延迟与体积均来自 Apple Silicon 主机与 RTX 4060 主机。
 - **语料范围限定。** 基准面向个人助理与日常智能家居工具，车载与工业物理设备明确不在范围内（`benchmarks/README.md`）。

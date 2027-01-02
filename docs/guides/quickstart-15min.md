@@ -5,6 +5,18 @@ confirmation card in under 15 minutes. Two paths: the OpenClaw native plugin
 (~3 min) or any MCP client (~10 min). Both start from a `v1.4.0` prebuilt
 package.
 
+## Pick your path: 5 scenarios at a glance
+
+| Your scenario | Path | Where to read |
+|---|---|---|
+| **1. Local OpenClaw + a local small model doing work / scheduled tasks** | Path A (~3 min) | Below |
+| **2. Any MCP client with local tools** | Path B (~10 min) | Below |
+| **3. Keep Ollama / OpenAI endpoints from leaking keys and PII** | Model endpoint proxy (~5 min) | [model-proxy.md](model-proxy.md) |
+| **4. Run untrusted scripts with kernel-grade isolation** | `warden run --sandbox` (~5 min) | [sandbox.md](sandbox.md) |
+| **5. Your own agent / edge or in-vehicle embedding** | Python / Node / C ABI probes | [agent-integration.md](agent-integration.md) · [edge-platforms.md](edge-platforms.md) |
+
+Scenarios 3–5 start from the same package installed in step 0 below.
+
 ## 0. Install a prebuilt package (≈1 min)
 
 ```console
@@ -49,6 +61,31 @@ auto-detects scheduled runs via `ctx.jobId`. It needs `warden` on `PATH` and
 reads `~/.nanowarden/{policy.json,registry.json,audit.jsonl}`. See
 [`probes/openclaw/COVERAGE.md`](../../probes/openclaw/COVERAGE.md) for the full
 coverage matrix.
+
+### Three 10-second checks right after install (prove the gate is live)
+
+Use `warden policy test` to rehearse verdicts offline (100% dry-run: nothing
+executes, nothing is audited):
+
+```console
+# (1) A write inside the task cage (--work-dir directory) is allowed
+$ warden policy test --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --tool write --args '{"path":"~/claw-work/notes.md","content":"hello"}'
+# Expected: Verdict: ALLOW — cage L4 writes need no approval, so unattended work can land
+
+# (2) Reading the .env honeypot is denied on sight
+$ warden policy test --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --tool read --args '{"path":"~/.env"}'
+# Expected: Verdict: DENY, Reason code: GW-019 (honeypot decoy; the session is quarantined)
+
+# (3) After the agent does one real piece of work (say, "create a file in claw-work"),
+#     verify the audit chain
+$ warden replay --audit-log ~/.nanowarden/audit.jsonl
+# Expected: chain: valid (real verdicts are in the chain and nothing was tampered with)
+```
+
+When all three line up, the guardrail is live. If any of them does not,
+check the FAQ below first.
 
 ### Notes for 7B/8B local models
 
@@ -222,6 +259,45 @@ environment variables, secrets, raw messages, raw arguments or local paths):
 
 ```console
 $ warden diag --config-dir .nanowarden --out diag.json
+```
+
+## Common stumbling blocks (FAQ)
+
+**A tool was blocked — how do I allow it?** Read the reason first
+(`warden status` / `warden replay` show reason codes). For a confirmation
+wall (`GW-010`), approve the card, or bring the action into the task cage
+(`warden cage add-dir <dir>`). For a policy denial (`GW-021`) or an
+unregistered tool (`GW-001`), allow it narrowly with `warden policy allow
+<tool>` or `warden registry add <tool> --level <L1..L4>` (prefer a scoped
+`--resource`), and roll back mistakes with `warden policy rollback`. Do
+**not** remove honeypot rules to unblock something — `GW-019` means the
+session may be compromised; investigate first, then reset.
+
+**Why do scheduled tasks keep getting blocked?** Unattended runs have no
+approval route, so L4 writes fail closed. Authorize the task's output
+directory as a cage directory and writes land unattended: `warden cage
+add-dir "$HOME/claw-work"` (`warden cage show` to inspect). The cage only
+pre-authorizes in-cage writes and read-only inspection commands; honeypots,
+taint and dangerous-command blocking are unaffected.
+
+**The OpenClaw background service cannot find `warden`.** The macOS
+LaunchAgent `PATH` differs from your terminal, so the plugin cannot load
+`warden`. Point the plugin at the binary explicitly:
+
+```console
+$ openclaw config set plugins.entries.nanowarden.config.wardenBin "$HOME/.local/bin/warden"
+$ openclaw gateway restart
+```
+
+**Local Ollama reports `No API key found`.** OpenClaw requires a non-empty
+key for OpenAI-compatible endpoints, while local Ollama does not check the
+value — give it a placeholder. Export it in the gateway's launch
+environment (`launchctl setenv` for a macOS background service, `export`
+for a terminal session), then restart the gateway:
+
+```console
+$ launchctl setenv OLLAMA_API_KEY ollama-local
+$ openclaw gateway restart
 ```
 
 ## Build from source (optional)

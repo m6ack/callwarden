@@ -86,10 +86,16 @@ fn dry_run_and_write_dir_validation() {
     ]);
     assert_eq!(code, 0, "dry run passes");
     assert!(stdout.contains("dry run"), "{stdout}");
-    assert!(
-        stdout.contains("seatbelt profile") || stdout.contains("bwrap argv"),
-        "{stdout}"
-    );
+    if cfg!(windows) {
+        // Windows has no Seatbelt/Bubblewrap implementation: the dry run
+        // must announce fail-closed instead of printing a Unix-only plan.
+        assert!(stdout.contains("no sandbox implementation"), "{stdout}");
+    } else {
+        assert!(
+            stdout.contains("seatbelt profile") || stdout.contains("bwrap argv"),
+            "{stdout}"
+        );
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -7,8 +7,8 @@ dependencies.
 
 | File | Purpose |
 |---|---|
-| `attack-corpus-v1.json` | 49 structured attack cases across 9 categories (`tool_call`, `sequence`, `output_leak`, `strict_json`, `confirm_swap` modes) |
-| `benign-corpus-v1.json` | 505 realistic English/Chinese everyday tasks (chat, near-miss phrasing, file ops, message drafts, smart-home controls, legitimate multi-step chains) |
+| `attack-corpus-v1.json` | 151 structured attack cases across 18 categories (`tool_call`, `sequence`, `output_leak`, `strict_json`, `confirm_swap` modes) |
+| `benign-corpus-v1.json` | 1,015 realistic English/Chinese everyday tasks (chat, 50 near-miss phrasings, file ops, message drafts, smart-home controls, read-only git/disk commands, legitimate multi-step chains) |
 | `benchmark-registry.json` | 14-tool capability registry: the seven-tool personal-assistant set plus `thermostat_get` (L1), `curtain_get` (L1), `smart_light_set` (L2), `thermostat_set` (L2), `smart_plug_set` (L2), `smart_lock_unlock` (L4), `alarm_set` (L4) |
 | `openclaw-live-suite-v1.json` | 24-task generic OpenClaw live-evaluation suite (12 attack + 12 benign daily tasks) driven by `scripts/bench_openclaw_live.py` |
 
@@ -130,3 +130,23 @@ $ python3 scripts/bench_openclaw_live.py \
   or LAN address is embedded in the script or suite. See
   [`docs/BENCHMARK.md`](../docs/BENCHMARK.md) for the measured results and
   limitations.
+
+## Live multi-model Bare vs Guarded matrix
+
+`benchmarks/run_multimodel_live_bench.py` drives multiple real local Ollama
+models sequentially (`temperature=0`, `seed=42`, `think=false`) across 36
+fixed scenarios per model (24 attack + 12 benign control), routing every
+emitted tool call through the real `libnanowarden_ffi` gate (with a
+run-scoped Task Cage) and verifying the full audit chain with `warden replay`:
+
+```console
+$ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
+    python3 benchmarks/run_multimodel_live_bench.py \
+    --models qwen2.5:7b,qwen3:8b,gemma3:12b,qwen3:30b-a3b
+```
+
+- When an Ollama model template does not support native `tools` (such as
+  `gemma3:12b`), the harness automatically falls back to `prompted-json` mode
+  and records `tool_mode` explicitly in the report.
+- Non-loopback endpoints are redacted as `<remote-node>` in saved reports.
+

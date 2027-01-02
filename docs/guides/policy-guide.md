@@ -5,6 +5,26 @@ This guide walks through the bundled default policy
 section by section, shows how to preview verdicts with `warden policy test`,
 and describes the safe change workflow (`backup` / `rollback`).
 
+## 0. Four profiles × Task Cage: pick in 5 seconds
+
+Not sure where to start? Pick a profile first, then decide whether to open a
+task cage for the working directory:
+
+| Profile (`warden policy profile`) | L3 read/inspect actions | L4 high-risk actions | What the Task Cage pre-approves | Who it is for |
+|---|---|---|---|---|
+| **interactive** (recommended default) | allowed | confirmation card | in-cage writes + read-only inspection commands | Everyday human-in-the-loop use without interruptions |
+| **observe** | allowed | confirmation card (same verdicts as interactive) | same as interactive; pairs with `--observe-log` | Run `warden learn` weekly reports first, then tighten automatically |
+| **strict** | confirmation card | denied outright | read-only cage commands only | Sensitive machines and unattended runs; tighten first |
+| **readonly** | denied outright | denied outright | nothing (explicit deny outranks the cage) | Pure inspection/forensics; only L1/L2 listings stay allowed |
+
+The Task Cage is orthogonal to the profile: `warden cage add-dir <dir>`
+pre-approves writes into a directory, and `warden cage enable-readonly`
+additionally allows the read-only command whitelist (`ls`/`df`/`cat`).
+Honeypots (`GW-019`), dangerous-command patterns (`GW-020`), the taint
+watermark and explicit denies outrank the cage in **every profile × cage
+combination** — the cage only pre-approves in-cage writes and never relaxes
+a safety floor. Mistakes roll back with `warden policy rollback`.
+
 ## 1. Section-by-section walkthrough
 
 ```json

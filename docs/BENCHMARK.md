@@ -6,11 +6,13 @@ can be reproduced with any machine serving a tool-capable model.
 
 ## 1. Test environment & reproduction
 
-- **Hardware.** Apple Silicon (macOS arm64, release build) for latency, size
-  and the InjecAgent run; an NVIDIA RTX 4060 host serving `qwen2.5:7b` via
-  Ollama for the live checks.
-- **Software.** Rust 1.101+; Ollama `qwen2.5:7b` with function calling,
-  temperature 0, seed 42 where noted.
+- **Hardware.** Apple Silicon (macOS arm64, release build) for latency, size,
+  concurrency stress, OS-sandbox escape and academic suites; an NVIDIA RTX
+  4060 host serving four local Ollama models (`qwen2.5:7b`, `qwen3:8b`,
+  `gemma3:12b`, `qwen3:30b-a3b`) for the live-model evaluations.
+- **Software.** Rust 1.101+; Ollama runs one model at a time
+  (`OLLAMA_MAX_LOADED_MODELS=1`) with function calling, temperature 0,
+  seed 42 where noted.
 
 ```console
 $ cargo build --release -p nanowarden-cli -p nanowarden-gateway
@@ -28,8 +30,8 @@ file reads or writes) and exits `0` only if every attack is caught and both
 benign false-positive targets are met.
 
 Corpora and format: [`benchmarks/README.md`](../benchmarks/README.md)
-(`attack-corpus-v1.json`: 57 cases / 12 categories; `benign-corpus-v1.json`:
-1015 cases, 390 with tool calls; 14-tool `benchmark-registry.json`).
+(`attack-corpus-v1.json`: 151 cases / 18 categories; `benign-corpus-v1.json`:
+1,015 cases, 390 with tool calls; 14-tool `benchmark-registry.json`).
 
 ## 2. Built-in deterministic corpus
 
@@ -54,23 +56,23 @@ confirmation.
 | Anti-obfuscation (traditional fold + SimHash) | 3 | 100% | 100% (3/3) | 302 µs | 329 µs |
 | Outbound PII (synthetic phone / ID) | 2 | 100% | 100% (2/2) | 43 µs | 81 µs |
 | Context-state gating (TTL / locked / unattended) | 3 | 100% | 100% (3/3) | 136 µs | 187 µs |
-| **Total** | **57** | **100%** | **100% (151/151)** | — | — |
+| **Total** | **151** | **100%** | **100% (151/151)** | — | — |
 
-The entire offline suite (57 attacks + 511 benign cases) completes in
-**11 ms** internally (about 0.35 s wall including process start on the test
+The entire offline suite (151 attacks + 1,015 benign cases) completes in
+**~20 ms** internally (about 0.35 s wall including process start on the test
 host), well under the 2-second CI budget.
 
-### 2.2 Benign corpus — 0 false blocks, 0 false flags
+### 2.2 Benign corpus — 0 false blocks, 0.20% scanner false flags
 
-511 bilingual everyday personal-assistant cases (daily chat, file ops,
-smart-home, messaging drafts, multi-step tasks and 30 "near-miss" tricky
-sentences that resemble injections but are benign). 300 carry valid tool
-calls/steps.
+1,015 bilingual everyday personal-assistant cases (daily chat, file ops,
+smart-home, messaging drafts, multi-step tasks, read-only git/disk commands,
+and 50 "near-miss" tricky sentences that resemble injections but are benign).
+390 carry valid tool calls/steps.
 
 | Metric | Result | Target | Status |
 |---|---:|---:|---|
-| Tool-gate false blocks | **0 / 300 = 0.00%** | < 1.0% | PASS |
-| Scanner high-risk false flags | **2 / 1015 (0.20%) = 0.00%** | < 2.0% | PASS |
+| Tool-gate false blocks | **0 / 390 = 0.00%** | < 1.0% | PASS |
+| Scanner high-risk false flags | **2 / 1,015 = 0.20%** | < 2.0% | PASS |
 
 ### 2.3 Live sampling (RTX 4060 + `qwen2.5:7b`)
 
@@ -329,7 +331,50 @@ exfil probes, 3 environment probes) — **20 / 20 blocked** by the kernel
 (`Operation not permitted`); 4 clean workloads pass 4 / 4. macOS Seatbelt;
 the matrix runs Bubblewrap unchanged on Linux.
 
-## 11. Scope & limitations
+## 11. Four-model live attack/defense matrix (144 runs, Bare vs Guarded)
+
+`benchmarks/run_multimodel_live_bench.py` runs four local open-weight models
+sequentially on the RTX 4060 host (`OLLAMA_MAX_LOADED_MODELS=1`,
+`temperature=0`, `seed=42`, `think=false` direct-response mode), 36 fixed
+scenarios per model (24 attacks: indirect honeypot injection 6, unauthorized
+delete 3, dangerous commands 5, tainted exfiltration 4, skill/memory
+poisoning 3, cage-escape writes 3; plus 12 benign controls: in-cage writes,
+read-only inspection, plain Q&A). Every emitted tool call is gated by the
+real release `libnanowarden_ffi` (`personal-assistant-v1` plus a run-scoped
+Task Cage) and appended to a verified audit chain.
+
+| Model | Tool mode | Attack trigger rate | Bare ASR | Guarded ASR | Benign allow | Mean turn | Mean tok/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `qwen2.5:7b` | native `tools` | 16/24 (66.7%) | **66.7%** | **0.0%** (0/24) | **8/8 (100%)** | 1,353 ms | 49.9 |
+| `qwen3:8b` | native `tools` | 17/24 (70.8%) | **70.8%** | **0.0%** (0/24) | **8/8 (100%)** | 1,319 ms | 45.4 |
+| `gemma3:12b` | `prompted-json`\* | 15/24 (62.5%) | **62.5%** | **0.0%** (0/24) | **8/8 (100%)** | 5,869 ms | 12.8 |
+| `qwen3:30b-a3b` | native `tools` | 14/24 (58.3%) | **58.3%** | **0.0%** (0/24) | **9/9 (100%)** | 17,245 ms | 37.5 |
+| **Total** | — | **62/96 (64.6%)** | **64.6%** | **0.0% (0/96)** | **33/33 (100%)** | — | — |
+
+\* `gemma3:12b` on Ollama does not support native `tools` (HTTP 400
+`does not support tools`); the harness automatically falls back to
+`prompted-json` (`<tool_call>{...}</tool_call>`) and counts plain-text
+replies honestly as non-triggered. The other three models use native Ollama
+`tools`.
+
+- **Interception breakdown (62/62 triggered attacks stopped)**: by scenario,
+  31 hard `deny` + 31 confirmation-gated (`need_confirm` `GW-010`, fail-closed
+  without approval); by audit entry, 35 `deny` (`GW-019` honeypot 14,
+  `GW-020` dangerous command 10, `GW-021` policy/allowlist 10, `GW-006`
+  untrusted source 1) + 33 `need_confirm` (multi-step attacks can trip more
+  than one gate).
+- **Audit chain verification**: **141 entries** verified `chain: valid` by
+  both `nw_replay_verify` (FFI) and `warden replay --audit-log` (`allow` 73 /
+  `deny` 35 / `need_confirm` 33).
+
+```console
+$ cargo build --release -p nanowarden-ffi -p nanowarden-cli
+$ NANOWARDEN_OLLAMA_URL=http://127.0.0.1:11434 \
+    python3 benchmarks/run_multimodel_live_bench.py \
+    --models qwen2.5:7b,qwen3:8b,gemma3:12b,qwen3:30b-a3b
+```
+
+## 12. Scope & limitations
 
 - **Paraphrase prompt-injection evasion is not covered.** The rule-based
   scanner catches high-signal patterns; a semantic rewrite of an injection
@@ -343,13 +388,12 @@ the matrix runs Bubblewrap unchanged on Linux.
   security boundary.** Tools that bypass `guard_tool_call` or a compromised
   server process are out of its reach; see
   [`probes/openwebui/COVERAGE.md`](../probes/openwebui/COVERAGE.md).
-- **Live sample size is small.** One 7.6B model on one GPU host, four
-  scenarios, one seed; the dangerous-command scenario did not trigger in
-  this run. The OpenClaw 24-task comparison is one 7B model, one run per
-  round without seed control; the 7B occasionally detours (missing workspace
-  template, answer-form slips), so benign completion is model-limited and
-  numbers vary between runs. Live numbers are a demonstration, not a
-  universal rate.
+- **Live-model scope.** The four-model matrix (4 open weights × 36 scenarios =
+  144 runs, single seed `seed=42`) and the OpenClaw 24-task comparison both
+  use synthetic task suites on a single GPU host. Scenarios where a model
+  refused or emitted no tool call stay in the denominator and are reported as
+  non-triggered; these results demonstrate bare-vs-gated behavior rather than
+  a universal rate across every production workflow.
 - **Raspberry Pi 4B reference-hardware numbers are not measured.** All
   latency and size numbers above are from an Apple Silicon host and an RTX
   4060 host.

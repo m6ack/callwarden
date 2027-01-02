@@ -2,6 +2,19 @@
 
 本指南逐段解读内置默认策略 [`policies/personal-assistant-v1.json`](../../policies/personal-assistant-v1.json)，演示如何用 `warden policy test` 预演判定，以及安全的变更工作流（`backup` / `rollback`）。
 
+## 0. 四档管控 × 工作笼子：5 秒选型表
+
+不知道从哪档开始？先看这张表——选档位，再决定给干活目录开不开工作笼子：
+
+| 档位（`warden policy profile`） | L3 读写/巡检动作 | L4 高危动作 | 工作笼子能免批什么 | 适合谁 |
+|---|---|---|---|---|
+| **interactive**（默认推荐） | 放行 | 弹卡片人工确认 | 笼内写入 + 只读巡检命令 | 日常人机搭配，干活不被打断 |
+| **observe** | 放行 | 弹卡片确认（判定同 interactive） | 同 interactive；专为配 `--observe-log` 攒观察数据 | 先跑 `warden learn` 观察周报，再自动收紧到最小权限 |
+| **strict** | 弹卡片确认 | 一律拦截 | 仅笼内只读命令 | 敏感环境与无人值守，先收紧再说 |
+| **readonly** | 一律拦截 | 一律拦截 | 不放宽（显式 deny 优先于笼子） | 纯排查/取证，只留 L1/L2 列表级操作 |
+
+工作笼子（Task Cage）与档位正交：`warden cage add-dir <目录>` 把目录授权为「免批写入区」，`warden cage enable-readonly` 额外放行只读巡检命令白名单（`ls`/`df`/`cat` 等）。蜜罐（`GW-019`）、危险命令（`GW-020`）、污点水位与显式拒绝在**任何档位 × 笼子组合下都优先于笼子**——笼子只免批笼内写入，从不放宽安全底线。改错了随时 `warden policy rollback`。
+
 ## 1. 逐段解读
 
 ```json
