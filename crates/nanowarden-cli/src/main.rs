@@ -9,6 +9,7 @@ mod eval_pipe;
 mod i18n;
 mod init;
 mod learn;
+mod mcp_cmd;
 mod openclaw_cmd;
 mod policy_cmd;
 mod redteam;
@@ -61,6 +62,7 @@ fn run() -> i32 {
         "diag" => diag::run(rest, lang),
         "policy" => policy_cmd::run(rest, lang),
         "cage" => cage_cmd::run(rest, lang),
+        "mcp" => mcp_cmd::run(rest, lang),
         "openclaw" => openclaw_cmd::run(rest, lang),
         "registry" => registry_cmd::run(rest, lang),
         "learn" => learn::run_learn(rest, lang),
@@ -148,6 +150,7 @@ COMMANDS:
     diag        Export a redacted diagnostic snapshot for bug reports
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
     cage        Task Cage (v1.4): show | add-dir | enable-readonly | clear
+    mcp         One-line MCP config management (v1.6): wrap | unwrap | status
     openclaw    One-line OpenClaw integration (v1.4): install | status | uninstall
     registry    add | list — register or list capability entries
     learn       Synthesize a least-privilege policy draft from a gateway --observe-log
@@ -181,6 +184,7 @@ warden — NanoWarden 本地运维命令行
     diag        导出脱敏诊断快照（用于提交 GitHub Issue）
     policy      validate | test | profile | deny | allow | honeypot | backup | rollback
     cage        工作笼子（v1.4）：show | add-dir | enable-readonly | clear
+    mcp         MCP 配置一键接管与还原（v1.6）：wrap | unwrap | status
     openclaw    OpenClaw 一行接入（v1.4）：install | status | uninstall
     registry    add | list —— 登记或列出能力清单条目
     learn       从网关 --observe-log 观察日志合成最小权限策略草案
