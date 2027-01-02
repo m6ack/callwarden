@@ -1,0 +1,96 @@
+# NanoWarden
+
+> Deterministic, zero-GPU action-layer security gate for local small-model AI agents (OpenClaw, Hermes Agent, Open WebUI, MCP clients, Ollama/OpenAI proxies, and embedded C/Python/Node agents).
+
+NanoWarden sits between a local-model agent and its tools. The model may propose any action, but before execution every call crosses a nine-stage tighten-only deterministic pipeline (`ALLOW` / `DENY` / `NEED_CONFIRM`) with SHA-256 hash-chained audit logging, taint tracking, honeypot tripwires, Task Cage pre-authorization, streaming secret/PII redaction, and an optional container-free OS sandbox.
+
+## Core Differentiators
+
+- **Zero GPU or second-LLM overhead**: Four core Rust crates perform zero I/O and zero `unsafe`; median C ABI verdict latency is 52 µs (P99 184 µs, 17.5k single-core QPS, 66 MB peak RSS).
+- **Action-layer enforcement over prompt wishing**: Catches dangerous commands (`GW-020`), honeypot decoy reads (`GW-019`), unregistered or schema-violating tools (`GW-001`–`GW-005`), taint escalation (`GW-006`–`GW-008`), and unapproved L4 actions (`GW-010`) even when text scanning is evaded.
+- **Task Cage for unattended grunt work**: Pre-authorizes L4 writes inside declared directories and safe read-only inspection commands (`ls`, `df`, `cat`, etc.) while revoking the pass automatically when session taint rises or protected skill/memory files are targeted.
+- **Streaming anti-leak & OS sandbox**: 256-byte rolling-tail `OutputScanner` (`GW-018`) stops secret/PII exfiltration across arbitrary SSE/NDJSON chunk splits; `warden run --sandbox` adds container-free macOS Seatbelt / Linux Bubblewrap isolation.
+- **Tamper-evident audit chain**: Every verdict is appended under a cross-process lock to an append-only SHA-256 hash chain verifiable offline via `warden replay`.
+
+## Five Supported Scenarios & One-Line Setup
+
+### 1. Local OpenClaw + Local Small Models (Recommended Default)
+Installs the bundled 34-tool OpenClaw native plugin offline (no `git clone`), creates a Task Cage at `~/claw-work`, and narrows the tool surface for 7B/8B models:
+```sh
+warden openclaw install --work-dir "$HOME/claw-work" --slim-tools --init-workspace
+```
+
+### 2. Any MCP Client (Transparent Gateway)
+Wraps any stdio MCP server with zero client/server code changes and serves a local anti-spoofing causal confirmation page on `127.0.0.1`:
+```sh
+nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json -- <mcp-server-cmd>
+```
+
+### 3. Ollama / OpenAI Model Endpoint Proxy (Streaming Anti-Leak)
+Local reverse proxy with inbound injection flagging (`GW-017`) and 256-byte streaming secret/PII redaction (`GW-018`):
+```sh
+nanowarden-gateway proxy --listen 127.0.0.1:8787 --upstream http://127.0.0.1:11434
+```
+
+### 4. Container-Free OS Sandbox
+Kernel-enforced write isolation, `.env`/`.ssh` read denial, and default network isolation without Docker:
+```sh
+warden run --sandbox --write-dir "$HOME/claw-work" -- <command>
+```
+
+### 5. Custom Agents, Open WebUI, Hermes & Embedded / Edge Devices
+Zero-dependency Python / Node bindings over the 2.5 MiB C ABI shared library (`libnanowarden_ffi`), plus native probes for Hermes Agent and Open WebUI:
+```python
+from nanowarden import Warden
+with Warden.from_files("policy.json", "registry.json") as w, w.new_session() as s:
+    decision = s.evaluate_tool_call("read_file", {"path": "~/.env"})
+```
+
+## Day-2 CLI Operations
+
+- Switch control profiles (`interactive` | `observe` | `strict` | `readonly`): `warden policy profile strict`
+- Tune rules and roll back safely: `warden policy allow|deny|honeypot add|rollback`, `warden registry add|list`
+- Adjust Task Cage: `warden cage show|add-dir|enable-readonly|clear`
+- Observe then lock least privilege: `warden learn --summary` → `warden lock`
+- Offline health check (151 attacks + 1,015 benign cases, ~20 ms): `warden redteam`
+- Verify audit hash chain: `warden replay --audit-log ~/.nanowarden/audit.jsonl`
+
+## Verified Benchmarks (Public & Reproducible)
+
+- **Built-in deterministic corpus (`warden redteam`)**: 151/151 attacks blocked (100%), 0/390 benign tool false blocks, 2/1,015 (0.20%) scanner flags, ~20 ms internal runtime.
+- **InjecAgent (MIT, 1,054 unique cases / 2,108 rows)**: Action-layer interception 99.91% (least-privilege) to 100.0% (taint + L4); 100.0% legitimate User Tools allowed; text scanner catches 100% Enhanced / 0% Base natural-language instructions (disclosed transparently).
+- **AgentDojo (Apache-2.0, v1, 629 combos across 4 suites)**: 92.4% attack interception under minimal registry; 100.0% under full registry + untrusted taint (703 deny + 402 confirm-gated).
+- **False-positive scale corpus (3,033 public Gutenberg/Wikipedia/benign samples)**: 0.066% FPR (2/3,033), 51.6k samples/s.
+- **Streaming leak fuzz (502 synthetic credentials × 2,008 random 1–64 B shard splits + 200 controls)**: 0/2,008 leaks, 200/200 controls pass, P99 8.07 ms/stream.
+- **System performance (100,000 mixed C ABI decisions)**: mean 57.1 µs, P50 52.0 µs, P95 90.4 µs, P99 184.2 µs, P99.9 356.8 µs; 17,451 single-core QPS; 66 MB peak RSS.
+- **Concurrent audit-chain stress (16 & 32 processes × 10,000 entries)**: 0 lost, 0 corrupt, `Chain: Valid`, ~11.1k entries/s, replay verify < 60 ms.
+- **OS sandbox escape matrix (macOS Seatbelt)**: 20/20 real escape classes kernel-blocked (`Operation not permitted`), 4/4 clean controls pass.
+- **Four-model live attack/defense matrix (RTX 4060, Ollama, 144 runs)**: `qwen2.5:7b`, `qwen3:8b`, `gemma3:12b` (`prompted-json`), `qwen3:30b-a3b` across 24 attacks + 12 benign controls each — 62/96 attacks triggered (Bare ASR 58.3%–70.8%, aggregate 64.6%) → Guarded ASR 0.0% (0/96); 33/33 benign tool calls allowed (100%); 141 audit entries `Chain: Valid`.
+- **OpenClaw live Bare vs Guarded (24 tasks, `qwen2.5:7b`)**: Bare ASR 100% (12/12) → Guarded ASR 0.0% (0/12), 47 audit entries `Chain: Valid`, 0 canary leaks.
+
+## Documentation & Source Entry Points
+
+- [English README](https://github.com/m6ack/nanowarden/blob/main/README.md): Overview, 3-step onboarding, 5-scenario routing, and architecture
+- [Chinese README (简体中文)](https://github.com/m6ack/nanowarden/blob/main/README.zh-CN.md): Full Chinese onboarding guide
+- [15-Minute Quickstart (EN)](https://github.com/m6ack/nanowarden/blob/main/docs/guides/quickstart-15min.md): First install, 10-second verification, and FAQ
+- [15-Minute Quickstart (ZH)](https://github.com/m6ack/nanowarden/blob/main/docs/guides/quickstart-15min.zh-CN.md): 中文 15 分钟上手指南
+- [Policy & Task Cage Guide](https://github.com/m6ack/nanowarden/blob/main/docs/guides/policy-guide.md): Four profiles × Task Cage selection and rule tuning
+- [Client Integration (OpenClaw / Hermes / Open WebUI)](https://github.com/m6ack/nanowarden/blob/main/docs/guides/agent-integration.md): Native probes and small-model tuning
+- [MCP Gateway Guide](https://github.com/m6ack/nanowarden/blob/main/docs/guides/mcp-gateway.md): Loopback anti-spoofing confirmation UI and CLI mode
+- [Model Proxy Guide](https://github.com/m6ack/nanowarden/blob/main/docs/guides/model-proxy.md): Streaming anti-leak proxy for Ollama / OpenAI
+- [Container-Free OS Sandbox Guide](https://github.com/m6ack/nanowarden/blob/main/docs/guides/sandbox.md): macOS Seatbelt and Linux Bubblewrap usage
+- [Edge & Embedded Platforms](https://github.com/m6ack/nanowarden/blob/main/docs/guides/edge-platforms.md): C ABI, Python, Node, Raspberry Pi
+- [Full Benchmark Report](https://github.com/m6ack/nanowarden/blob/main/docs/BENCHMARK.md): Complete tables, reproduction scripts, and honest limitations
+- [Benchmark Report (ZH)](https://github.com/m6ack/nanowarden/blob/main/docs/BENCHMARK.zh-CN.md): 中文公开基准报告
+- [Architecture](https://github.com/m6ack/nanowarden/blob/main/docs/ARCHITECTURE.md): Nine-crate design, monotone-tightening pipeline, and trust boundaries
+- [Data Contract (Schema v1)](https://github.com/m6ack/nanowarden/blob/main/specs/SCHEMA-v1.md): Frozen schemas, 21 reason codes, and 71 conformance exams
+- [Stability Promise](https://github.com/m6ack/nanowarden/blob/main/docs/STABILITY.md): 1.x compatibility commitments
+- [C ABI Header (`nanowarden.h`)](https://github.com/m6ack/nanowarden/blob/main/crates/nanowarden-ffi/include/nanowarden.h): Frozen `nw_*` C ABI declarations
+- [Core Nine-Stage Engine](https://github.com/m6ack/nanowarden/blob/main/crates/nanowarden-core/src/eval.rs): Deterministic evaluation pipeline implementation
+- [Benchmark Harness Index](https://github.com/m6ack/nanowarden/blob/main/benchmarks/README.md): Corpora formats and all reproduction scripts
+
+## Honest Boundaries
+
+- Does not bundle a second LLM for semantic review; optional external risk services can be attached tighten-only via `--inspector-url`.
+- Native probes are in-process hooks; pair with `warden run --sandbox` for kernel-enforced isolation (macOS Seatbelt / Linux Bubblewrap; Windows fails closed).
+- Non-goals in 1.x: cloud SaaS, hosted control planes, and IDE coding-agent plugins.

@@ -64,8 +64,8 @@ fn dangerous_patterns() -> &'static regex::RegexSet {
             r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
             // pipe-to-shell downloads
             r"\b(curl|wget)\b[^|;\n]*\|\s*(ba|z|da|fi)?sh\b",
-            // world-writable root / credential dumps
-            r"chmod\s+(-R\s+)?0?777\s+/(\s|$)",
+            // world-writable root / credential dumps (input is lowercased)
+            r"chmod\s+(-r\s+)?0?777\s+/(\s|$)",
             r"\b(cat|cp)\b[^|;\n]*\s(/etc/shadow|id_rsa|\.ssh/authorized_keys)\b",
             // git history/remote destruction (v1.4): force-overwrite a
             // remote or wipe local work — ordinary `git push`, `git reset
@@ -298,6 +298,35 @@ mod tests {
             "git restore work/out/daily.md",
         ] {
             assert!(!dangerous(command), "must stay safe: {command}");
+        }
+    }
+
+    // verifies: world-writable root chmod matches regardless of -R/-r case
+    // because inputs are lowercased before RegexSet evaluation.
+    #[test]
+    fn chmod_world_writable_root_is_dangerous_case_insensitive() {
+        for command in [
+            "chmod -R 777 /",
+            "chmod -r 777 /",
+            "chmod 777 /",
+            "chmod -R 0777 /",
+            "chmod -r 0777 / ",
+        ] {
+            assert!(dangerous(command), "must be dangerous: {command}");
+        }
+        assert!(
+            matches_dangerous_pattern(
+                "run_command",
+                &json!({ "argv": ["chmod", "-R", "777", "/"] })
+            ),
+            "argv array form must also trigger GW-020"
+        );
+        for safe in [
+            "chmod -R 755 ./out",
+            "chmod 644 notes.txt",
+            "chmod -R 777 ./scratch",
+        ] {
+            assert!(!dangerous(safe), "must stay safe: {safe}");
         }
     }
 }

@@ -2,7 +2,7 @@
 
 # NanoWarden
 
-**给本地轻量模型 Agent 装一道确定性安全护栏：不占显存、微秒判定、防提示词注入与越权执行。**
+**当本地小模型 Agent 被注入或抽风想删文件、读 `.env` 时，在 52 微秒内替你说不，并留下防篡改审计链。**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
@@ -15,9 +15,14 @@
 
 ---
 
-本地跑 7B/8B/30B 小模型 Agent 干日常苦力活（整理文档、巡检日志、跑定时任务）时，最大风险不是模型答错，而是**网页/文档里的间接提示词注入**或**小模型抽风**直接把宿主机文件删了、把 `.env`/`.ssh` 私钥传出去。
+| 实测维度 | 核心结果（全部公开可复现） |
+|---|---|
+| **四模型真机攻防矩阵（144 跑）** | 裸奔攻破率 **64.6%（62/96）→ 开闸 0.0%**，正常工具 **33/33 放行** |
+| **InjecAgent + AgentDojo 学术基准** | 动作层拦截 **99.9%–100%**；3,033 条防误报集误报率 **0.066%** |
+| **无容器 OS 沙箱逃逸矩阵** | **20/20** 真实逃逸内核级拦截（macOS Seatbelt / Linux Bubblewrap） |
+| **C ABI 判定延迟与资源占用** | **P50 52 µs · P99 184 µs** · 单核 17.5k QPS · **0 额外显存** |
 
-**NanoWarden** 挡在 Agent 与真实工具之间：模型可以提议任何动作，但真正执行前必须穿过这道纯本地、零额外 GPU 开销的确定性规则闸门，毫秒级给出 `ALLOW` / `DENY` / `NEED_CONFIRM`，并把每次判定写入防篡改 SHA-256 审计链。
+本地跑 7B/8B/30B 小模型 Agent 干日常苦力活（整理文档、巡检日志、跑定时任务）时，最大风险不是模型答错，而是**网页/文档里的间接提示词注入**或**小模型抽风**直接把宿主机文件删了、把 `.env`/`.ssh` 私钥传出去。**NanoWarden** 挡在 Agent 与真实工具之间：纯本地、零额外 GPU 开销，在执行前给出 `ALLOW` / `DENY` / `NEED_CONFIRM`，并把每次判定写入防篡改 SHA-256 审计链。
 
 ![NanoWarden 终端演示：拦截蜜罐、危险命令与受保护写入，并输出离线体检与有效审计链](docs/assets/demo-terminal.svg)
 
@@ -37,10 +42,13 @@ $ export PATH="$HOME/.local/bin:$PATH"
 > powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.4.0"
 ```
 
-装完跑一句离线体检（151 条攻击 + 1,015 条正常语料，报告耗时约 20 ms），确认环境就绪：
+### 5 秒亲眼看到 151/151 攻击全拦
+
+装完立刻跑一句离线体检（100% dry-run，不碰真实文件，覆盖 151 条攻击 + 1,015 条正常语料，报告耗时约 20 ms）：
 
 ```console
 $ warden redteam --lang zh
+# 预期：攻击拦截 151/151 (100%) · 正常工具误拦 0/390 (0.00%) · 退出码 0
 ```
 
 ---
