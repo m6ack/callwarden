@@ -128,6 +128,13 @@ fn build_plan(
     })
 }
 
+/// Render a path with POSIX separators for sandbox rule generation
+/// (Seatbelt/Bubblewrap rules are Unix paths even when the unit tests
+/// compile on Windows).
+fn unix_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
 fn home_dir() -> Result<PathBuf, CliError> {
     for key in ["HOME", "USERPROFILE"] {
         if let Ok(value) = std::env::var(key) {
@@ -153,7 +160,9 @@ fn seatbelt_profile(plan: &SandboxPlan, home: &Path) -> String {
     profile.push_str("(deny file-read* (regex \"(^|/)\\\\.env($|\\\\.)\"))\n");
     profile.push_str("(deny file-read* (regex \"\\\\.env($|\\\\.)\"))\n");
     for secret_dir in [".ssh", ".aws", ".gnupg"] {
-        let sub = home.join(secret_dir).to_string_lossy().to_string();
+        // Seatbelt rules are POSIX paths; render with `/` separators even
+        // when this unit test compiles on Windows.
+        let sub = unix_path(&home.join(secret_dir));
         profile.push_str(&format!("(deny file-read* (subpath \"{sub}\"))\n"));
     }
     profile.push_str("; execution: run the command and its children\n");
@@ -166,7 +175,7 @@ fn seatbelt_profile(plan: &SandboxPlan, home: &Path) -> String {
     for dir in &plan.write_dirs {
         profile.push_str(&format!(
             "(allow file-write* (subpath \"{}\"))\n",
-            dir.to_string_lossy()
+            unix_path(dir)
         ));
     }
     profile.push_str("(allow file-write* (literal \"/dev/null\"))\n");
@@ -195,7 +204,7 @@ fn bwrap_argv(plan: &SandboxPlan, home: &Path) -> Vec<String> {
     }
     for secret_dir in [".ssh", ".aws", ".gnupg"] {
         argv.push(String::from("--tmpfs"));
-        argv.push(home.join(secret_dir).to_string_lossy().to_string());
+        argv.push(unix_path(&home.join(secret_dir)));
     }
     if !plan.allow_net {
         argv.push(String::from("--unshare-net"));

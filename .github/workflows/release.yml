@@ -98,7 +98,11 @@ jobs:
               (pathlib.Path("policies/openclaw-registry.example.json"), stage / "policies/openclaw-registry.example.json"),
               (pathlib.Path("LICENSE"), stage / "LICENSE"),
               (pathlib.Path("README.md"), stage / "README.md"),
-          ]
+          ]:
+              if not src.is_file():
+                  raise SystemExit(f"missing build input: {src}")
+              shutil.copy2(src, dst)
+
           probe_files = [
               "openclaw.plugin.json", "package.json", "plugin.mjs", "core.mjs",
               "index.mjs", "integrity.mjs", "index.d.ts",
@@ -108,9 +112,6 @@ jobs:
               if not src_probe.is_file():
                   raise SystemExit(f"missing probe input: {src_probe}")
               shutil.copy2(src_probe, stage / "share/nanowarden/probes/openclaw" / name)
-              if not src.is_file():
-                  raise SystemExit(f"missing build input: {src}")
-              shutil.copy2(src, dst)
 
           dist = pathlib.Path("dist")
           dist.mkdir(parents=True, exist_ok=True)
