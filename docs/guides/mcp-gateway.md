@@ -12,6 +12,8 @@ nanowarden-gateway --policy <path> --registry <path> \
   [--audit-log <path>] [--observe-log <path>] [--confirm-mode loopback|cli] \
   [--confirm-timeout-s <n>] [--fsync batch|always] [--lang en|zh] \
   [--principal <id>] [--max-holds <n>] \
+  [--sandbox [--sandbox-write-dir <dir>]... [--sandbox-allow-net]] \
+  [--alert-webhook <url>] [--alert-format generic|feishu|dingtalk|slack] \
   -- <downstream_cmd> [downstream_args...]
 ```
 
@@ -27,13 +29,38 @@ nanowarden-gateway --policy <path> --registry <path> \
 | `--lang <lang>` | `en` | Card / error language: `en` or `zh` |
 | `--principal <id>` | `device-owner` | Server-bound principal; never read from request bodies |
 | `--max-holds <n>` | `8` | Bounded confirmation hold slots (overflow → `GW-009`) |
+| `--sandbox` | off | Run the downstream MCP server inside an OS kernel sandbox (macOS Seatbelt / Linux Bubblewrap; fails closed if unsupported or missing `bwrap`) |
+| `--sandbox-write-dir <dir>` | none | Repeatable writable directory for `--sandbox`; refuses `/`, `~`, `.ssh`/`.aws`/`.gnupg`/`.env`, globs |
+| `--sandbox-allow-net` | off | Lift outbound network block under `--sandbox` (default: loopback only) |
+| `--alert-webhook <url>` | env `NANOWARDEN_ALERT_WEBHOOK` | Redacted async webhook for high-risk events (`DENY` / `NEED_CONFIRM` / `GW-018`); never sends raw args or secrets, 2 s timeout, 0 ms hot-path blocking |
+| `--alert-format <fmt>` | `generic` | Webhook payload format: `generic`, `feishu`, `dingtalk`, or `slack` |
 | `--version`, `--help` | — | Print version / usage |
 
-## 2. Client configuration (`command` + `args` wrapper)
+## 2. Client configuration: one-line `warden mcp wrap` or manual wrapper
 
-Point any MCP stdio client (Claude Desktop, Open WebUI, OpenClaw MCP mode, …)
-at the gateway instead of the downstream server. The gateway only wraps the
-`command`; **no client protocol changes** are needed.
+Skip hand-editing JSON: `warden mcp wrap` takes over any standard `mcpServers`
+config file in one command (creates a timestamped backup first, preserves `env`
+and all unrelated fields, stays strictly idempotent with no double-wrapping,
+and restores losslessly anytime):
+
+```console
+# Wrap every server in mcp.json and enable the OS kernel sandbox around each server
+$ warden mcp wrap --config ~/path/to/mcp.json --sandbox --write-dir "$HOME/claw-work"
+
+# Target one server or preview without modifying disk
+$ warden mcp wrap --config ~/path/to/mcp.json --server files --dry-run
+
+# Inspect guarded/bare status, sandbox state, and downstream command summary
+$ warden mcp status --config ~/path/to/mcp.json
+$ warden mcp status --config ~/path/to/mcp.json --json
+
+# Losslessly restore original commands and args (with automatic backup)
+$ warden mcp unwrap --config ~/path/to/mcp.json
+```
+
+You can also point any MCP stdio client (Claude Desktop, Open WebUI, OpenClaw
+MCP mode, …) at the gateway manually. The gateway only wraps the `command`;
+**no client protocol changes** are needed:
 
 ```json
 {
@@ -46,9 +73,15 @@ at the gateway instead of the downstream server. The gateway only wraps the
         "--audit-log", "/home/me/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--confirm-timeout-s", "60",
+        "--sandbox",
+        "--sandbox-write-dir", "/home/me/claw-work",
+        "--alert-format", "slack",
         "--lang", "en",
-        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/me/Documents"
-      ]
+        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/me/claw-work"
+      ],
+      "env": {
+        "NANOWARDEN_ALERT_WEBHOOK": "https://hooks.slack.com/services/..."
+      }
     }
   }
 }
@@ -56,8 +89,12 @@ at the gateway instead of the downstream server. The gateway only wraps the
 
 Everything after `--` is the downstream MCP server command line. Gateway
 startup checks the policy with the strict parser and the eight bottom lines;
-an invalid policy/registry/corrupt audit tail stops startup with an error on
-stderr (exit code 1).
+an invalid policy/registry, dangerous `--sandbox-write-dir`, or corrupt audit
+tail stops startup with an error on stderr (exit code 1). With `--sandbox`
+enabled, even a compromised downstream MCP server stays kernel-confined to the
+declared write dirs with `.env`/`.ssh` reads and public network blocked. For
+OpenClaw native setups, `warden eval-pipe --alert-webhook <url> --alert-format
+feishu|dingtalk|slack` provides the same redacted async alerting.
 
 ## 3. What gets intercepted
 

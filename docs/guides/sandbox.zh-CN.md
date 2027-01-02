@@ -26,13 +26,26 @@ $ warden run --sandbox --dry-run --write-dir /tmp/claw-out -- df -h   # 只打�
 | Linux | Bubblewrap（`bwrap`）：`--ro-bind / /`、写目录按 `--bind` 重挂可写、`~/.ssh`/`~/.aws`/`~/.gnupg` 空 tmpfs 遮蔽、`--unshare-net`、`--die-with-parent` | `apt install bubblewrap` / `dnf install bubblewrap` |
 | Windows | v1.4 无原生内核沙箱 | 请在 WSL2 或容器内运行；否则命令 fail-closed |
 
-## 与工作笼子配合
+## 与工作笼子及 MCP 网关配合（双层防线）
 
-`warden cage add-dir` 控制**策略层**允许 Agent 写哪里；`warden run --sandbox --write-dir` 控制**内核层**允许子进程写哪里。苦力活建议两者同用：笼子授权 Agent 的 `write` 工具调用，同一目录传给 `--sandbox` 让 Agent 壳出去的命令也关在同一道栅栏里。
+`warden cage add-dir` 控制**策略层**允许 Agent 写哪里；`warden run --sandbox --write-dir` 与 **`nanowarden-gateway --sandbox`** 控制**内核层**允许子进程写哪里。
+
+- **单条命令沙箱**：苦力活建议两者同用——笼子授权 Agent 的 `write` 工具调用，同一目录传给 `--sandbox` 让 Agent 调出的命令也关在同一道栅栏里：
 
 ```console
 $ warden cage add-dir ~/claw-work/out
 $ warden run --sandbox --write-dir ~/claw-work/out -- bash /tmp/agent_generated.sh
+```
+
+- **下游 MCP Server 内核隔离（`nanowarden-gateway --sandbox`）**：直接把第三方或本地 MCP Server 子进程关进 OS 内核沙箱——即使下游 MCP Server 本身被攻破或上层策略故意放行，内核层依然焊死笼外写（`Operation not permitted`）、`.env`/`.ssh` 读取与公网连接，同时 `stdin`/`stdout` 保持 MCP JSON-RPC 协议零破坏：
+
+```console
+# 手动在网关上开启下游沙箱
+$ nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --sandbox --sandbox-write-dir "$HOME/claw-work" -- <下游 MCP Server 命令>
+
+# 或一行接管现有 MCP 客户端配置文件并自动开启沙箱
+$ warden mcp wrap --config <mcp.json> --sandbox --write-dir "$HOME/claw-work"
 ```
 
 ## 已知局限

@@ -16,19 +16,19 @@ archive, verifies its SHA-256 against the same `SHA256SUMS.txt`, and installs
 
 ```console
 # macOS arm64 / Linux x86_64 or arm64
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.5.0 --with-dashboard
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.6.0 --with-dashboard
 
 # Windows x64
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.5.0 -WithDashboard"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.6.0 -WithDashboard"
 ```
 
 Offline / air-gapped installation from local archives:
 
 ```console
 $ sh scripts/install.sh \
-    --from-local dist/nanowarden-v1.5.0-<target>.tar.gz \
+    --from-local dist/nanowarden-v1.6.0-<target>.tar.gz \
     --with-dashboard \
-    --from-local-dashboard dist/nanowarden-dashboard-v1.5.0-<target>.tar.gz \
+    --from-local-dashboard dist/nanowarden-dashboard-v1.6.0-<target>.tar.gz \
     --checksums dist/SHA256SUMS.txt \
     --prefix "$HOME/.local"
 ```

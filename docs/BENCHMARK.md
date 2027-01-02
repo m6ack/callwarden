@@ -1,4 +1,4 @@
-# NanoWarden Benchmarks (v1.5.0)
+# NanoWarden Benchmarks (v1.6.0)
 
 Public, reproducible measurements. The offline section runs with zero network
 and zero model calls; the live sections use a real local Ollama endpoint and

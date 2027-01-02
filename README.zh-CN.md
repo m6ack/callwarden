@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -34,12 +34,12 @@
 
 ```console
 # macOS (arm64) / Linux (x86_64, arm64) —— 默认安装到 ~/.local/bin
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.5.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.6.0
 $ export PATH="$HOME/.local/bin:$PATH"
 # 需要本机只读审计看板？在末尾追加：--with-dashboard
 
 # Windows (x64, PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.5.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.6.0"
 ```
 
 ### 5 秒亲眼看到 151/151 攻击全拦
@@ -58,7 +58,7 @@ $ warden redteam --lang zh
 | 你的场景 | 推荐部署方式 | 一眼看懂怎么用 | 详细指南 |
 |---|---|---|---|
 | **1. 本机跑 OpenClaw + 本地小模型干活/定时任务** | 原生插件 + 工作笼子（主力推荐） | 一行装好，笼子内自动干活、笼外和危险命令硬拦 | [下方 2 行命令](#场景-1本机-openclaw-一行接入最常用) |
-| **2. 任意 MCP 客户端接本地工具** | `nanowarden-gateway` 透明套壳 | 不改客户端/Server 代码，高危动作弹本机防骗确认页 | [MCP 网关指南](docs/guides/mcp-gateway.zh-CN.md) |
+| **2. 任意 MCP 客户端接本地工具** | `warden mcp wrap` + `nanowarden-gateway --sandbox` | 一行接管 MCP 配置文件，应用层规则 + OS 内核沙箱双保险 | [MCP 网关指南](docs/guides/mcp-gateway.zh-CN.md) |
 | **3. 给 Ollama / OpenAI 接口防密钥与隐私泄露** | `nanowarden-gateway proxy` | 本地反向代理，256B 流式拦截密钥/私钥/PII 外泄 | [模型代理指南](docs/guides/model-proxy.zh-CN.md) |
 | **4. 跑来源不明的脚本/工具，要内核级强隔离** | `warden run --sandbox` | 无 Docker，直接用 macOS Seatbelt / Linux Bubblewrap 兜底 | [OS 沙箱指南](docs/guides/sandbox.zh-CN.md) |
 | **5. 自研 Agent / Open WebUI / Hermes / 车端嵌入式** | 原生探针 / Python / Node / C ABI | 2.5 MiB 动态库，微秒级判定直接嵌进执行链路 | [接入指南](docs/guides/agent-integration.zh-CN.md) · [边缘平台](docs/guides/edge-platforms.zh-CN.md) |
@@ -79,9 +79,10 @@ $ warden openclaw status
 ### 场景 2～4 速览命令
 
 ```console
-# 场景 2：套壳保护任意 MCP Server（在客户端配置里把原命令包在 -- 后面）
+# 场景 2：一行接管任意 MCP 客户端配置（自动备份 + 幂等防重复套壳 + 应用层与 OS 内核沙箱双保险）
 $ warden init --profile interactive
-$ nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json -- <原 MCP Server 命令>
+$ warden mcp wrap --config <mcp.json> --sandbox --write-dir "$HOME/claw-work"
+$ warden mcp status --config <mcp.json>   # 随时用 warden mcp unwrap --config <mcp.json> 无损还原
 
 # 场景 3：套在 Ollama / OpenAI 前面防流式密钥/PII 泄露
 $ nanowarden-gateway proxy --listen 127.0.0.1:8787 --upstream http://127.0.0.1:11434
@@ -97,8 +98,10 @@ $ warden run --sandbox --write-dir "$HOME/claw-work" -- <你要托管的命令>
 不需要手改 JSON，常用操作全部一行搞定：
 
 ```console
-# 1. 切换管控档位（interactive 交互确认 | observe 仅观察 | strict 严格 | readonly 只读）
+# 1. 切换管控档位或直接应用 4 套内置场景策略包（grunt-work | cron-safe | mcp-sandbox | edge-readonly）
 $ warden policy profile strict
+$ warden pack list
+$ warden pack apply cron-safe --work-dir "$HOME/claw-work"
 
 # 2. 调整工作笼子（加允许写入的目录 / 开只读命令白名单 / 查看当前笼子）
 $ warden cage add-dir "$HOME/reports"
@@ -116,7 +119,11 @@ $ warden policy rollback
 $ warden learn --summary
 $ warden lock
 
-# 5. 检查审计链是否被篡改，或打开本机只读看板（需安装时带 --with-dashboard）
+# 5. 给网关或 OpenClaw 探针挂脱敏异步高危告警（飞书 / 钉钉 / Slack / generic，0 ms 阻塞热路径）
+$ nanowarden-gateway --alert-webhook "https://open.feishu.cn/open-apis/bot/v2/hook/..." --alert-format feishu ...
+# 或通过环境变量 NANOWARDEN_ALERT_WEBHOOK + `warden eval-pipe --alert-format feishu`
+
+# 6. 检查审计链是否被篡改，或打开本机只读看板（需安装时带 --with-dashboard）
 $ warden replay --audit-log ~/.nanowarden/audit.jsonl
 $ nanowarden-dashboard
 ```
@@ -222,7 +229,7 @@ let (decision, delta, audit_entry) =
 ## 坦诚的边界说明
 
 - **不内置第二个大模型做语义审查**：规则层专注确定性动作拦截、污点追踪与高危门控；纯自然语言隐晦诱导调用合法只读工具时，由动作/污点/出站层兜底（如需叠加语义模型，可开启 `--inspector-url` 外置送检）。
-- **进程内探针 vs 内核级沙箱**：原生探针是应用层钩子；需要操作系统内核级强边界时，请配合 `warden run --sandbox`（目前支持 macOS Seatbelt 与 Linux Bubblewrap；Windows 侧按 fail-closed 提示）。
+- **进程内探针 vs 内核级沙箱**：原生探针是应用层钩子；MCP 网关已内置 OS 内核沙箱（`nanowarden-gateway --sandbox` / `warden mcp wrap --sandbox`，应用层规则 + 内核层双保险），任意脚本或工具也可直接套 `warden run --sandbox`（支持 macOS Seatbelt 与 Linux Bubblewrap；Windows 侧按 fail-closed 提示）。
 - **1.x 非目标**：云端 SaaS、托管控制台、IDE 编码助手专用插件。
 
 ## 许可证

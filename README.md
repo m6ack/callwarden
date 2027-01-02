@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/m6ack/nanowarden/ci.yml?branch=main&label=CI)](https://github.com/m6ack/nanowarden/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.101%2B-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/m6ack/nanowarden/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -35,12 +35,12 @@ and the OpenClaw plugin ships inside the package (no `git clone` needed):
 
 ```console
 # macOS (arm64) / Linux (x86_64, arm64) — installs to ~/.local/bin
-$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.5.0
+$ curl -fsSL https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.sh | sh -s -- --version v1.6.0
 $ export PATH="$HOME/.local/bin:$PATH"
 # Want the local read-only dashboard? Append: --with-dashboard
 
 # Windows (x64, PowerShell 5.1+ / 7+)
-> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.5.0"
+> powershell -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/m6ack/nanowarden/main/scripts/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -Version v1.6.0"
 ```
 
 ### See 151/151 attacks blocked in 5 seconds
@@ -59,7 +59,7 @@ $ warden redteam
 | Your scenario | Recommended setup | What it does in one line | Guide |
 |---|---|---|---|
 | **1. Local OpenClaw + a local small model doing work / scheduled tasks** | Native plugin + Task Cage (recommended default) | One line to install; inside the cage it works unattended, outside the cage and dangerous commands are hard-blocked | [2 commands below](#scenario-1-local-openclaw-one-line-setup-most-common) |
-| **2. Any MCP client with local tools** | `nanowarden-gateway` transparent wrapper | No client/server code changes; high-risk actions open a local anti-spoofing confirmation page | [MCP gateway guide](docs/guides/mcp-gateway.md) |
+| **2. Any MCP client with local tools** | `warden mcp wrap` + `nanowarden-gateway --sandbox` | One-line MCP config takeover with both policy gating and OS kernel sandbox | [MCP gateway guide](docs/guides/mcp-gateway.md) |
 | **3. Keep Ollama / OpenAI endpoints from leaking keys and PII** | `nanowarden-gateway proxy` | Local reverse proxy; 256-byte streaming interception of key/private-key/PII exfiltration | [Model proxy guide](docs/guides/model-proxy.md) |
 | **4. Run untrusted scripts/tools with kernel-grade isolation** | `warden run --sandbox` | No Docker — macOS Seatbelt / Linux Bubblewrap enforce the boundary | [OS sandbox guide](docs/guides/sandbox.md) |
 | **5. Your own agent / Open WebUI / Hermes / embedded or in-vehicle** | Native probes / Python / Node / C ABI | 2.5 MiB shared library with microsecond verdicts, embeds directly into the execution path | [Integration guide](docs/guides/agent-integration.md) · [Edge platforms](docs/guides/edge-platforms.md) |
@@ -87,9 +87,10 @@ $ warden openclaw status
 ### Scenarios 2–4 quick commands
 
 ```console
-# Scenario 2: wrap any MCP server (put the original command after -- in the client config)
+# Scenario 2: one-line MCP client config takeover (auto-backup + idempotent + policy & OS kernel sandbox)
 $ warden init --profile interactive
-$ nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json -- <original MCP server command>
+$ warden mcp wrap --config <mcp.json> --sandbox --write-dir "$HOME/claw-work"
+$ warden mcp status --config <mcp.json>   # restore losslessly anytime with `warden mcp unwrap --config <mcp.json>`
 
 # Scenario 3: sit in front of Ollama / OpenAI to stop streaming key/PII leaks
 $ nanowarden-gateway proxy --listen 127.0.0.1:8787 --upstream http://127.0.0.1:11434
@@ -106,8 +107,11 @@ $ warden run --sandbox --write-dir "$HOME/claw-work" -- <the command to host>
 Every common adjustment is a one-liner:
 
 ```console
-# 1. Switch the control profile (interactive | observe | strict | readonly)
+# 1. Switch control profiles or apply one of 4 built-in scenario packs
+#    (grunt-work | cron-safe | mcp-sandbox | edge-readonly)
 $ warden policy profile strict
+$ warden pack list
+$ warden pack apply cron-safe --work-dir "$HOME/claw-work"
 
 # 2. Adjust the task cage (add a writable dir / enable the read-only command
 #    whitelist / show the current cage)
@@ -127,7 +131,11 @@ $ warden policy rollback
 $ warden learn --summary
 $ warden lock
 
-# 5. Verify the audit chain, or open the local read-only dashboard
+# 5. Attach redacted async high-risk alerts (Feishu / DingTalk / Slack / generic, 0 ms hot-path cost)
+$ nanowarden-gateway --alert-webhook "https://hooks.slack.com/services/..." --alert-format slack ...
+# Or via NANOWARDEN_ALERT_WEBHOOK + `warden eval-pipe --alert-format feishu`
+
+# 6. Verify the audit chain, or open the local read-only dashboard
 #    (install with --with-dashboard first)
 $ warden replay --audit-log ~/.nanowarden/audit.jsonl
 $ nanowarden-dashboard
@@ -254,9 +262,11 @@ let (decision, delta, audit_entry) =
   action/taint/outbound layers are the backstop (to add a semantic model,
   enable the `--inspector-url` external inspector).
 - **In-process probes vs kernel sandbox**: native probes are application-layer
-  hooks; for an OS kernel-level boundary use `warden run --sandbox`
-  (macOS Seatbelt and Linux Bubblewrap today; Windows fails closed with a
-  clear notice).
+  hooks. The MCP gateway ships with built-in OS kernel sandboxing
+  (`nanowarden-gateway --sandbox` / `warden mcp wrap --sandbox`, combining
+  policy gating with kernel enforcement), and any command or script can be
+  wrapped directly with `warden run --sandbox` (macOS Seatbelt and Linux
+  Bubblewrap today; Windows fails closed with a clear notice).
 - **Non-goals in 1.x**: cloud SaaS, hosted consoles, dedicated IDE coding-agent
   plugins.
 

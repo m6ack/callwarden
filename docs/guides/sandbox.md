@@ -32,17 +32,34 @@ $ warden run --sandbox --dry-run --write-dir /tmp/claw-out -- df -h   # print th
 | Linux | Bubblewrap (`bwrap`): `--ro-bind / /`, writable re-bind per write dir, empty tmpfs over `~/.ssh`/`~/.aws`/`~/.gnupg`, `--unshare-net`, `--die-with-parent` | `apt install bubblewrap` / `dnf install bubblewrap` |
 | Windows | no native kernel sandbox in v1.4 | run inside WSL2 or a container; the command fails closed otherwise |
 
-## Pairing with the Task Cage
+## Pairing with Task Cage & MCP Gateway (dual-layer defense)
 
 `warden cage add-dir` controls what the *policy* allows an agent to write;
-`warden run --sandbox --write-dir` controls what the *kernel* allows a
-subprocess to write. Use both for grunt work: the cage authorizes the
-agent's `write` tool calls, and the same directory passed to `--sandbox`
-keeps whatever the agent shells out to inside the same fence.
+`warden run --sandbox --write-dir` and **`nanowarden-gateway --sandbox`**
+control what the *kernel* allows a subprocess to write.
+
+- **Single-command sandbox**: use both for grunt work — the cage authorizes
+  the agent's `write` tool calls, and the same directory passed to
+  `--sandbox` keeps whatever the agent shells out to inside the same fence:
 
 ```console
 $ warden cage add-dir ~/claw-work/out
 $ warden run --sandbox --write-dir ~/claw-work/out -- bash /tmp/agent_generated.sh
+```
+
+- **Downstream MCP server kernel isolation (`nanowarden-gateway --sandbox`)**:
+  run any third-party or local MCP server inside the OS kernel sandbox so even
+  a compromised downstream server stays confined (`Operation not permitted` on
+  out-of-cage writes, `.env`/`.ssh` reads, and outbound public network) while
+  `stdin`/`stdout` carry MCP JSON-RPC transparently:
+
+```console
+# Launch a sandboxed downstream MCP server directly
+$ nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json \
+    --sandbox --sandbox-write-dir "$HOME/claw-work" -- <downstream MCP command>
+
+# Or wrap an existing MCP client config in one line with sandbox enabled
+$ warden mcp wrap --config <mcp.json> --sandbox --write-dir "$HOME/claw-work"
 ```
 
 ## Limitations

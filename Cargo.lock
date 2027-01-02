@@ -385,7 +385,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "nanowarden-audit"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "hex",
  "nanowarden-schema",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-cli"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "getrandom 0.2.17",
  "nanowarden-audit",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-conformance"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "base64",
  "nanowarden-audit",
@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "hmac",
  "nanowarden-schema",
@@ -439,7 +439,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-dashboard"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "nanowarden-audit",
  "nanowarden-schema",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-ffi"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "criterion",
  "libc",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-gateway"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "getrandom 0.2.17",
  "nanowarden-audit",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-scan"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "base64",
  "nanowarden-schema",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "nanowarden-schema"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "base64",
  "serde",

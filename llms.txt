@@ -1,15 +1,16 @@
 # NanoWarden
 
-> Deterministic, zero-GPU action-layer security gate for local small-model AI agents (OpenClaw, Hermes Agent, Open WebUI, MCP clients, Ollama/OpenAI proxies, and embedded C/Python/Node agents). Current release: `v1.5.0`.
+> Deterministic, zero-GPU action-layer security gate for local small-model AI agents (OpenClaw, Hermes Agent, Open WebUI, MCP clients, Ollama/OpenAI proxies, and embedded C/Python/Node agents). Current release: `v1.6.0`.
 
-NanoWarden sits between a local-model agent and its tools. The model may propose any action, but before execution every call crosses a nine-stage tighten-only deterministic pipeline (`ALLOW` / `DENY` / `NEED_CONFIRM`) with SHA-256 hash-chained audit logging, taint tracking, honeypot tripwires, Task Cage pre-authorization, streaming secret/PII redaction, and an optional container-free OS sandbox.
+NanoWarden sits between a local-model agent and its tools. The model may propose any action, but before execution every call crosses a nine-stage tighten-only deterministic pipeline (`ALLOW` / `DENY` / `NEED_CONFIRM`) with SHA-256 hash-chained audit logging, taint tracking, honeypot tripwires, Task Cage pre-authorization, streaming secret/PII redaction, redacted async webhook alerts, built-in scenario policy packs, and a container-free OS sandbox for both CLI commands and downstream MCP servers.
 
 ## Core Differentiators
 
 - **Zero GPU or second-LLM overhead**: Four core Rust crates perform zero I/O and zero `unsafe`; median C ABI verdict latency is 52 µs (P99 184 µs, 17.5k single-core QPS, 66 MB peak RSS).
 - **Action-layer enforcement over prompt wishing**: Catches dangerous commands (`GW-020`), honeypot decoy reads (`GW-019`), unregistered or schema-violating tools (`GW-001`–`GW-005`), taint escalation (`GW-006`–`GW-008`), and unapproved L4 actions (`GW-010`) even when text scanning is evaded.
-- **Task Cage for unattended grunt work**: Pre-authorizes L4 writes inside declared directories and safe read-only inspection commands (`ls`, `df`, `cat`, etc.) while revoking the pass automatically when session taint rises or protected skill/memory files are targeted.
-- **Streaming anti-leak & OS sandbox**: 256-byte rolling-tail `OutputScanner` (`GW-018`) stops secret/PII exfiltration across arbitrary SSE/NDJSON chunk splits; `warden run --sandbox` adds container-free macOS Seatbelt / Linux Bubblewrap isolation.
+- **Task Cage & built-in scenario packs**: Pre-authorizes L4 writes inside declared directories and safe read-only inspection commands (`ls`, `df`, `cat`, etc.) while revoking the pass automatically on taint or protected skill/memory targets; ships 4 compiled-in scenario packs via `warden pack list|show|apply` (`grunt-work`, `cron-safe`, `mcp-sandbox`, `edge-readonly`).
+- **Dual-layer MCP gateway + OS sandbox**: `warden mcp wrap --config <mcp.json> --sandbox --write-dir <dir>` takes over MCP client configs idempotently with automatic backups and lossless `unwrap`, combining application-layer gating with macOS Seatbelt / Linux Bubblewrap kernel isolation around downstream MCP servers.
+- **Streaming anti-leak & redacted async alerts**: 256-byte rolling-tail `OutputScanner` (`GW-018`) stops secret/PII exfiltration across arbitrary SSE/NDJSON splits; optional pure-`std` async webhook alerts (`--alert-webhook` / `NANOWARDEN_ALERT_WEBHOOK`, `generic` / `feishu` / `dingtalk` / `slack`) fire on `DENY`/`NEED_CONFIRM` with zero raw args and 0 ms hot-path blocking.
 - **Tamper-evident audit chain**: Every verdict is appended under a cross-process lock to an append-only SHA-256 hash chain verifiable offline via `warden replay`.
 
 ## Five Supported Scenarios & One-Line Setup
@@ -20,10 +21,11 @@ Installs the bundled 34-tool OpenClaw native plugin offline (no `git clone`), cr
 warden openclaw install --work-dir "$HOME/claw-work" --slim-tools --init-workspace
 ```
 
-### 2. Any MCP Client (Transparent Gateway)
-Wraps any stdio MCP server with zero client/server code changes and serves a local anti-spoofing causal confirmation page on `127.0.0.1`:
+### 2. Any MCP Client (One-Line Wrap + OS Kernel Sandbox)
+Wraps every server in an MCP config file idempotently (with automatic backup and lossless `warden mcp unwrap` / `status`) and runs downstream servers inside an OS kernel sandbox:
 ```sh
-nanowarden-gateway --policy ~/.nanowarden/policy.json --registry ~/.nanowarden/registry.json -- <mcp-server-cmd>
+warden mcp wrap --config <path/to/mcp.json> --sandbox --write-dir "$HOME/claw-work"
+warden mcp status --config <path/to/mcp.json>
 ```
 
 ### 3. Ollama / OpenAI Model Endpoint Proxy (Streaming Anti-Leak)
@@ -33,7 +35,7 @@ nanowarden-gateway proxy --listen 127.0.0.1:8787 --upstream http://127.0.0.1:114
 ```
 
 ### 4. Container-Free OS Sandbox
-Kernel-enforced write isolation, `.env`/`.ssh` read denial, and default network isolation without Docker:
+Kernel-enforced write isolation, `.env`/`.ssh` read denial, and default network isolation without Docker (also available inside `nanowarden-gateway --sandbox`):
 ```sh
 warden run --sandbox --write-dir "$HOME/claw-work" -- <command>
 ```
@@ -48,12 +50,21 @@ with Warden.from_files("policy.json", "registry.json") as w, w.new_session() as 
 
 ## Day-2 CLI Operations
 
+- Apply built-in scenario policy packs (`grunt-work`, `cron-safe`, `mcp-sandbox`, `edge-readonly`): `warden pack list|show|apply`
 - Switch control profiles (`interactive` | `observe` | `strict` | `readonly`): `warden policy profile strict`
 - Tune rules and roll back safely: `warden policy allow|deny|honeypot add|rollback`, `warden registry add|list`
 - Adjust Task Cage: `warden cage show|add-dir|enable-readonly|clear`
+- Manage MCP configs idempotently: `warden mcp wrap|unwrap|status` (add `--sandbox --write-dir <dir>` for kernel isolation)
+- Attach redacted async alerts (`generic` | `feishu` | `dingtalk` | `slack`): `--alert-webhook <url>` or `NANOWARDEN_ALERT_WEBHOOK` on `nanowarden-gateway` and `warden eval-pipe`
 - Observe then lock least privilege: `warden learn --summary` → `warden lock`
 - Offline health check (151 attacks + 1,015 benign cases, ~20 ms): `warden redteam`
 - Verify audit hash chain: `warden replay --audit-log ~/.nanowarden/audit.jsonl`
+
+## Package Distribution
+
+- Prebuilt SHA-256 verified archives: `scripts/install.sh` / `scripts/install.ps1`
+- Homebrew Formula automation: every GitHub Release attaches a generated `nanowarden.rb` (`packaging/homebrew/render_formula.py`) ready for Homebrew Tap distribution
+- Rust crates: `crates.io` metadata prepared across all 7 publishable crates (`nanowarden-schema` → `nanowarden-audit` → `nanowarden-scan` → `nanowarden-core` → `nanowarden-ffi` → `nanowarden-gateway` → `nanowarden-cli`)
 
 ## Verified Benchmarks (Public & Reproducible)
 

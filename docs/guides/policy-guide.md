@@ -25,6 +25,27 @@ watermark and explicit denies outrank the cage in **every profile × cage
 combination** — the cage only pre-approves in-cage writes and never relaxes
 a safety floor. Mistakes roll back with `warden policy rollback`.
 
+### Built-in scenario policy packs (`warden pack list / show / apply`)
+
+Need a ready-made posture without tuning individual fields? `warden` compiles
+in four curated `policy-v1` scenario packs (works from any working directory,
+strictly validated before writing, and creates a `warden policy rollback`
+compatible backup automatically):
+
+| Pack (`warden pack apply`) | L3 / L4 posture | Key traits | Best for |
+|---|---|---|---|
+| **`grunt-work`** | L3 allow · L4 confirm (supports `--work-dir`) | Interactive confirm + Task Cage + read-only command whitelist (`ls`/`df`/`cat`/`git status`) + skill/memory protection | Everyday local personal grunt work (recommended) |
+| **`cron-safe`** | L3/L4 gated (supports `--work-dir`) | Only clean in-cage writes & read-only inspection auto-allow; outside writes & taint blocked; tight budgets (30 steps / 15 per min) | Scheduled / unattended background jobs |
+| **`mcp-sandbox`** | L3 confirm · L4 hard deny | Denies all L4 destructive/external calls and unregistered tools, 8 expanded honeypots (`.pem`/`.key`/`kube`/`token`), minimal allowlist | Untrusted third-party MCP servers |
+| **`edge-readonly`** | L3/L4 hard deny | Allows L1/L2 read-only queries only, 20-step / 10-per-min budget, blocks all write/delete/execute | Edge boxes, Raspberry Pi, read-only inspection |
+
+```console
+$ warden pack list                                          # list all 4 packs
+$ warden pack show cron-safe                                # inspect summary & JSON
+$ warden pack apply cron-safe --work-dir "$HOME/claw-work"  # backup + apply
+$ warden policy rollback --policy ~/.nanowarden/policy.json # restore anytime
+```
+
 ## 1. Section-by-section walkthrough
 
 ```json

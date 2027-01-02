@@ -9,6 +9,8 @@ nanowarden-gateway --policy <路径> --registry <路径> \
   [--audit-log <路径>] [--observe-log <路径>] [--confirm-mode loopback|cli] \
   [--confirm-timeout-s <秒>] [--fsync batch|always] [--lang en|zh] \
   [--principal <主体>] [--max-holds <n>] \
+  [--sandbox [--sandbox-write-dir <目录>]... [--sandbox-allow-net]] \
+  [--alert-webhook <url>] [--alert-format generic|feishu|dingtalk|slack] \
   -- <下游 MCP 命令> [参数...]
 ```
 
@@ -24,11 +26,33 @@ nanowarden-gateway --policy <路径> --registry <路径> \
 | `--lang <语言>` | `en` | 卡片/错误语言：`en` / `zh` |
 | `--principal <id>` | `device-owner` | 服务端绑定主体，绝不从请求体读取 |
 | `--max-holds <n>` | `8` | 有界挂起槽（超限 → `GW-009`） |
+| `--sandbox` | 关闭 | 为下游 MCP Server 子进程启用 OS 内核沙箱（macOS Seatbelt / Linux Bubblewrap；不支持平台或缺 `bwrap` 严格 fail-closed） |
+| `--sandbox-write-dir <目录>` | 无 | 配合 `--sandbox` 使用（可重复）：授权下游可写目录，拒绝 `/`、`~`、`.ssh`/`.aws`/`.gnupg`/`.env`、通配符 |
+| `--sandbox-allow-net` | 关闭 | 配合 `--sandbox` 使用：放行下游公网访问（默认仅允许 loopback） |
+| `--alert-webhook <url>` | 环境变量 `NANOWARDEN_ALERT_WEBHOOK` | 高危事件（`DENY` / `NEED_CONFIRM` / `GW-018`）异步脱敏 Webhook 告警；仅发元数据与原因短句，绝不外发原始参数或密钥，2 秒超时、0 ms 阻塞热路径 |
+| `--alert-format <格式>` | `generic` | 告警载荷格式：`generic` / `feishu`（飞书）/ `dingtalk`（钉钉）/ `slack` |
 | `--version`、`--help` | — | 版本 / 用法 |
 
-## 2. 客户端配置（`command` + `args` 包装模式）
+## 2. 客户端配置：一行接管（`warden mcp wrap`）与手动包装
 
-把任意 MCP stdio 客户端（Claude Desktop、Open WebUI、OpenClaw 的 MCP 模式等）的启动命令指向网关即可——网关只包装 `command`，**不改任何客户端协议**：
+不需要手改 JSON，推荐用 `warden mcp wrap` 一行接管任意标准 `mcpServers` 配置文件（自动生成时间戳备份、保留 `env` 等所有其余字段、严格幂等不双层套壳，随时可无损还原）：
+
+```console
+# 一行接管全部 MCP Server，并叠加 OS 内核沙箱（仅允许写入 ~/claw-work、默认断网）
+$ warden mcp wrap --config ~/path/to/mcp.json --sandbox --write-dir "$HOME/claw-work"
+
+# 只接管指定 server，或预览变更不落盘
+$ warden mcp wrap --config ~/path/to/mcp.json --server files --dry-run
+
+# 查看每个 MCP Server 的保护状态、沙箱开关与下游命令摘要
+$ warden mcp status --config ~/path/to/mcp.json
+$ warden mcp status --config ~/path/to/mcp.json --json
+
+# 一键无损还原原始配置（同样自动备份）
+$ warden mcp unwrap --config ~/path/to/mcp.json
+```
+
+也可以手动把任意 MCP stdio 客户端（Claude Desktop、Open WebUI、OpenClaw 的 MCP 模式等）的启动命令指向网关——网关只包装 `command`，**不改任何客户端协议**：
 
 ```json
 {
@@ -41,15 +65,21 @@ nanowarden-gateway --policy <路径> --registry <路径> \
         "--audit-log", "/home/me/.nanowarden/audit.jsonl",
         "--confirm-mode", "loopback",
         "--confirm-timeout-s", "60",
+        "--sandbox",
+        "--sandbox-write-dir", "/home/me/claw-work",
+        "--alert-format", "feishu",
         "--lang", "zh",
-        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/me/Documents"
-      ]
+        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/me/claw-work"
+      ],
+      "env": {
+        "NANOWARDEN_ALERT_WEBHOOK": "https://open.feishu.cn/open-apis/bot/v2/hook/..."
+      }
     }
   }
 }
 ```
 
-`--` 之后全部是下游 MCP Server 命令与参数。启动时网关会用严格解析器与 8 条底线校验策略；策略/登记表非法或审计尾行损坏时停止启动（stderr 报错，退出码 1）。
+`--` 之后全部是下游 MCP Server 命令与参数。启动时网关会用严格解析器与 8 条底线校验策略；策略/登记表非法、危险 `--sandbox-write-dir` 或审计尾行损坏时停止启动（stderr 报错，退出码 1）。启用 `--sandbox` 后，即使下游 MCP Server 被攻破或上层规则过宽，OS 内核层仍焊死笼外写、`.env`/`.ssh` 读取与公网连接；OpenClaw 用户也可在 `warden eval-pipe --alert-webhook <url> --alert-format feishu|dingtalk|slack` 上启用同等脱敏告警。
 
 ## 3. 拦截与处理逻辑
 

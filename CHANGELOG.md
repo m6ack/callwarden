@@ -4,6 +4,58 @@ All notable changes to this project are documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com); versioning:
 [SemVer](https://semver.org).
 
+## [1.6.0] - 2027-01-02
+
+### Added
+
+- **Unified OS kernel sandbox for MCP gateways (`nanowarden-gateway --sandbox`).**
+  Extracted the pure-`std` macOS Seatbelt / Linux Bubblewrap engine into a
+  shared `nanowarden-gateway::sandbox` module (reused by both
+  `warden run --sandbox` and the MCP gateway). Passing
+  `--sandbox [--sandbox-write-dir <dir>]... [--sandbox-allow-net]` launches
+  the downstream MCP server inside a fail-closed kernel sandbox while keeping
+  JSON-RPC `stdin`/`stdout` transparent — even a compromised downstream server
+  is blocked by the kernel from out-of-cage writes, `.env`/`.ssh` reads, and
+  outbound public network connections.
+- **One-line MCP client configuration takeover (`warden mcp wrap / unwrap / status`).**
+  Idempotently wraps all or one `--server` entry in standard `mcpServers`
+  JSON files while preserving unrelated top-level keys and per-server fields
+  (`env`, `disabled`, …), updating `--sandbox` / `--write-dir` flags in place
+  without double-wrapping, writing a timestamped backup before every atomic
+  write, supporting `--dry-run` and JSON status output, and restoring original
+  commands losslessly via `warden mcp unwrap`.
+- **Pure-`std` redacted async webhook alerts (`nanowarden-gateway::alert`).**
+  Optional `--alert-webhook <url>` (or `NANOWARDEN_ALERT_WEBHOOK` env var) and
+  `--alert-format generic|feishu|dingtalk|slack` on both `nanowarden-gateway`
+  and `warden eval-pipe`. Fires asynchronously on high-risk events only
+  (`DENY` including `GW-018`/`GW-019`/`GW-020`, and `NEED_CONFIRM`; zero
+  `ALLOW` noise), never sends raw tool arguments, file contents, or secrets,
+  uses 2 s timeouts on a bounded background worker channel (0 ms hot-path
+  blocking), and supports direct `TcpStream` HTTP plus shell-free `curl` HTTPS.
+- **Four compiled-in scenario policy packs (`warden pack list / show / apply`).**
+  Ships four curated, strictly validated `policy-v1` packs under
+  `policies/packs/` compiled into `warden` for zero-cwd out-of-the-box use:
+  `grunt-work`, `cron-safe`, `mcp-sandbox`, and `edge-readonly`. Supports
+  `--dir`, `--work-dir` (auto-canonicalized into `task_cage.write_dirs`),
+  `--json`, bilingual output, automatic `warden policy rollback`-compatible
+  backups, and 100% blocking of core honeypot / destructive / out-of-cage
+  attacks.
+- **Homebrew Tap automation & `crates.io` publish readiness.**
+  Added `packaging/homebrew/render_formula.py` (+ unit tests and maintainer
+  guide) and wired `.github/workflows/release.yml` to render and attach
+  `nanowarden.rb` alongside `SHA256SUMS.txt` on every GitHub Release.
+  Completed `crates.io` metadata (`homepage`, `readme`, `keywords`,
+  `categories`, exact internal dependency versions) across all 7 publishable
+  crates (`nanowarden-schema` through `nanowarden-cli`) and marked optional
+  `nanowarden-dashboard` as `publish = false`.
+
+### Changed
+
+- **Bilingual documentation & `llms.txt` v1.6.0 sync.** Updated `README`,
+  `llms.txt`, and the MCP gateway, policy, and OS sandbox guides (EN + ZH) to
+  cover `warden mcp wrap`, `nanowarden-gateway --sandbox`, `warden pack`, and
+  redacted async webhook alerts.
+
 ## [1.5.0] - 2027-01-02
 
 ### Added

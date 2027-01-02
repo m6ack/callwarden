@@ -14,10 +14,10 @@ description = "NanoWarden C ABI surface (nw_* functions, JSON-in/JSON-out) and t
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
-nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
-nanowarden-core = { path = "../nanowarden-core", version = "=1.5.0" }
-nanowarden-audit = { path = "../nanowarden-audit", version = "=1.5.0" }
-nanowarden-scan = { path = "../nanowarden-scan", version = "=1.5.0" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.6.0" }
+nanowarden-core = { path = "../nanowarden-core", version = "=1.6.0" }
+nanowarden-audit = { path = "../nanowarden-audit", version = "=1.6.0" }
+nanowarden-scan = { path = "../nanowarden-scan", version = "=1.6.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 libc = { workspace = true }

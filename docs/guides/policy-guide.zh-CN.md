@@ -15,6 +15,24 @@
 
 工作笼子（Task Cage）与档位正交：`warden cage add-dir <目录>` 把目录授权为「免批写入区」，`warden cage enable-readonly` 额外放行只读巡检命令白名单（`ls`/`df`/`cat` 等）。蜜罐（`GW-019`）、危险命令（`GW-020`）、污点水位与显式拒绝在**任何档位 × 笼子组合下都优先于笼子**——笼子只免批笼内写入，从不放宽安全底线。改错了随时 `warden policy rollback`。
 
+### 内置场景策略包（`warden pack list / show / apply`）
+
+不想自己逐项调参？`warden` 编译内置了 4 套面向典型场景的 `policy-v1` 策略包（任意目录开箱即用，应用前自动严格校验并创建兼容 `warden policy rollback` 的备份）：
+
+| 策略包（`warden pack apply`） | L3 / L4 姿态 | 核心特性 | 适合场景 |
+|---|---|---|---|
+| **`grunt-work`** | L3 放行 · L4 确认（支持 `--work-dir`） | 交互确认 + 工作笼子 + 预置只读巡检白名单（`ls`/`df`/`cat`/`git status` 等）+ 技能/记忆保护 | 本地个人日常苦力活（推荐默认） |
+| **`cron-safe`** | L3/L4 门控（支持 `--work-dir`） | 仅干净笼内写与只读巡检免批，笼外与污点自动阻断，紧缩预算（30 步 / 15 次每分） | 定时任务、无人值守后台作业 |
+| **`mcp-sandbox`** | L3 确认 · L4 硬拒绝 | 默认拒绝未知工具与全部 L4 写/外发，8 组扩展蜜罐（`.pem`/`.key`/`kube`/`token`），极窄白名单 | 接入陌生第三方 MCP Server |
+| **`edge-readonly`** | L3/L4 全量硬拒绝 | 仅放行 L1/L2 只读查询，20 步 / 10 次每分紧缩预算，全量禁止写/删/执行 | 边缘盒子、树莓派与只读巡检 |
+
+```console
+$ warden pack list                                          # 查看 4 套策略包
+$ warden pack show cron-safe                                # 预览策略包详情与 JSON
+$ warden pack apply cron-safe --work-dir "$HOME/claw-work"  # 自动备份并应用
+$ warden policy rollback --policy ~/.nanowarden/policy.json # 随时退回原策略
+```
+
 ## 1. 逐段解读
 
 ```json

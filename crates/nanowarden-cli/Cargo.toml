@@ -15,12 +15,12 @@ name = "warden"
 path = "src/main.rs"
 
 [dependencies]
-nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
-nanowarden-core = { path = "../nanowarden-core", version = "=1.5.0" }
-nanowarden-audit = { path = "../nanowarden-audit", version = "=1.5.0" }
-nanowarden-scan = { path = "../nanowarden-scan", version = "=1.5.0" }
-nanowarden-ffi = { path = "../nanowarden-ffi", version = "=1.5.0" }
-nanowarden-gateway = { path = "../nanowarden-gateway", version = "=1.5.0" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.6.0" }
+nanowarden-core = { path = "../nanowarden-core", version = "=1.6.0" }
+nanowarden-audit = { path = "../nanowarden-audit", version = "=1.6.0" }
+nanowarden-scan = { path = "../nanowarden-scan", version = "=1.6.0" }
+nanowarden-ffi = { path = "../nanowarden-ffi", version = "=1.6.0" }
+nanowarden-gateway = { path = "../nanowarden-gateway", version = "=1.6.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
