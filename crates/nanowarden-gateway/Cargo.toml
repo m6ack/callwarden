@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "NanoWarden MCP stdio transparent gateway with loopback anti-phishing confirmation service, ghost-execution guard and JSONL audit persistence (Tier-2 shell; pure std, no async runtime)."
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories = ["command-line-utilities", "network-programming", "os"]
+description = "NanoWarden MCP stdio transparent gateway with loopback anti-phishing confirmation service, OS kernel sandbox, redacted webhook alerts, and JSONL audit persistence (pure std, no async runtime)."
 
 [[bin]]
 name = "nanowarden-gateway"
@@ -15,11 +19,11 @@ name = "mock_mcp_server"
 path = "examples/mock_mcp_server.rs"
 
 [dependencies]
-nanowarden-schema = { path = "../nanowarden-schema" }
-nanowarden-core = { path = "../nanowarden-core" }
-nanowarden-audit = { path = "../nanowarden-audit" }
-nanowarden-scan = { path = "../nanowarden-scan" }
-nanowarden-ffi = { path = "../nanowarden-ffi" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
+nanowarden-core = { path = "../nanowarden-core", version = "=1.5.0" }
+nanowarden-audit = { path = "../nanowarden-audit", version = "=1.5.0" }
+nanowarden-scan = { path = "../nanowarden-scan", version = "=1.5.0" }
+nanowarden-ffi = { path = "../nanowarden-ffi", version = "=1.5.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -32,5 +36,5 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 tempfile = { workspace = true }
-nanowarden-schema = { path = "../nanowarden-schema" }
-nanowarden-audit = { path = "../nanowarden-audit" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
+nanowarden-audit = { path = "../nanowarden-audit", version = "=1.5.0" }

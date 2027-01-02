@@ -4,11 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories = ["development-tools", "os"]
 description = "NanoWarden deterministic kernel: the nine-stage tighten-only evaluation pipeline, confirmation-token HMAC and the three-state cross-layer merge grid (zero I/O, zero clock, zero randomness, no unsafe)."
 
 [dependencies]
-nanowarden-schema = { path = "../nanowarden-schema" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

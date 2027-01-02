@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories = ["development-tools", "parser-implementations"]
 description = "NanoWarden shared domain types, strict JSON entry parser, lexical normalizer and policy/bottom-line validator (zero I/O, zero clock, zero randomness, no unsafe)."
 
 [dependencies]

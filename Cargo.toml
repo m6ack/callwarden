@@ -7,6 +7,8 @@ version = "1.5.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/m6ack/nanowarden"
+homepage = "https://github.com/m6ack/nanowarden#readme"
+keywords = ["ai-agent", "security", "mcp", "sandbox", "guardrail"]
 
 # ADR-0001 allowlist: Tier-1 entries below are shared by the core crates;
 # shell-only entries (libc for ffi, getrandom for gateway) are consumed by

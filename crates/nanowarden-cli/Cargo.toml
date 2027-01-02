@@ -4,19 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "NanoWarden local operations CLI (`warden`): init, discover, policy validate/test/backup/rollback, status and tiered audit replay (pure std, no external CLI framework)."
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories = ["command-line-utilities", "development-tools", "os"]
+description = "NanoWarden local operations CLI (`warden`): init, MCP one-line wrap, built-in policy packs, Task Cage, OS sandbox, redteam check, and tiered audit replay (pure std)."
 
 [[bin]]
 name = "warden"
 path = "src/main.rs"
 
 [dependencies]
-nanowarden-schema = { path = "../nanowarden-schema" }
-nanowarden-core = { path = "../nanowarden-core" }
-nanowarden-audit = { path = "../nanowarden-audit" }
-nanowarden-scan = { path = "../nanowarden-scan" }
-nanowarden-ffi = { path = "../nanowarden-ffi" }
-nanowarden-gateway = { path = "../nanowarden-gateway" }
+nanowarden-schema = { path = "../nanowarden-schema", version = "=1.5.0" }
+nanowarden-core = { path = "../nanowarden-core", version = "=1.5.0" }
+nanowarden-audit = { path = "../nanowarden-audit", version = "=1.5.0" }
+nanowarden-scan = { path = "../nanowarden-scan", version = "=1.5.0" }
+nanowarden-ffi = { path = "../nanowarden-ffi", version = "=1.5.0" }
+nanowarden-gateway = { path = "../nanowarden-gateway", version = "=1.5.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

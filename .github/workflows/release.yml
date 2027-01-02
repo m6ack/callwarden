@@ -178,6 +178,8 @@ jobs:
   checksums:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -190,10 +192,22 @@ jobs:
           set -euo pipefail
           sha256sum nanowarden-*.tar.gz nanowarden-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Render Homebrew Formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 packaging/homebrew/render_formula.py \
+            --version "${TAG}" \
+            --checksums artifacts/SHA256SUMS.txt \
+            --out artifacts/nanowarden.rb \
+            --check-ruby
+          cat artifacts/nanowarden.rb
       - uses: actions/upload-artifact@v4
         with:
           name: nanowarden-SHA256SUMS
-          path: artifacts/SHA256SUMS.txt
+          path: |
+            artifacts/SHA256SUMS.txt
+            artifacts/nanowarden.rb
           if-no-files-found: error
       - name: Extract release notes from CHANGELOG.md
         id: notes
@@ -246,6 +260,7 @@ jobs:
             artifacts/nanowarden-*.tar.gz
             artifacts/nanowarden-*.zip
             artifacts/SHA256SUMS.txt
+            artifacts/nanowarden.rb
       - name: Publish GitHub Release (tag pushes only, generated fallback)
         if: startsWith(github.ref, 'refs/tags/') && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
@@ -255,3 +270,4 @@ jobs:
             artifacts/nanowarden-*.tar.gz
             artifacts/nanowarden-*.zip
             artifacts/SHA256SUMS.txt
+            artifacts/nanowarden.rb
