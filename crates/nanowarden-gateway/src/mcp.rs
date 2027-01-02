@@ -275,13 +275,72 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
     let Some((cmd, cargs)) = cfg.downstream.split_first() else {
         return Err(String::from("downstream MCP server command missing"));
     };
-    let mut child = Command::new(cmd)
-        .args(cargs)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .map_err(|e| format!("downstream: {e}"))?;
+    // Keep any PreparedSandboxCommand alive for the full gateway lifetime so
+    // temporary Seatbelt profile files stay readable while sandbox-exec starts
+    // and are cleaned up automatically on drop when the gateway exits.
+    let mut sandbox_guard: Option<crate::sandbox::PreparedSandboxCommand> = None;
+    let mut child = if let Some(sb) = &cfg.sandbox {
+        let plan =
+            crate::sandbox::SandboxPlan::build(&sb.write_dirs, sb.allow_net, &cfg.downstream)
+                .map_err(|e| format!("sandbox: {e}"))?;
+        let backend = plan.backend_label().map_err(|e| format!("sandbox: {e}"))?;
+        let mut prepared = plan
+            .prepare_command()
+            .map_err(|e| format!("sandbox: {e}"))?;
+        let dirs_display = if plan.write_dirs.is_empty() {
+            String::from("(none)")
+        } else {
+            plan.write_dirs
+                .iter()
+                .map(|d| d.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let net_display = if plan.allow_net {
+            "allowed"
+        } else {
+            "loopback-only"
+        };
+        if let Ok(mut e) = stderr.lock() {
+            match cfg.lang {
+                Lang::En => {
+                    let _ = writeln!(
+                        e,
+                        "[nanowarden] downstream OS sandbox: enabled ({backend}), write_dirs=[{dirs_display}], network={net_display}"
+                    );
+                }
+                Lang::Zh => {
+                    let net_zh = if plan.allow_net {
+                        "放行"
+                    } else {
+                        "仅 loopback"
+                    };
+                    let dirs_zh = if plan.write_dirs.is_empty() {
+                        String::from("（无）")
+                    } else {
+                        dirs_display
+                    };
+                    let _ = writeln!(
+                        e,
+                        "[nanowarden] 下游 OS 沙箱：已启用（{backend}），授权写目录=[{dirs_zh}]，网络={net_zh}"
+                    );
+                }
+            }
+        }
+        let spawned = prepared
+            .spawn_piped()
+            .map_err(|e| format!("sandboxed downstream: {e}"))?;
+        sandbox_guard = Some(prepared);
+        spawned
+    } else {
+        Command::new(cmd)
+            .args(cargs)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|e| format!("downstream: {e}"))?
+    };
     let Some(child_stdin) = child.stdin.take() else {
         let _ = child.kill();
         let _ = child.wait();
@@ -502,6 +561,7 @@ pub fn run_gateway(cfg: &GatewayConfig, streams: GatewayStreams) -> Result<(), S
             let _ = c.wait();
         }
     }
+    drop(sandbox_guard);
     Ok(())
 }
 

@@ -25,6 +25,15 @@ pub enum FsyncMode {
     Always,
 }
 
+/// Optional OS-level kernel sandbox configuration for the downstream MCP server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxConfig {
+    /// Repeatable writable directories authorized for the downstream server.
+    pub write_dirs: Vec<String>,
+    /// Allow outbound public network (default false: loopback only).
+    pub allow_net: bool,
+}
+
 /// Parsed gateway configuration.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
@@ -43,6 +52,8 @@ pub struct GatewayConfig {
     pub downstream: Vec<String>,
     /// Optional external risk inspector (v1.2, disabled by default).
     pub inspector: Option<InspectorClient>,
+    /// Optional OS-level kernel sandbox wrapping the downstream MCP server.
+    pub sandbox: Option<SandboxConfig>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +82,9 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
     let mut inspector_timeout_ms = 500u64;
     let mut inspector_fail_mode = InspectorFailMode::FailClosedHighRisk;
     let mut allow_non_loopback_inspector = false;
+    let mut sandbox = false;
+    let mut sandbox_write_dirs: Vec<String> = Vec::new();
+    let mut sandbox_allow_net = false;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -208,6 +222,25 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
             "--allow-non-loopback-inspector" => {
                 allow_non_loopback_inspector = true;
             }
+            "--sandbox" => {
+                sandbox = true;
+            }
+            "--sandbox-write-dir" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(ArgError::Invalid(String::from(
+                        "--sandbox-write-dir requires a value",
+                    )));
+                };
+                sandbox_write_dirs.push(value.clone());
+                i += 1;
+            }
+            "--sandbox-allow-net" => {
+                sandbox_allow_net = true;
+            }
+            other if other.starts_with("--sandbox-write-dir=") => {
+                sandbox_write_dirs
+                    .push(other.trim_start_matches("--sandbox-write-dir=").to_string());
+            }
             other => {
                 return Err(ArgError::Invalid(format!(
                     "unknown argument `{other}` (see --help)"
@@ -216,6 +249,24 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         }
         i += 1;
     }
+
+    if !sandbox && (!sandbox_write_dirs.is_empty() || sandbox_allow_net) {
+        return Err(ArgError::Invalid(String::from(
+            "--sandbox-write-dir and --sandbox-allow-net require --sandbox (fail-closed)",
+        )));
+    }
+    let sandbox_cfg = if sandbox {
+        for dir in &sandbox_write_dirs {
+            crate::sandbox::validate_write_dir(dir)
+                .map_err(|e| ArgError::Invalid(format!("--sandbox-write-dir: {e}")))?;
+        }
+        Some(SandboxConfig {
+            write_dirs: sandbox_write_dirs,
+            allow_net: sandbox_allow_net,
+        })
+    } else {
+        None
+    };
 
     if downstream.is_empty() {
         return Err(ArgError::Invalid(String::from(
@@ -247,6 +298,7 @@ pub fn parse_args(args: &[String]) -> Result<GatewayConfig, ArgError> {
         max_holds,
         downstream,
         inspector,
+        sandbox: sandbox_cfg,
     })
 }
 
@@ -274,6 +326,11 @@ FLAGS:\n\
     --inspector-timeout-ms <ms> Inspector timeout in milliseconds [default: 500]\n\
     --inspector-fail-mode <m>  fail-closed-high-risk (default) | warn-only\n\
     --allow-non-loopback-inspector  Allow a non-loopback --inspector-url\n\
+    --sandbox                  Run the downstream MCP server inside an OS kernel sandbox\n\
+                               (macOS Seatbelt / Linux Bubblewrap; fail-closed)\n\
+    --sandbox-write-dir <dir>  Writable directory for --sandbox (repeatable; refuses\n\
+                               /, $HOME, .ssh, .aws, .gnupg, .env, globs)\n\
+    --sandbox-allow-net        Lift sandbox outbound network block (default: loopback only)\n\
     --version, -V              Print version\n\
     --help, -h                 This help\n\
 \n\

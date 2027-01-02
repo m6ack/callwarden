@@ -18,8 +18,10 @@ pub mod loopback;
 pub mod mcp;
 pub mod observe;
 pub mod proxy;
+pub mod sandbox;
 
-pub use config::{ConfirmMode, FsyncMode, GatewayConfig};
+pub use config::{ConfirmMode, FsyncMode, GatewayConfig, SandboxConfig};
 pub use confirm::{ConfirmOutcome, HoldHandle, HoldTable};
 pub use host::resolve_path_facts;
 pub use inspector::{InspectorClient, InspectorEndpoint, InspectorFailMode};
+pub use sandbox::{SandboxError, SandboxPlan};
